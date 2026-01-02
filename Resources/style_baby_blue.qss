@@ -1,0 +1,624 @@
+﻿QWidget {
+    color: white;
+    font-family: "黑体";
+}
+
+/*设置背景色*/
+#centralwidget_home {
+    background-color: white;
+}
+
+#widget_home_left, #widget_home_title, #widget_m_home_title, #widget_m_home_title_2, #label_m_home_bottom_title, #widget_m_ats24_title,
+#widget_customize_title {
+    background-color: #00B4EB;
+}
+
+#label_title, #label_title_infos {
+    font-size: 48px;
+}
+
+#pushButton_home, #pushButton_ATS24, #pushButton_ATS26,#pushButton_C1_C13, #pushButton_customize,
+#pushButton_calibration, #pushButton_close, #pushButton_reboot {
+    font-size: 36px;
+    background-color: #00769B;
+    border-top-left-radius: 10px;
+    border-bottom-left-radius: 10px;
+}
+
+#pushButton_home:checked, #pushButton_ATS24:checked, #pushButton_ATS26:checked,
+#pushButton_C1_C13:checked, #pushButton_customize:checked, #pushButton_calibration:checked {
+    background-color: #124364;
+}
+
+#label_m_home_title, #label_m_home_right_title, #label_m_home_bottom_title, #label_m_ats24, #label_customize_title {
+    font-size: 32px;
+}
+
+#widget_m_home_left_top, #widget_m_home_right, #widget_m_home_left_bottom, #widget_m_ats_24, #widget_customize_content {
+    border: 1px solid #00B4EB;
+}
+
+/* 表头样式 */
+QHeaderView::section {
+    background-color: #C1C1C1;
+    color: #575757;
+    font-size: 16px;
+    padding: 0px;
+    border: 1px solid white;
+    font-weight: bold;
+    height: 35px;
+    margin-top: -1px;
+}
+
+#tableWidget {
+    border: 0px;
+}
+
+#tableWidget::item {
+    color: #696969;
+}
+
+/*气缸行程标签*/
+#label_trip_00, #label_trip_01, #label_trip_02, #label_trip_03, #label_trip_04, #label_trip_05,
+#label_trip_06, #label_trip_07, #label_trip_08, #label_trip_09, #label_trip_10, #label_trip_11,
+#label_trip_12, #label_trip_13, #label_trip_14, #label_trip_15, #label_trip_16
+{
+    font-size: 16px;
+    color: #797979;
+}
+
+#label_status {
+    font-size: 20px;
+    color: #898989;
+}
+
+#label_status_title {
+    font-size: 20px;
+    color: #007108;
+}
+
+#plainTextEdit_running {
+    font-size:16px;
+    color: #505050;
+}
+
+#pushButton_flow_volume, #pushButton_volume_time, #pushButton_flow_time {
+    background-color: #76E0FF;
+    font-size: 20px;
+    border: 0px;
+    border-radius: 10px;
+}
+
+#pushButton_flow_volume:checked, #pushButton_volume_time:checked, #pushButton_flow_time:checked {
+    background-color: #00B4EB;
+}
+
+#horizontalSlider_trip {
+    height: 135px;
+}
+
+#horizontalSlider_trip::handle:horizontal {
+    background-color: #76E0FF;
+}
+
+#horizontalSlider_trip {
+    border: 1px solid #C9C9C9;
+}
+
+#pushButton_run, #pushButton_reset, #pushButton_save {
+    border: 0px;
+    border-radius: 10px;
+}
+
+#pushButton_run, #pushButton_reset {
+    font-size: 32px;
+    background-color: #00AA17;
+}
+
+#pushButton_run:pressed, #pushButton_reset:pressed {
+    background-color: #00C91C;
+}
+
+#pushButton_save {
+    font-size: 20px;
+    background-color: #00B4EB;
+}
+
+#pushButton_save:pressed {
+    background-color: #76E0FF;
+}
+
+#pushButton_m_ats_24_1, #pushButton_m_ats_24_2, #pushButton_m_ats_24_3, #pushButton_m_ats_24_4, #pushButton_m_ats_24_5,
+#pushButton_m_ats_24_6, #pushButton_m_ats_24_7, #pushButton_m_ats_24_8, #pushButton_m_ats_24_9, #pushButton_m_ats_24_10,
+#pushButton_m_ats_24_11, #pushButton_m_ats_24_12, #pushButton_m_ats_24_13, #pushButton_m_ats_24_14, #pushButton_m_ats_24_15,
+#pushButton_m_ats_24_16, #pushButton_m_ats_24_17, #pushButton_m_ats_24_18, #pushButton_m_ats_24_19, #pushButton_m_ats_24_20,
+#pushButton_m_ats_24_21, #pushButton_m_ats_24_22, #pushButton_m_ats_24_23, #pushButton_m_ats_24_24,
+#pushButton_m_ats_26_1, #pushButton_m_ats_26_2, #pushButton_m_ats_26_3, #pushButton_m_ats_26_4, #pushButton_m_ats_26_5,
+#pushButton_m_ats_26_6, #pushButton_m_ats_26_7, #pushButton_m_ats_26_8, #pushButton_m_ats_26_9, #pushButton_m_ats_26_10,
+#pushButton_m_ats_26_11, #pushButton_m_ats_26_12, #pushButton_m_ats_26_13, #pushButton_m_ats_26_14, #pushButton_m_ats_26_15,
+#pushButton_m_ats_26_16, #pushButton_m_ats_26_17, #pushButton_m_ats_26_18, #pushButton_m_ats_26_19, #pushButton_m_ats_26_20,
+#pushButton_m_ats_26_21, #pushButton_m_ats_26_22, #pushButton_m_ats_26_23, #pushButton_m_ats_26_24, #pushButton_m_ats_26_25,
+#pushButton_m_ats_26_26, #pushButton_m_c_1, #pushButton_m_c_2, #pushButton_m_c_3, #pushButton_m_c_4, #pushButton_m_c_5, 
+#pushButton_m_c_6, #pushButton_m_c_7, #pushButton_m_c_8, #pushButton_m_c_9, #pushButton_m_c_10, #pushButton_m_c_11, 
+#pushButton_m_c_12, #pushButton_m_c_13 {
+    border: none;
+    color: #1FCBFF;
+    font-size: 36px;
+    width: 257px;
+    height: 172px;
+    text-align: right;
+    padding-right: 15px;
+    padding-top: 100px;
+}
+
+#pushButton_m_ats_24_1:pressed, #pushButton_m_ats_24_2:pressed, #pushButton_m_ats_24_3:pressed, #pushButton_m_ats_24_4:pressed, #pushButton_m_ats_24_5:pressed,
+#pushButton_m_ats_24_6:pressed, #pushButton_m_ats_24_7:pressed, #pushButton_m_ats_24_8:pressed, #pushButton_m_ats_24_9:pressed, #pushButton_m_ats_24_10:pressed,
+#pushButton_m_ats_24_11:pressed, #pushButton_m_ats_24_12:pressed, #pushButton_m_ats_24_13:pressed, #pushButton_m_ats_24_14:pressed, #pushButton_m_ats_24_15:pressed,
+#pushButton_m_ats_24_16:pressed, #pushButton_m_ats_24_17:pressed, #pushButton_m_ats_24_18:pressed, #pushButton_m_ats_24_19:pressed, #pushButton_m_ats_24_20:pressed,
+#pushButton_m_ats_24_21:pressed, #pushButton_m_ats_24_22:pressed, #pushButton_m_ats_24_23:pressed, #pushButton_m_ats_24_24:pressed,
+#pushButton_m_ats_26_1:pressed, #pushButton_m_ats_26_2:pressed, #pushButton_m_ats_26_3:pressed, #pushButton_m_ats_26_4:pressed, #pushButton_m_ats_26_5:pressed,
+#pushButton_m_ats_26_6:pressed, #pushButton_m_ats_26_7:pressed, #pushButton_m_ats_26_8:pressed, #pushButton_m_ats_26_9:pressed, #pushButton_m_ats_26_10:pressed,
+#pushButton_m_ats_26_11:pressed, #pushButton_m_ats_26_12:pressed, #pushButton_m_ats_26_13:pressed, #pushButton_m_ats_26_14:pressed, #pushButton_m_ats_26_15:pressed,
+#pushButton_m_ats_26_16:pressed, #pushButton_m_ats_26_17:pressed, #pushButton_m_ats_26_18:pressed, #pushButton_m_ats_26_19:pressed, #pushButton_m_ats_26_20:pressed,
+#pushButton_m_ats_26_21:pressed, #pushButton_m_ats_26_22:pressed, #pushButton_m_ats_26_23:pressed, #pushButton_m_ats_26_24:pressed, #pushButton_m_ats_26_25:pressed,
+#pushButton_m_ats_26_26:pressed, 
+#pushButton_m_c_1:pressed, #pushButton_m_c_2:pressed, #pushButton_m_c_3:pressed, #pushButton_m_c_4:pressed, #pushButton_m_c_5:pressed, 
+#pushButton_m_c_6:pressed, #pushButton_m_c_7:pressed, #pushButton_m_c_8:pressed, #pushButton_m_c_9:pressed, #pushButton_m_c_10:pressed, #pushButton_m_c_11:pressed, 
+#pushButton_m_c_12:pressed, #pushButton_m_c_13:pressed
+{
+    background-color: #94e6ff;
+    background-image: url("");
+}
+
+#Form_Confirm {
+    background-color: #D6D6D6;
+}
+
+#pushButton_confirm_yes, #pushButton_confirm_no {
+    border: 0px;
+    border-radius: 10px;
+    font-size: 32px;
+}
+
+#pushButton_confirm_yes {
+    background-color: #00AA17;
+}
+
+#pushButton_confirm_no {
+    background-color: #818181;
+}
+
+#label_customize_volume, #label_customize_number, #label_customize_speed {
+    font-size: 32px;
+    color: #00B4EB;
+}
+
+#label_customize_volume_value, #label_customize_number_value, #label_customize_speed_value {
+    font-size: 32px;
+    color: red;
+}
+
+#horizontalSliderc_customize_volume, #horizontalSliderc_customize_number, #horizontalSliderc_customize_speed {
+    height: 80px;
+}
+
+#horizontalSliderc_customize_volume::handle:horizontal,
+#horizontalSliderc_customize_number::handle:horizontal,
+#horizontalSliderc_customize_speed::handle:horizontal {
+    background-color: #00B4EB;
+}
+
+#pushButton_customize_yes {
+    color: white;
+    background-color: #00B4EB;
+    border: 0px;
+    border-radius: 10px;
+    font-size: 32px;
+}
+
+#pushButton_customize_yes:pressed {
+    background-color: #1CCBFF;
+}
+
+#pushButton_customize_system_debug, #pushButton_customize_system_setup, #pushButton_customize_enable_motor, #pushButton_customize_disable_motor,
+#pushButton_customize_fault_reset, #pushButton_customize_soft_reset, #pushButton_customize_system_close {
+    color: white;
+    background-color: #FF4B50;
+    border: 0px;
+    border-radius: 10px;
+    font-size: 32px;
+}
+
+#pushButton_customize_system_debug:pressed, #pushButton_customize_system_setup:pressed, #pushButton_customize_enable_motor:pressed, #pushButton_customize_disable_motor:pressed,
+#pushButton_customize_fault_reset:pressed, #pushButton_customize_soft_reset:pressed, #pushButton_customize_system_close:pressed {
+    background-color: #FF797C;
+}
+
+
+#pushButton_system_calibration_confirm {
+    font-size: 32px;
+    background-color: #00AA17;
+    border: 0px;
+    border-radius: 10px;
+}
+
+#pushButton_system_calibration_cancel {
+    font-size: 32px;
+    background-color: #7E7E7E;
+    border: 0px;
+    border-radius: 10px;
+}
+
+
+#groupBox_calibration_number, #groupBox_calibration_speed {
+    font-size: 20px;
+    color: #0093BF;
+}
+
+#lineEdit_calibration_number, #lineEdit_calibration_speed {
+    font-size: 50px;
+    color: #7E7E7E;
+}
+
+
+
+#pushButton_system_calibration_confirm:pressed {
+    background-color: #00C91C;
+}
+
+#pushButton_system_calibration_cancel:pressed {
+    background-color: #B2B2B2;
+}
+
+#pushButton_calibration_nubmer_add_1000, #pushButton_calibration_nubmer_sub_1000,
+#pushButton_calibration_nubmer_add_100, #pushButton_calibration_nubmer_sub_100,
+#pushButton_calibration_nubmer_add_10, #pushButton_calibration_nubmer_sub_10,
+#pushButton_calibration_nubmer_add_1, #pushButton_calibration_nubmer_sub_1,
+#pushButton_calibration_speed_add_1000, #pushButton_calibration_speed_sub_1000,
+#pushButton_calibration_speed_add_100, #pushButton_calibration_speed_sub_100,
+#pushButton_calibration_speed_add_10, #pushButton_calibration_speed_sub_10,
+#pushButton_calibration_speed_add_1, #pushButton_calibration_speed_sub_1 {
+    background-color: #00B4EB;
+    color: white;
+    font-size: 32px;
+    border: 0px;
+    border-radius: 10px;
+}
+
+#pushButton_calibration_nubmer_add_1000:pressed, #pushButton_calibration_nubmer_sub_1000:pressed,
+#pushButton_calibration_nubmer_add_100:pressed, #pushButton_calibration_nubmer_sub_100:pressed,
+#pushButton_calibration_nubmer_add_10:pressed, #pushButton_calibration_nubmer_sub_10:pressed,
+#pushButton_calibration_nubmer_add_1:pressed, #pushButton_calibration_nubmer_sub_1:pressed,
+#pushButton_calibration_speed_add_1000:pressed, #pushButton_calibration_speed_sub_1000:pressed,
+#pushButton_calibration_speed_add_100:pressed, #pushButton_calibration_speed_sub_100:pressed,
+#pushButton_calibration_speed_add_10:pressed, #pushButton_calibration_speed_sub_10:pressed,
+#pushButton_calibration_speed_add_1:pressed, #pushButton_calibration_speed_sub_1:pressed {
+    background-color: #76E0FF;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#pushButton_m_ats_24_1 {
+    background-image: url(":/ats24-1.png");
+}
+
+#pushButton_m_ats_24_2 {
+    background-image: url(":/ats24-2.png");
+}
+
+#pushButton_m_ats_24_3 {
+    background-image: url(":/ats24-3.png");
+}
+
+#pushButton_m_ats_24_4 {
+    background-image: url(":/ats24-4.png");
+}
+
+#pushButton_m_ats_24_5 {
+    background-image: url(":/ats24-5.png");
+}
+
+#pushButton_m_ats_24_6 {
+    background-image: url(":/ats24-6.png");
+}
+
+#pushButton_m_ats_24_7 {
+    background-image: url(":/ats24-7.png");
+}
+
+#pushButton_m_ats_24_8 {
+    background-image: url(":/ats24-8.png");
+}
+
+#pushButton_m_ats_24_9 {
+    background-image: url(":/ats24-9.png");
+}
+
+#pushButton_m_ats_24_10 {
+    background-image: url(":/ats24-10.png");
+}
+
+#pushButton_m_ats_24_11 {
+    background-image: url(":/ats24-11.png");
+}
+
+#pushButton_m_ats_24_12 {
+    background-image: url(":/ats24-12.png");
+}
+
+#pushButton_m_ats_24_13 {
+    background-image: url(":/ats24-13.png");
+}
+
+#pushButton_m_ats_24_14 {
+    background-image: url(":/ats24-14.png");
+}
+
+#pushButton_m_ats_24_15 {
+    background-image: url(":/ats24-15.png");
+}
+
+#pushButton_m_ats_24_16 {
+    background-image: url(":/ats24-16.png");
+}
+
+#pushButton_m_ats_24_17 {
+    background-image: url(":/ats24-17.png");
+}
+
+#pushButton_m_ats_24_18 {
+    background-image: url(":/ats24-18.png");
+}
+
+#pushButton_m_ats_24_19 {
+    background-image: url(":/ats24-19.png");
+}
+
+#pushButton_m_ats_24_20 {
+    background-image: url(":/ats24-20.png");
+}
+
+#pushButton_m_ats_24_21 {
+    background-image: url(":/ats24-21.png");
+}
+
+#pushButton_m_ats_24_22 {
+    background-image: url(":/ats24-22.png");
+}
+
+#pushButton_m_ats_24_23 {
+    background-image: url(":/ats24-23.png");
+}
+
+#pushButton_m_ats_24_24 {
+    background-image: url(":/ats24-24.png");
+}
+
+
+#pushButton_m_ats_26_1 {
+    background-image: url(":/ats26-1.png");
+}
+
+#pushButton_m_ats_26_2 {
+    background-image: url(":/ats26-2.png");
+}
+
+#pushButton_m_ats_26_3 {
+    background-image: url(":/ats26-3.png");
+}
+
+#pushButton_m_ats_26_4 {
+    background-image: url(":/ats26-4.png");
+}
+
+#pushButton_m_ats_26_5 {
+    background-image: url(":/ats26-5.png");
+}
+
+#pushButton_m_ats_26_6 {
+    background-image: url(":/ats26-6.png");
+}
+
+#pushButton_m_ats_26_7 {
+    background-image: url(":/ats26-7.png");
+}
+
+#pushButton_m_ats_26_8 {
+    background-image: url(":/ats26-8.png");
+}
+
+#pushButton_m_ats_26_9 {
+    background-image: url(":/ats26-9.png");
+}
+
+#pushButton_m_ats_26_10 {
+    background-image: url(":/ats26-10.png");
+}
+
+#pushButton_m_ats_26_11 {
+    background-image: url(":/ats26-11.png");
+}
+
+#pushButton_m_ats_26_12 {
+    background-image: url(":/ats26-12.png");
+}
+
+#pushButton_m_ats_26_13 {
+    background-image: url(":/ats26-13.png");
+}
+
+#pushButton_m_ats_26_14 {
+    background-image: url(":/ats26-14.png");
+}
+
+#pushButton_m_ats_26_15 {
+    background-image: url(":/ats26-15.png");
+}
+
+#pushButton_m_ats_26_16 {
+    background-image: url(":/ats26-16.png");
+}
+
+#pushButton_m_ats_26_17 {
+    background-image: url(":/ats26-17.png");
+}
+
+#pushButton_m_ats_26_18 {
+    background-image: url(":/ats26-18.png");
+}
+
+#pushButton_m_ats_26_19 {
+    background-image: url(":/ats26-19.png");
+}
+
+#pushButton_m_ats_26_20 {
+    background-image: url(":/ats26-20.png");
+}
+
+#pushButton_m_ats_26_21 {
+    background-image: url(":/ats26-21.png");
+}
+
+#pushButton_m_ats_26_22 {
+    background-image: url(":/ats26-22.png");
+}
+
+#pushButton_m_ats_26_23 {
+    background-image: url(":/ats26-23.png");
+}
+
+#pushButton_m_ats_26_24 {
+    background-image: url(":/ats26-24.png");
+}
+
+#pushButton_m_ats_26_25 {
+    background-image: url(":/ats26-25.png");
+}
+
+#pushButton_m_ats_26_26 {
+    background-image: url(":/ats26-26.png");
+}
+
+#pushButton_m_c_1 {
+    background-image: url(":/c1.png");
+}
+
+#pushButton_m_c_2 {
+    background-image: url(":/c2.png");
+}
+
+#pushButton_m_c_3 {
+    background-image: url(":/c3.png");
+}
+
+#pushButton_m_c_4 {
+    background-image: url(":/c4.png");
+}
+
+#pushButton_m_c_5 {
+    background-image: url(":/c5.png");
+}
+
+#pushButton_m_c_6 {
+    background-image: url(":/c6.png");
+}
+
+#pushButton_m_c_7 {
+    background-image: url(":/c7.png");
+}
+
+#pushButton_m_c_8 {
+    background-image: url(":/c8.png");
+}
+
+#pushButton_m_c_9 {
+    background-image: url(":/c9.png");
+}
+
+#pushButton_m_c_10 {
+    background-image: url(":/c10.png");
+}
+
+#pushButton_m_c_11 {
+    background-image: url(":/c11.png");
+}
+
+#pushButton_m_c_12 {
+    background-image: url(":/c12.png");
+}
+
+#pushButton_m_c_13 {
+    background-image: url(":/c13.png");
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

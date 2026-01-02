@@ -1,0 +1,51 @@
+﻿QWidget {
+    color: white;
+    font-family: "黑体";
+}
+
+/*设置背景色*/
+#centralwidget_home {
+    background-color: #0A1C28;
+}
+
+#widget_home_left, #widget_home_title, #widget_m_home_title, #widget_m_home_title_2, #label_m_home_bottom_title {
+    background-color: #235168;
+}
+
+#label_title, #label_title_infos {
+    font-size: 48px;
+}
+
+#pushButton_home, #pushButton_ATS24, #pushButton_ATS26,
+#pushButton_C1_C13, #pushButton_customize, #pushButton_calibration {
+    font-size: 36px;
+    background-color: #7D99B1;
+    border-top-left-radius: 10px;
+    border-bottom-left-radius: 10px;
+}
+
+#pushButton_home:checked, #pushButton_ATS24:checked, #pushButton_ATS26:checked,
+#pushButton_C1_C13:checked, #pushButton_customize:checked, #pushButton_calibration:checked {
+    background-color: #0A1C28;
+}
+
+#label_m_home_title, #label_m_home_right_title, #label_m_home_bottom_title {
+    font-size: 32px;
+    color: #00FFFF;
+}
+
+#widget_m_home_left_top, #widget_m_home_right, #widget_m_home_left_bottom {
+    border: 1px solid #235168;
+}
+
+/*气缸行程标签*/
+#label_trip_00, #label_trip_02, #label_trip_03, #label_trip_04, #label_trip_05,
+#label_trip_06, #label_trip_07, #label_trip_08, #label_trip_09, #label_trip_10
+{
+    font-size: 16px;
+    color: #000000;
+}
+
+
+
+

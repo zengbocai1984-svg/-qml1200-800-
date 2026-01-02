@@ -1,0 +1,43 @@
+# C++ objects and libs
+*.slo
+*.lo
+*.o
+*.a
+*.la
+*.lai
+*.so
+*.so.*
+*.dll
+*.dylib
+
+# Qt-es
+/.qmake.cache
+/.qmake.stash
+*.pro.user
+*.pro.user.*
+*.qconfig
+*.qmodules
+*.qmove
+*.qto
+.qmake.conf
+.qmake.stash
+Makefile*
+build/
+*.Debug
+*.Release
+object_script.*
+
+# Qt-generated sources
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+
+# QtCreator
+*.autosave
+
+# VS Code
+.vscode/
+
+# Executables
+Pulmonary
+*.exe
