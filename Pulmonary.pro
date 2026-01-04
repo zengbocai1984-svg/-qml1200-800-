@@ -40,9 +40,13 @@ QMAKE_CXXFLAGS += -std=c++14
 RC_ICONS += Resources/logo.ico
 
 # Default rules for deployment.
-qnx: target.path = /tmp/$${TARGET}/bin
-else: unix:!android: target.path = /opt/$${TARGET}/bin
-!isEmpty(target.path): INSTALLS += target
+target.path = /root/Pulmonary/bin
+INSTALLS += target
+
+# Deploy launcher script with Qt environment variables
+launcher.files = run_pulmonary.sh
+launcher.path = /root/Pulmonary/bin
+INSTALLS += launcher
 
 RESOURCES += \
     Resources.qrc
