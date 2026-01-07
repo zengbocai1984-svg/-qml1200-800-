@@ -18,9 +18,10 @@
 #define MOTOR_DELAY 50
 
 // 位置限制常量
-#define MAX_POSITIVE_POSITION 91164064 // 正向绝对位置最大值
-#define MIN_NEGATIVE_POSITION 90778521 // 反向限位的绝对编码器位置
-#define MIDDLE_POSITION 90800000       // 中间位置（已优化：距负限位约0.5L，保留吸气空间同时最大化正向行程）原值90778600
+// 位置限制常量
+#define MAX_POSITIVE_POSITION 91162579 // 正向绝对位置最大值 (实测91163079 - 500)
+#define MIN_NEGATIVE_POSITION 90778548 // 反向限位的绝对编码器位置 (实测90778048 + 500)
+#define MIDDLE_POSITION 90970563       // 中间位置
 
 // DI输入逻辑：多数伺服为“有效为低”（NPN下拉），置1表示未触发
 #define DI_ACTIVE_LOW 1

@@ -6,7 +6,11 @@ HEADERS += \
     $$PWD/ATS24CurveGenerator.h \
     $$PWD/ATS26CurveGenerator.h \
     $$PWD/C1C13CurveGenerator.h \
-    $$PWD/VolumeTimeIntegrator.h
+    $$PWD/VolumeTimeIntegrator.h \
+    $$PWD/ATS26CurveCalibration.h \
+    $$PWD/ATS26HybridController.h \
+    $$PWD/ATS26HardcodedCurves.h
+
 
 SOURCES += \
     $$PWD/Common.cpp \
@@ -16,4 +20,8 @@ SOURCES += \
     $$PWD/ATS24CurveGenerator.cpp \
     $$PWD/ATS26CurveGenerator.cpp \
     $$PWD/C1C13CurveGenerator.cpp \
-    $$PWD/VolumeTimeIntegrator.cpp
+    $$PWD/VolumeTimeIntegrator.cpp \
+    $$PWD/ATS26CurveCalibration.cpp \
+    $$PWD/ATS26HybridController.cpp \
+    $$PWD/ATS26HardcodedCurves.cpp
+

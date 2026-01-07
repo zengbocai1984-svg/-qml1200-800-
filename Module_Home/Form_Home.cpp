@@ -3,6 +3,7 @@
 #include "CustomChartView.h"
 #include "../Common/ATS24CurveGenerator.h"
 #include "../Common/ATS26CurveGenerator.h"
+#include "../Common/ATS26HardcodedCurves.h"
 #include "../Module_Calibration/Form_Calibration.h"
 #include <vector>
 #include <algorithm>
@@ -62,6 +63,7 @@ Form_Home::Form_Home (QWidget *parent) : QWidget (parent), ui (new Ui::Form_Home
         controlModeCombo->setObjectName ("comboBox_controlMode");
         controlModeCombo->addItem (QString::fromUtf8 ("动态控制"), QVariant (Form_Home::MODE_DYNAMIC_COMPENSATION));
         controlModeCombo->addItem (QString::fromUtf8 ("硬编码控制"), QVariant (Form_Home::MODE_HARD_CODED));
+        controlModeCombo->addItem (QString::fromUtf8 ("混合控制器"), QVariant (Form_Home::MODE_HYBRID_CONTROLLER));
         // 视觉与交互优化：设置最小尺寸、大小策略和提示，确保可见
         QSizePolicy comboPolicy (QSizePolicy::Minimum, QSizePolicy::Fixed);
         comboPolicy.setHorizontalStretch (0);
@@ -122,6 +124,30 @@ Form_Home::Form_Home (QWidget *parent) : QWidget (parent), ui (new Ui::Form_Home
     // 初始化电机
     m_motorController = nullptr;
     init_motor ();
+    
+    // 初始化 ATS26 混合控制器
+    m_ats26HybridController = new ATS26HybridController(this);
+    // 注意：ATS26CurveGenerator 会在使用时初始化（静态局部变量）
+    
+    // 尝试加载标定数据
+    QString calibrationFile = QCoreApplication::applicationDirPath() + "/calibration/ats26_calibration.json";
+    if (QFile::exists(calibrationFile)) {
+        if (m_ats26HybridController->loadCalibrationData(calibrationFile)) {
+            qDebug() << "Form_Home: 成功加载 ATS26 标定数据";
+        }
+    } else {
+        qDebug() << "Form_Home: 未找到 ATS26 标定数据文件，将使用通用算法";
+    }
+    
+    // 设置默认为自动模式
+    m_ats26HybridController->setControlMode(MODE_AUTO);
+    
+    // 连接信号
+    connect(m_ats26HybridController, &ATS26HybridController::modeSwitched,
+            this, &Form_Home::slot_ats26ModeSwitched, Qt::UniqueConnection);
+    
+    qDebug() << "Form_Home: ATS26HybridController 已初始化";
+    
     // 初始化qchart
     InitQchart ();
     // 读取可选的全局控制参数覆盖（来自 config.ini）
@@ -6682,6 +6708,24 @@ void Form_Home::slot_motorStatusChanged (bool isRunning)
     qDebug () << "Form_Home: 电机状态变化 - 运行中:" << isRunning;
 }
 
+// ATS26 混合控制器模式切换槽函数
+void Form_Home::slot_ats26ModeChanged (int index)
+{
+    qDebug() << "Form_Home: ATS26 模式索引changed:" << index;
+}
+
+void Form_Home::slot_ats26ModeSwitched (int curveNumber, ATS26ControlMode actualMode, QString reason)
+{
+    QString modeStr = (actualMode == MODE_CALIBRATION_DATA) ? "标定数据" : "通用算法";
+    qDebug() << QString("Form_Home: 曲线 %1 使用 %2 (%3)").arg(curveNumber).arg(modeStr).arg(reason);
+    
+    // 在状态栏显示
+    if (ui && ui->label_status) {
+        ui->label_status->setText(QString("曲线 %1: %2").arg(curveNumber).arg(modeStr));
+    }
+}
+
+
 // 在运行日志中追加一行
 void Form_Home::appendRunningLog (const QString &msg)
 {
@@ -7810,6 +7854,16 @@ void Form_Home::executeATS26SpeedControl ()
         }
         return;
     }
+    
+    // 初始化混合控制器（仅首次调用）
+    static bool hybridControllerInitialized = false;
+    static ATS26CurveGenerator ats26Generator;
+    if (!hybridControllerInitialized && m_ats26HybridController) {
+        m_ats26HybridController->initialize(&ats26Generator);
+        hybridControllerInitialized = true;
+        qDebug() << "Form_Home: ATS26HybridController 已初始化到速度控制函数";
+    }
+
 
     // 获取校准参数（使用配置文件中的参数）
     // 从MotorController获取oneSpeedValue和oneCricleValue
@@ -7944,7 +7998,76 @@ void Form_Home::executeATS26SpeedControl ()
     }
 
     // 使用补偿后的时间查询目标流量（这是关键！）
-    double rawSpeed = interpolateATS26FlowFromCurve (compensatedTime);
+    double rawSpeed;
+    
+    if (m_controlMode == Form_Home::MODE_HYBRID_CONTROLLER && m_ats26HybridController) {
+        // 使用混合控制器
+        double currentTimeSeconds = QDateTime::currentMSecsSinceEpoch() / 1000.0;
+        int curveIndex = g_ats26State.currentCurveIndex;
+        
+        // 混合控制器会自动处理：
+        // - 时间前置（leadTime）
+        // - 速度超调（overshootGain）
+        // - 标定数据（如果有）
+        rawSpeed = m_ats26HybridController->getControlSpeed(
+            curveIndex, 
+            m_currentRunTime, 
+            currentTimeSeconds
+        );
+        
+        // 每5秒输出一次调试信息
+        static int hybridDebugCounter = 0;
+        hybridDebugCounter++;
+        if (hybridDebugCounter >= 500) { // 10ms * 500 = 5秒
+            qDebug() << "Form_Home: 使用混合控制器 - 曲线" << curveIndex 
+                     << "时间" << m_currentRunTime << "s, 速度" << rawSpeed << "L/s";
+            hybridDebugCounter = 0;
+        }
+    } else if (m_controlMode == Form_Home::MODE_HARD_CODED) {
+        // ========== 硬编码模式：直接查表，跳过所有优化 ==========
+        int curveIndex = g_ats26State.currentCurveIndex;
+        
+        // 从固化的数据表中获取流量值
+        double targetFlow = ATS26HardcodedCurves::instance()->getFlow(curveIndex, m_currentRunTime);
+        
+        // 直接转换为电机速度，无任何优化
+        double correctedSpeed = targetFlow;
+        int motorSpeed = static_cast<int>(std::abs(correctedSpeed) * oneSpeedValue_local);
+        if (correctedSpeed < 0)
+            motorSpeed = -motorSpeed;
+        
+        // 钳位到安全范围
+        if (motorSpeed > m_maxMotorCmd)
+            motorSpeed = m_maxMotorCmd;
+        if (motorSpeed < -m_maxMotorCmd)
+            motorSpeed = -m_maxMotorCmd;
+        
+        // 每5秒输出一次调试信息
+        static int hardcodedDebugCounter = 0;
+        hardcodedDebugCounter++;
+        if (hardcodedDebugCounter >= 500) { // 10ms * 500 = 5秒
+            qDebug() << "Form_Home: 硬编码模式 - 曲线" << curveIndex 
+                     << "时间" << m_currentRunTime << "s, 流量" << targetFlow << "L/s, 电机速度" << motorSpeed;
+            hardcodedDebugCounter = 0;
+        }
+        
+        // 直接发送命令，跳过后续所有优化逻辑
+        qDebug() << "[CTRL DBG] 硬编码模式 - targetFlow(L/s):" << targetFlow << " motorSpeed:" << motorSpeed;
+        bool result = m_motorController->setMotorSpeed(motorSpeed);
+        qDebug() << "[CTRL DBG] setMotorSpeed returned:" << result;
+        
+        // 更新状态（用于日志）
+        g_ats26State.lastSpeed = targetFlow;
+        
+        // 直接返回，跳过所有后续优化逻辑
+        return;
+    } else {
+        // 使用动态控制逻辑（实时计算 + 前馈补偿）
+        rawSpeed = interpolateATS26FlowFromCurve (compensatedTime);
+    }
+
+
+
 
     // 每5秒输出一次调试信息（避免日志过多）
     static int debugCounter = 0;

@@ -8,6 +8,7 @@
 #include "./Common/LungFunctionCalculator.h"
 #include "./Common/ATS24CurveGenerator.h"
 #include "./Common/C1C13CurveGenerator.h"
+#include "./Common/ATS26HybridController.h"
 #include "../Module_Calibration/Form_Calibration.h"
 #include <QButtonGroup>
 #include <QtCharts/QChartView>
@@ -70,6 +71,10 @@ class Form_Home : public QWidget
     void slot_motorStatusChanged (bool isRunning);
     // 复位完成监听函数
     void slot_resetCompleted ();
+
+    // ATS26混合控制器模式切换
+    void slot_ats26ModeChanged (int index);
+    void slot_ats26ModeSwitched (int curveNumber, ATS26ControlMode actualMode, QString reason);
 
     // ATS24速度控制相关槽函数
     void executeSimpleSpeedControl ();
@@ -149,6 +154,8 @@ class Form_Home : public QWidget
   public:
     // 电机句柄
     MotorController *m_motorController;
+    // ATS26混合控制器
+    ATS26HybridController *m_ats26HybridController;
 
   private:
     Ui::Form_Home *ui;
@@ -245,11 +252,12 @@ class Form_Home : public QWidget
     // 测试曲线类型
     uint8_t m_simulateType;
 
-    // 控制模式枚举：动态补偿 或 硬编码（无前馈补偿）
+    // 控制模式枚举：动态补偿 或 硬编码（无前馈补偿）或 混合控制器
     enum ControlMode
     {
         MODE_DYNAMIC_COMPENSATION = 0,
-        MODE_HARD_CODED = 1
+        MODE_HARD_CODED = 1,
+        MODE_HYBRID_CONTROLLER = 2  // 使用 ATS26HybridController
     };
     // 设置控制模式（外部可调用）
     void setControlMode (ControlMode mode);

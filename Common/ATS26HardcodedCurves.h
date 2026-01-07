@@ -1,0 +1,57 @@
+// ATS26 硬编码曲线数据
+// 此文件包含预先计算好的 ATS26 曲线数据，用于硬编码模式
+// 优点：无需实时计算，性能更好，参数调整更方便
+
+#ifndef ATS26_HARDCODED_CURVES_H
+#define ATS26_HARDCODED_CURVES_H
+
+#include <vector>
+#include <map>
+#include <QString>
+
+// 曲线数据点结构
+struct ATS26CurvePoint
+{
+    double time;  // 时间（秒）
+    double flow;  // 流量（L/s）
+};
+
+// ATS26 硬编码曲线数据类
+class ATS26HardcodedCurves
+{
+public:
+    // 获取单例
+    static ATS26HardcodedCurves* instance();
+    
+    // 获取指定曲线在指定时间的流量值（线性插值）
+    double getFlow(int curveNumber, double time);
+    
+    // 检查曲线是否存在
+    bool hasCurve(int curveNumber);
+    
+    // 获取曲线的总时长
+    double getTotalTime(int curveNumber);
+    
+    // 从 JSON 文件加载曲线数据（可选，用于外部调整）
+    bool loadFromFile(const QString& filePath);
+    
+    // 保存曲线数据到 JSON 文件
+    bool saveToFile(const QString& filePath);
+    
+private:
+    ATS26HardcodedCurves();
+    
+    // 初始化所有曲线数据
+    void initializeCurves();
+    
+    // 初始化单条曲线
+    void initializeCurve1();
+    void initializeCurve5();  // 示例：曲线5
+    
+    // 曲线数据存储：曲线编号 -> 数据点列表
+    std::map<int, std::vector<ATS26CurvePoint>> m_curves;
+    
+    static ATS26HardcodedCurves* s_instance;
+};
+
+#endif // ATS26_HARDCODED_CURVES_H
