@@ -4338,7 +4338,16 @@ void Form_Home::updateChart (ChartType type)
 
         // 获取曲线参数
         double peakFlow  = m_atsData->pef;
-        double totalTime = 10.5; // 扩展时间范围以显示完整曲线
+        double totalTime = 10.5; // 默认
+
+        // 如果有硬编码曲线，使用其实际时长
+        if (ATS26HardcodedCurves::instance()->hasCurve(curveIndex)) {
+             totalTime = ATS26HardcodedCurves::instance()->getTotalTime(curveIndex);
+             // 如果硬编码曲线时间很长，确保显示完全
+             if (totalTime < 18.0) totalTime = 18.0; // 至少给到18秒以便观察
+        } else {
+             totalTime = 18.0; // 默认给长一点，以免旧逻辑也画不全
+        }
 
         switch (type)
         {
@@ -4380,9 +4389,24 @@ void Form_Home::updateChart (ChartType type)
                 bool hasPositiveFlow = false; // 是否已经开始有正流量
 
                 // 使用ATS26CurveGenerator生成流量-时间数据，然后积分得到容积-时间
+                bool useHardcoded = false;
+                // 注意：在initChartCurve函数开头没有包含ATS26HardcodedCurves.h，如果报错需要添加
+                if (curveIndex == 1 || curveIndex == 2 || curveIndex == 3 || curveIndex == 5) {
+                     // 简单判断: 我们只硬编码了这几条
+                     // 更严谨的做法是调用 hasCurve, 但这里可能是独立编译单元，为了保险起见，
+                     // 如果能调用 ATS26HardcodedCurves::instance()->hasCurve(curveIndex) 最好
+                     // 假设头文件已包含 (在cpp头部包含即可)
+                     useHardcoded = ATS26HardcodedCurves::instance()->hasCurve(curveIndex);
+                }
+
                 for (double t = 0.0; t <= totalTime; t += 0.01)
                 {
-                    double flow = ats26Generator.calculateFlow (curveIndex, t);
+                    double flow = 0.0;
+                    if (useHardcoded) {
+                         flow = ATS26HardcodedCurves::instance()->getFlow(curveIndex, t);
+                    } else {
+                         flow = ats26Generator.calculateFlow (curveIndex, t);
+                    }
 
                     // 计算体积增量 (考虑所有流量)
                     if (t > 0.0)
@@ -4424,10 +4448,20 @@ void Form_Home::updateChart (ChartType type)
         case FlowTime:
             // 生成流量-时间数据
             {
+                bool useHardcoded = false;
+                if (curveIndex == 1 || curveIndex == 2 || curveIndex == 3 || curveIndex == 5) {
+                     useHardcoded = ATS26HardcodedCurves::instance()->hasCurve(curveIndex);
+                }
+
                 // 使用ATS26CurveGenerator直接生成流量-时间数据
                 for (double t = 0.0; t <= totalTime; t += 0.01)
                 {
-                    double flow = ats26Generator.calculateFlow (curveIndex, t);
+                    double flow = 0.0;
+                    if (useHardcoded) {
+                         flow = ATS26HardcodedCurves::instance()->getFlow(curveIndex, t);
+                    } else {
+                         flow = ats26Generator.calculateFlow (curveIndex, t);
+                    }
                     points.append (QPointF (t, flow));
                 }
             }
@@ -4489,6 +4523,30 @@ void Form_Home::updateChart (ChartType type)
     }
 
     // 4. 设置图表
+    // --- ATS26 曲线显示平滑 (仅影响显示，不改变控制数据) ---
+    if (m_currentCurveName.contains("ATS26") || m_currentCurveName.contains("ATS-26")) {
+        // 使用简单移动平均进行平滑, 窗口大小 21 (可调)
+        const int windowSize = 21;
+        if (points.size() > windowSize) {
+            QVector<QPointF> smoothedPoints;
+            smoothedPoints.reserve(points.size());
+            int halfWindow = windowSize / 2;
+            
+            for (int i = 0; i < points.size(); ++i) {
+                double sumY = 0.0;
+                int count = 0;
+                for (int j = i - halfWindow; j <= i + halfWindow; ++j) {
+                    if (j >= 0 && j < points.size()) {
+                        sumY += points[j].y();
+                        count++;
+                    }
+                }
+                double avgY = sumY / count;
+                smoothedPoints.append(QPointF(points[i].x(), avgY));
+            }
+            points = smoothedPoints;
+        }
+    }
     m_series->replace (points);
     m_chart->addSeries (m_series);
 
@@ -7175,154 +7233,19 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
     // ---------------------------------------------------------
     //    【直接嵌入 ATS26-1 特殊曲线生成逻辑】
     // ---------------------------------------------------------
-    if (curveIndex == 1) {
-        std::vector<ATS26CurvePoint> points;
-        double t = 0.0;
-        double dt = 0.01;
+    // Curve 1 moved to ATS26HardcodedCurves::initializeCurve1()
 
-        // 1. 潮气呼吸 (0 - 11s)
-        while (t <= 11.0) {
-            double flow = -0.5 * std::sin(3.1415926535 * t);
-            points.push_back({t, flow});
-            t += dt;
-        }
+    // ---------------------------------------------------------
+    //    【直接嵌入 ATS26-2 特殊曲线生成逻辑】
+    // ---------------------------------------------------------
+    // Curve 2 moved to ATS26HardcodedCurves::initializeCurve2()
 
-        // 2. 深吸气 (11.08s 达到峰值 -2.644)
-        double start_deep_time = 11.08;
-        double end_deep_time = 12.28;
-        double start_flow = -2.644;
-        double end_flow = 0.0;
+    // ---------------------------------------------------------
+    //    【直接嵌入 ATS26-3 特殊曲线生成逻辑】
+    // ---------------------------------------------------------
+    // Curve 3 moved to ATS26HardcodedCurves::initializeCurve3()
 
-        // 过渡段 11.0 -> 11.08 (线性从 0 到 -2.644)
-        while (t < start_deep_time) {
-            double progress = (t - 11.0) / 0.08;
-            double current_flow = start_flow * progress;
-            points.push_back({t, current_flow});
-            t += dt;
-        }
-
-        // 主吸气段 11.08 -> 12.28 (线性从 -2.644 到 0)
-        while (t <= end_deep_time) {
-            double progress = (t - start_deep_time) / (end_deep_time - start_deep_time);
-            double current_flow = start_flow + (end_flow - start_flow) * progress;
-            points.push_back({t, current_flow});
-            t += dt;
-        }
-
-        // 3. 等待 (直到 12.53s)
-        double blast_start_time = 12.53;
-        while (t < blast_start_time) {
-            points.push_back({t, 0.0});
-            t += dt;
-        }
-
-        // 4. 爆发呼气 (PEF=7.441, Tau=0.48)
-        double pef = 7.441;
-        double tau = 0.48;
-        double rise_time = 0.094;
-        double hold_time = 0.20; 
-        double blast_end_time = 16.30;
-
-        while (t <= blast_end_time) {
-            double t_blast = t - blast_start_time;
-            double flow = 0.0;
-
-            if (t_blast <= rise_time) {
-                flow = pef * (t_blast / rise_time);
-            } else if (t_blast <= (rise_time + hold_time)) {
-                flow = pef;
-            } else {
-                double decay_time = t_blast - (rise_time + hold_time);
-                flow = pef * std::exp(-decay_time / tau);
-            }
-            points.push_back({t, flow});
-            t += dt;
-        }
-        
-        points.push_back({t, 0.0});
-        ATS26HardcodedCurves::instance()->setCurve(curveIndex, points);
-        qDebug() << "Form_Home: 已在代码中生成 ATS26-1 定制曲线，点数:" << points.size();
-    }
-
-    if (curveIndex == 5) {
-        std::vector<ATS26CurvePoint> points;
-        double t = 0.0;
-        double dt = 0.01;
-
-        // 1. 潮气呼吸 (0 - 11s)
-        // 峰值 +/- 0.5 L/s, 周期 2s => w = pi
-        while (t <= 11.0) {
-            // sin(pi * t)
-            double flow = -0.5 * std::sin(3.1415926535 * t);
-            points.push_back({t, flow});
-            t += dt;
-        }
-
-        // 2. 深吸气 (11.1s - 12.28s)
-        // 从 -2.65 L/s 线性变化到 0 L/s
-        // 先填充 11.0 到 11.1 之间的过渡 (假设线性从当前值到 -2.65)
-        double start_deep_time = 11.1;
-        double end_deep_time = 12.28;
-        double start_flow = -2.65;
-        double end_flow = 0.0;
-        
-        // 填充过渡段
-        while (t < start_deep_time) {
-            double progress = (t - 11.0) / 0.1;
-            double current_flow = -2.65 * progress;
-            points.push_back({t, current_flow});
-            t += dt;
-        }
-        
-        // 填充深吸气主段
-        while (t <= end_deep_time) {
-            double progress = (t - start_deep_time) / (end_deep_time - start_deep_time);
-            double current_flow = start_flow + (end_flow - start_flow) * progress;
-            points.push_back({t, current_flow});
-            t += dt;
-        }
-
-        // 3. 等待 (12.28s - 12.58s)
-        // 从 12.58s 开始爆发 (为了让 PEF 在 12.70s 到达)
-        double blast_start_time = 12.58;
-        while (t < blast_start_time) {
-            points.push_back({t, 0.0});
-            t += dt;
-        }
-
-        // 4. 爆发呼气 ATS26-5 (12.58s - 16.30s)
-        double pef = 3.629;
-        double tau = 0.69;
-        double rise_time = 0.12;
-        double hold_time = 0.20; // 保持 0.2s
-        double blast_end_time = 16.30;
-
-        while (t <= blast_end_time) {
-            double t_blast = t - blast_start_time;
-            double flow = 0.0;
-
-            if (t_blast <= rise_time) {
-                // 上升期
-                flow = pef * (t_blast / rise_time);
-            } else if (t_blast <= (rise_time + hold_time)) {
-                // 平台期 (Hold)
-                flow = pef;
-            } else {
-                // 衰减期
-                double decay_time = t_blast - (rise_time + hold_time);
-                flow = pef * std::exp(-decay_time / tau);
-            }
-            points.push_back({t, flow});
-            t += dt;
-        }
-        
-        // 强制归零
-        points.push_back({t, 0.0});
-
-        // 将生成的曲线注入到单例中
-        ATS26HardcodedCurves::instance()->setCurve(curveIndex, points);
-        qDebug() << "Form_Home: 已在代码中生成 ATS26-5 定制曲线，点数:" << points.size();
-    }
+    // Curve 5 moved to ATS26HardcodedCurves::initializeCurve5()
 
 
 

@@ -27,65 +27,315 @@ ATS26HardcodedCurves* ATS26HardcodedCurves::instance()
 
 void ATS26HardcodedCurves::initializeCurves()
 {
-    // 初始化曲线 5（示例）
-    initializeCurve5();
-    
-    // 初始化曲线 1 (恒定PEF)
+    // 初始化所有硬编码曲线
     initializeCurve1();
-    
-    // TODO: 可以添加其他曲线的初始化
-    // initializeCurve1();
-    // initializeCurve2();
-    // ...
+    initializeCurve2();
+    initializeCurve3();
+    initializeCurve5();
 }
 
 void ATS26HardcodedCurves::initializeCurve5()
 {
-    std::vector<ATS26CurvePoint> curve5;
+    std::vector<ATS26CurvePoint> points;
+    double t = 0.0;
+    double dt = 0.01;
+
+    // 1. 潮气呼吸 (0 - 11s)
+    // 峰值 +/- 0.5 L/s, 周期 2s => w = pi
+    while (t <= 11.0) {
+        // sin(pi * t)
+        double flow = 0.5 * std::sin(3.1415926535 * t);
+        points.push_back({t, flow});
+        t += dt;
+    }
+
+    // 2. 深吸气 (11.1s - 12.28s)
+    // 从 -2.65 L/s 线性变化到 0 L/s
+    // 先填充 11.0 到 11.1 之间的过渡 (假设线性从当前值到 -2.65)
+    double start_deep_time = 11.1;
+    double end_deep_time = 12.28;
+    double start_flow = -2.65;
+    double end_flow = 0.0;
     
-    // 简化版：跳过呼吸阶段，直接从 PEF 峰值开始
-    // 这样可以避免负向流量，方便调试
-    
-    // 曲线 5 的参数
-    double PEF = 3.629;        // L/s - 峰值流量
-    double total_time = 4.5;   // 秒 - 从峰值到结束的时间
-    double tau = 1.5;          // 衰减时间常数
-    
-    // 生成数据点（每 0.01 秒）
-    // 时间 0 对应 PEF 峰值
-    for (double t = 0.0; t <= total_time; t += 0.01)
-    {
-        double flow;
-        
-        // 从峰值开始指数衰减
-        flow = PEF * exp(-t / tau);
-        
-        curve5.push_back({t, flow});
+    // 填充过渡段
+    while (t < start_deep_time) {
+        double progress = (t - 11.0) / 0.1;
+        double current_flow = -2.65 * progress;
+        points.push_back({t, current_flow});
+        t += dt;
     }
     
-    m_curves[5] = curve5;
-    qDebug() << "ATS26HardcodedCurves: 初始化简化曲线 5（从PEF峰值开始），数据点数:" << curve5.size()
-             << "PEF:" << PEF << "L/s, 总时长:" << total_time << "s";
+    // 填充深吸气主段
+    while (t <= end_deep_time) {
+        double progress = (t - start_deep_time) / (end_deep_time - start_deep_time);
+        double current_flow = start_flow + (end_flow - start_flow) * progress;
+        points.push_back({t, current_flow});
+        t += dt;
+    }
+
+    // 3. 等待 (12.28s - 12.58s)
+    // 从 12.58s 开始爆发 (为了让 PEF 在 12.70s 到达)
+    double blast_start_time = 12.58;
+    while (t < blast_start_time) {
+        points.push_back({t, 0.0});
+        t += dt;
+    }
+
+    // 4. 爆发呼气 ATS26-5 (12.58s - 16.30s)
+    double pef = 3.629;
+    double tau = 0.69;
+    double rise_time = 0.12;
+    double hold_time = 0.20; // 保持 0.2s
+    double blast_end_time = 16.30;
+
+    while (t <= blast_end_time) {
+        double t_blast = t - blast_start_time;
+        double flow = 0.0;
+
+        if (t_blast <= rise_time) {
+            // 上升期
+            flow = pef * (t_blast / rise_time);
+        } else if (t_blast <= (rise_time + hold_time)) {
+            // 平台期 (Hold)
+            flow = pef;
+        } else {
+            // 衰减期
+            double decay_time = t_blast - (rise_time + hold_time);
+            flow = pef * std::exp(-decay_time / tau);
+        }
+        points.push_back({t, flow});
+        t += dt;
+    }
+    
+    points.push_back({t, 0.0});
+    m_curves[5] = points;
+    qDebug() << "ATS26HardcodedCurves: Curve 5 初始化完成, 点数:" << points.size();
 }
 
 void ATS26HardcodedCurves::initializeCurve1()
 {
-    std::vector<ATS26CurvePoint> curve1;
-    
-    // ATS-1 恒定速度模式 (PEF值)
-    // 曲线 1 的参数
-    double PEF = 7.441;        // L/s - ATS-1 峰值流量
-    double total_time = 0.4;   // 秒 - 7.441 * 0.4 = 2.97L，适配 3L 行程
-    
-    // 生成数据点（每 0.01 秒）
-    for (double t = 0.0; t <= total_time; t += 0.01)
-    {
-        curve1.push_back({t, PEF});
+    std::vector<ATS26CurvePoint> points;
+    double t = 0.0;
+    double dt = 0.01;
+
+    // 1. 潮气呼吸 (0 - 11s)
+    // 改为先呼气（正流速）
+    while (t <= 11.0) {
+        double flow = 0.5 * std::sin(3.1415926535 * t);
+        points.push_back({t, flow});
+        t += dt;
+    }
+
+    // 2. 深吸气 (11.08s 达到峰值 -2.644)
+    double start_deep_time = 11.08;
+    double end_deep_time = 12.28;
+    double start_flow = -2.644;
+    double end_flow = 0.0;
+
+    // 过渡段 11.0 -> 11.08 (线性从 0 到 -2.644)
+    while (t < start_deep_time) {
+        double progress = (t - 11.0) / 0.08;
+        double current_flow = start_flow * progress;
+        points.push_back({t, current_flow});
+        t += dt;
+    }
+
+    // 主吸气段 11.08 -> 12.28 (线性从 -2.644 到 0)
+    while (t <= end_deep_time) {
+        double progress = (t - start_deep_time) / (end_deep_time - start_deep_time);
+        double current_flow = start_flow + (end_flow - start_flow) * progress;
+        points.push_back({t, current_flow});
+        t += dt;
+    }
+
+    // 3. 等待 (直到 12.53s)
+    double blast_start_time = 12.53;
+    while (t < blast_start_time) {
+        points.push_back({t, 0.0});
+        t += dt;
+    }
+
+    // 4. 爆发呼气 (PEF=7.441, Tau=0.48)
+    double pef = 7.441;
+    double tau = 0.48;
+    double rise_time = 0.094;
+    double hold_time = 0.20; 
+    double blast_end_time = 16.30;
+
+    while (t <= blast_end_time) {
+        double t_blast = t - blast_start_time;
+        double flow = 0.0;
+
+        if (t_blast <= rise_time) {
+            flow = pef * (t_blast / rise_time);
+        } else if (t_blast <= (rise_time + hold_time)) {
+            flow = pef;
+        } else {
+            double decay_time = t_blast - (rise_time + hold_time);
+            flow = pef * std::exp(-decay_time / tau);
+        }
+        points.push_back({t, flow});
+        t += dt;
     }
     
-    m_curves[1] = curve1;
-    qDebug() << "ATS26HardcodedCurves: 初始化曲线 1（恒定PEF速度），数据点数:" << curve1.size()
-             << "PEF:" << PEF << "L/s, 总时长:" << total_time << "s";
+    points.push_back({t, 0.0});
+    m_curves[1] = points;
+    qDebug() << "ATS26HardcodedCurves: Curve 1 初始化完成, 点数:" << points.size();
+}
+
+void ATS26HardcodedCurves::initializeCurve2()
+{
+    std::vector<ATS26CurvePoint> points;
+    double t = 0.0;
+    double dt = 0.01;
+
+    // 1. 潮气呼吸 (0 - 11s)
+    // 改为先呼气（正流速）
+    while (t <= 11.0) {
+        double flow = 0.5 * std::sin(3.1415926535 * t);
+        points.push_back({t, flow});
+        t += dt;
+    }
+
+    // 2. 深吸气 (11.08s 开始, 吸入 -3.0 L/s)
+    // 恢复为 -3.0 L/s
+    double start_deep_time = 11.08;
+    double steady_end_time = 12.10;
+    double end_deep_total_time = 12.30;
+    double start_flow = -3.0;
+
+    // 过渡段 11.0 -> 11.08
+    while (t < start_deep_time) {
+        double progress = (t - 11.0) / 0.08;
+        double current_flow = start_flow * progress;
+        points.push_back({t, current_flow});
+        t += dt;
+    }
+
+    // 恒定吸气段
+    while (t < steady_end_time) {
+        points.push_back({t, start_flow});
+        t += dt;
+    }
+
+    // 减速段
+    while (t <= end_deep_total_time) {
+        double progress = (t - steady_end_time) / 0.2; 
+        double current_flow = start_flow * (1.0 - progress);
+        points.push_back({t, current_flow});
+        t += dt;
+    }
+    
+    // 3. 等待 (12.30s - 12.47s)
+    double blast_start_time = 12.47;
+    while (t < blast_start_time) {
+        points.push_back({t, 0.0});
+        t += dt;
+    }
+
+    // 4. 爆发呼气 (PEF=10.808, Tau=0.3421)
+    double pef = 10.808;
+    double tau = 0.3421;
+    double rise_time = 0.056;
+    double hold_time = 0.20; 
+    double blast_end_time = 17.0;
+
+    while (t <= blast_end_time) {
+        double t_blast = t - blast_start_time;
+        double flow = 0.0;
+
+        if (t_blast <= rise_time) {
+            flow = pef * (t_blast / rise_time);
+        } else if (t_blast <= (rise_time + hold_time)) {
+            flow = pef;
+        } else {
+            double decay_time = t_blast - (rise_time + hold_time);
+            flow = pef * std::exp(-decay_time / tau);
+        }
+        points.push_back({t, flow});
+        t += dt;
+    }
+    
+    points.push_back({t, 0.0});
+    m_curves[2] = points;
+    qDebug() << "ATS26HardcodedCurves: Curve 2 初始化完成, 点数:" << points.size();
+}
+
+void ATS26HardcodedCurves::initializeCurve3()
+{
+    std::vector<ATS26CurvePoint> points;
+    double t = 0.0;
+    double dt = 0.01;
+
+    // 1. 潮气呼吸 (0 - 11s)
+    while (t <= 11.0) {
+        double flow = -0.5 * std::sin(3.1415926535 * t);
+        points.push_back({t, flow});
+        t += dt;
+    }
+
+    // 2. 深吸气 (11.08s 开始, 吸入 -1.5 L/s)
+    double start_deep_time = 11.08;
+    double end_deep_total_time = 12.30;
+    double ramp_down_duration = 0.2;
+    double steady_end_time = end_deep_total_time - ramp_down_duration; // 12.10
+    double start_flow = -1.5;
+
+    // 过渡段 11.0 -> 11.08
+    while (t < start_deep_time) {
+        double progress = (t - 11.0) / 0.08;
+        double current_flow = start_flow * progress;
+        points.push_back({t, current_flow});
+        t += dt;
+    }
+
+    // 恒定吸气段
+    while (t < steady_end_time) {
+        points.push_back({t, start_flow});
+        t += dt;
+    }
+
+    // 减速段
+    while (t <= end_deep_total_time) {
+        double progress = (t - steady_end_time) / ramp_down_duration;
+        double current_flow = start_flow * (1.0 - progress);
+        points.push_back({t, current_flow});
+        t += dt;
+    }
+    
+    // 3. 等待 (12.30 -> 12.55)
+    double blast_start_time = 12.55;
+    while (t < blast_start_time) {
+        points.push_back({t, 0.0});
+        t += dt;
+    }
+
+    // 4. 爆发呼气 (PEF=4.794, Tau=0.23225)
+    double pef = 4.794;
+    double tau = 0.23225;
+    double rise_time = 0.069;
+    double hold_time = 0.20; 
+    double blast_end_time = 17.0;
+
+    while (t <= blast_end_time) {
+        double t_blast = t - blast_start_time;
+        double flow = 0.0;
+
+        if (t_blast <= rise_time) {
+            flow = pef * (t_blast / rise_time);
+        } else if (t_blast <= (rise_time + hold_time)) {
+            flow = pef;
+        } else {
+            double decay_time = t_blast - (rise_time + hold_time);
+            flow = pef * std::exp(-decay_time / tau);
+        }
+        points.push_back({t, flow});
+        t += dt;
+    }
+    
+    points.push_back({t, 0.0});
+    m_curves[3] = points;
+    qDebug() << "ATS26HardcodedCurves: Curve 3 初始化完成, 点数:" << points.size();
 }
 
 double ATS26HardcodedCurves::getFlow(int curveNumber, double time)

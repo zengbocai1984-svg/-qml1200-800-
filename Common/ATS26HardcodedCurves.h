@@ -49,6 +49,8 @@ private:
     
     // 初始化单条曲线
     void initializeCurve1();
+    void initializeCurve2();
+    void initializeCurve3();
     void initializeCurve5();  // 示例：曲线5
     
     // 曲线数据存储：曲线编号 -> 数据点列表
