@@ -37,6 +37,9 @@ public:
     
     // 保存曲线数据到 JSON 文件
     bool saveToFile(const QString& filePath);
+
+    // 手动设置曲线数据（用于代码中生成）
+    void setCurve(int curveNumber, const std::vector<ATS26CurvePoint>& points);
     
 private:
     ATS26HardcodedCurves();

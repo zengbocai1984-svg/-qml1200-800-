@@ -252,3 +252,8 @@ bool ATS26HardcodedCurves::saveToFile(const QString& filePath)
     qDebug() << "ATS26HardcodedCurves: 已保存到文件" << filePath;
     return true;
 }
+
+void ATS26HardcodedCurves::setCurve(int curveNumber, const std::vector<ATS26CurvePoint>& points)
+{
+    m_curves[curveNumber] = points;
+}
