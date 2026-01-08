@@ -2127,7 +2127,7 @@ bool MotorController::moveToPosition (int32_t targetPosition)
     int       waitTime      = 0;
 
     int       consecutiveReadFails = 0;
-    const int maxReadFails         = 5; // 允许连续5次读取失败
+    const int maxReadFails         = 20; // 允许连续20次读取失败 (原为5次，用户要求放宽)
 
     while (waitTime < maxWaitTime)
     {
@@ -2135,13 +2135,37 @@ bool MotorController::moveToPosition (int32_t targetPosition)
         waitTime += checkInterval;
 
         // 检查安全状态（限位开关）
-        if (!isCurrentPositionSafe ())
-        {
-            cout << "检测到不安全状态，停止移动";
-            setMotorSpeed (0); // 先停止速度
-            QThread::msleep (50);
-            disableMotor ();
-            return false;
+        // 如果正在进行恢复操作（从不安全区域回到安全区域），则只检查硬件限位
+        // 否则进行全面检查
+        bool isSoftwareSafe = isPositionSafe(getCurrentAbsolutePosition());
+        bool isHardwareSafe = !isAnyLimitActive();
+        
+        if (!isHardwareSafe) {
+             cout << "检测到硬件限位触发，停止移动";
+             setMotorSpeed (0); // 先停止速度
+             QThread::msleep (50);
+             disableMotor ();
+             return false;
+        }
+
+        // 如果软件限位触发，检查是否正在恢复
+        if (!isSoftwareSafe) {
+            // 只有当移动方向是使情况恶化时才停止
+            // speed > 0 表示向正方向移动，speed < 0 表示向负方向移动
+            int32_t currentPos = getCurrentAbsolutePosition();
+            bool gettingWorse = false;
+            
+            if (currentPos > MAX_POSITIVE_POSITION && speed > 0) gettingWorse = true; // 正向超限且继续正向移动
+            if (currentPos < MIN_NEGATIVE_POSITION && speed < 0) gettingWorse = true; // 负向超限且继续负向移动
+            
+            if (gettingWorse) {
+                 cout << "检测到软件限位触发且方向错误，停止移动";
+                 setMotorSpeed (0); // 先停止速度
+                 QThread::msleep (50);
+                 disableMotor ();
+                 return false;
+            }
+            // 否则允许继续移动（正在恢复中）
         }
 
         // 读取当前位置进行精确控制

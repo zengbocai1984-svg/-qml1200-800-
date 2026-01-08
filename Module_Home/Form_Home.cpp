@@ -4760,7 +4760,16 @@ void Form_Home::on_pushButton_run_clicked (int /*newParameter*/)
         appendRunningLog ("?? 用户点击停止");
 
         // 处理停止逻辑
-        if (m_simulateType == Type_ATS_24 && m_speedControlTimer && m_speedControlTimer->isActive ())
+        // 调试：打印当前模式和曲线索引（每2秒一次）
+    static int modeDebugCounter = 0;
+    if (++modeDebugCounter >= 200) {
+        qDebug() << "Form_Home: executeATS26SpeedControl - ControlMode:" << m_controlMode
+                 << "(0=Dynamic, 1=Hardcoded)"
+                 << "CurveIndex global:" << g_ats26State.currentCurveIndex;
+        modeDebugCounter = 0;
+    }
+
+    if (m_simulateType == Type_ATS_24 && m_speedControlTimer && m_speedControlTimer->isActive ())
         {
             // 停止ATS24速度控制
             m_speedControlTimer->stop ();
@@ -7159,6 +7168,17 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
 {
     qDebug () << "Form_Home: 初始化ATS26速度控制，曲线编号:" << curveIndex;
 
+    // 加载硬编码曲线JSON文件
+    // 使用应用程序所在目录，兼容板卡部署环境
+    QString jsonPath = QCoreApplication::applicationDirPath() + "/ats26_hardcoded_curves.json";
+    if (QFile::exists(jsonPath)) {
+        bool loaded = ATS26HardcodedCurves::instance()->loadFromFile(jsonPath);
+        qDebug() << "Form_Home: 加载ATS26硬编码曲线JSON结果:" << loaded << " 路径:" << jsonPath;
+    } else {
+         qWarning() << "Form_Home: 未找到JSON文件:" << jsonPath;
+    }
+
+
     // 🔑 关键修复：重置位置校正状态，防止跨次运行累积误差
     g_ats26State.cumulativeVolume    = 0.0;
     g_ats26State.positionReadCounter = 0;
@@ -7190,7 +7210,27 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
     m_totalRunTime                  = g_ats26State.totalTime;
 
     // 生成曲线数据（0.01秒间隔以获得最高精度）
-    g_ats26State.curveData = ats26Generator.generateFlowTimeData (curveIndex, 0.0, g_ats26State.totalTime, 0.01);
+    if (ATS26HardcodedCurves::instance()->hasCurve(curveIndex)) {
+        // 如果硬编码/JSON中有此曲线，优先使用它
+        g_ats26State.curveData.clear();
+        double totalTime = ATS26HardcodedCurves::instance()->getTotalTime(curveIndex);
+        m_totalRunTime = totalTime; // 更新总运行时间
+        g_ats26State.totalTime = totalTime;
+
+        // 重建曲线数据用于分析
+        for (double t = 0.0; t <= totalTime; t += 0.01) {
+             double flow = ATS26HardcodedCurves::instance()->getFlow(curveIndex, t);
+             g_ats26State.curveData.push_back({t, flow});
+        }
+        qDebug() << "Form_Home: 使用硬编码/JSON曲线数据进行初始化，总时长:" << totalTime;
+        
+        // 强制进入硬编码模式
+        setControlMode(MODE_HARD_CODED);
+    } else {
+        // 否则使用标准生成器
+        g_ats26State.curveData = ats26Generator.generateFlowTimeData (curveIndex, 0.0, g_ats26State.totalTime, 0.01);
+    }
+
 
     // 重置控制状态 (再次确认)
     g_ats26State.lastSpeed = 0.0;
@@ -8027,6 +8067,11 @@ void Form_Home::executeATS26SpeedControl ()
         // ========== 硬编码模式：直接查表，跳过所有优化 ==========
         int curveIndex = g_ats26State.currentCurveIndex;
         
+        // ========== 曲线5特殊处理：全行程恒速模式 ==========
+        // Limit check logic for Curve 5 removed to use JSON defined curve
+
+        
+        // ========== 其他曲线：原有查表逻辑 ==========
         // 从固化的数据表中获取流量值
         double targetFlow = ATS26HardcodedCurves::instance()->getFlow(curveIndex, m_currentRunTime);
         
