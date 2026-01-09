@@ -4391,7 +4391,7 @@ void Form_Home::updateChart (ChartType type)
                 // 使用ATS26CurveGenerator生成流量-时间数据，然后积分得到容积-时间
                 bool useHardcoded = false;
                 // 注意：在initChartCurve函数开头没有包含ATS26HardcodedCurves.h，如果报错需要添加
-                if (curveIndex >= 1 && curveIndex <= 11) {
+                if (curveIndex >= 1 && curveIndex <= 13) {
                      // 简单判断: 我们只硬编码了这几条
                      // 更严谨的做法是调用 hasCurve, 但这里可能是独立编译单元，为了保险起见，
                      // 如果能调用 ATS26HardcodedCurves::instance()->hasCurve(curveIndex) 最好
@@ -4449,7 +4449,7 @@ void Form_Home::updateChart (ChartType type)
             // 生成流量-时间数据
             {
                 bool useHardcoded = false;
-                if (curveIndex >= 1 && curveIndex <= 11) {
+                if (curveIndex >= 1 && curveIndex <= 26) {
                      useHardcoded = ATS26HardcodedCurves::instance()->hasCurve(curveIndex);
                 }
 
@@ -4468,7 +4468,7 @@ void Form_Home::updateChart (ChartType type)
 
             // 设置坐标轴范围以显示完整曲线
             bool isHardcodedCurve = false;
-            if (curveIndex >= 1 && curveIndex <= 11) {
+            if (curveIndex >= 1 && curveIndex <= 26) {
                  isHardcodedCurve = ATS26HardcodedCurves::instance()->hasCurve(curveIndex);
             }
             
