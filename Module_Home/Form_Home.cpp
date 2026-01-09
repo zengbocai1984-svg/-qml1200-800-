@@ -4466,23 +4466,50 @@ void Form_Home::updateChart (ChartType type)
                 }
             }
 
-            // 设置坐标轴范围以显示完整曲线 - 所有曲线都使用自适应显示
-            // 获取自适应显示范围
-            auto displayRange = ats26Generator.getFlowTimeDisplayRange (curveIndex);
-
-            // 提取X轴和Y轴范围
-            double minTime = displayRange.first.first;
-            double maxTime = displayRange.first.second;
-            double minFlow = displayRange.second.first;
-            double maxFlow = displayRange.second.second;
-
             // 设置坐标轴范围以显示完整曲线
-            axisX->setRange (minTime, maxTime);
-            axisY->setRange (minFlow, maxFlow);
-
-            qDebug () << "已应用ATS26曲线" << curveIndex << "的自适应显示范围:"
-                      << "时间[" << minTime << "-" << maxTime << "]"
-                      << "流量[" << minFlow << "-" << maxFlow << "]";
+            bool isHardcodedCurve = false;
+            if (curveIndex >= 1 && curveIndex <= 11) {
+                 isHardcodedCurve = ATS26HardcodedCurves::instance()->hasCurve(curveIndex);
+            }
+            
+            if (isHardcodedCurve) {
+                 // 对于硬编码曲线，直接从数据点计算范围，并确保时间轴足够长
+                 double minFlow = 0.0;
+                 double maxFlow = 0.0;
+                 for(const auto& p : points) {
+                     if(p.y() < minFlow) minFlow = p.y();
+                     if(p.y() > maxFlow) maxFlow = p.y();
+                 }
+                 
+                 // 稍微扩大一点范围
+                 double flowRange = maxFlow - minFlow;
+                 if(flowRange < 1.0) flowRange = 1.0;
+                 
+                 axisX->setRange(0, totalTime); // 这里的 totalTime 已经是 18.0 或更长
+                 axisY->setRange(minFlow - flowRange * 0.1, maxFlow + flowRange * 0.1);
+                 
+                 qDebug() << "已应用硬编码曲线" << curveIndex << "的显示范围:"
+                          << "时间[0 -" << totalTime << "]"
+                          << "流量[" << minFlow << "-" << maxFlow << "]";
+            } else {
+                // 原有的自适应显示逻辑
+                // 获取自适应显示范围
+                auto displayRange = ats26Generator.getFlowTimeDisplayRange (curveIndex);
+    
+                // 提取X轴和Y轴范围
+                double minTime = displayRange.first.first;
+                double maxTime = displayRange.first.second;
+                double minFlow = displayRange.second.first;
+                double maxFlow = displayRange.second.second;
+    
+                // 设置坐标轴范围以显示完整曲线
+                axisX->setRange (minTime, maxTime);
+                axisY->setRange (minFlow, maxFlow);
+    
+                qDebug () << "已应用ATS26曲线" << curveIndex << "的自适应显示范围:"
+                          << "时间[" << minTime << "-" << maxTime << "]"
+                          << "流量[" << minFlow << "-" << maxFlow << "]";
+            }
 
             xTitle = "时间 (秒)";
             yTitle = "流量 (L/s)";
@@ -4559,6 +4586,8 @@ void Form_Home::updateChart (ChartType type)
         delete m_shiftedSeries;
         m_shiftedSeries = nullptr;
     }
+    
+    /* 屏蔽蓝色虚线显示
     // 构建平移点集合
     QVector<QPointF> shiftedPoints;
     shiftedPoints.reserve (points.size ());
@@ -4575,6 +4604,7 @@ void Form_Home::updateChart (ChartType type)
     m_chart->addSeries (m_shiftedSeries);
     m_shiftedSeries->attachAxis (axisX);
     m_shiftedSeries->attachAxis (axisY);
+    */
 
     // 把实时序列加入到 chart，放在最后以保证覆盖在其它曲线之上（视觉置顶）
     if (m_realTimeSeries)
