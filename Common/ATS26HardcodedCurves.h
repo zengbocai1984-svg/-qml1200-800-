@@ -51,7 +51,9 @@ private:
     void initializeCurve1();
     void initializeCurve2();
     void initializeCurve3();
-    void initializeCurve5();  // 示例：曲线5
+    void initializeCurve4();
+    void initializeCurve5();
+    void initializeCurve6();
     
     // 曲线数据存储：曲线编号 -> 数据点列表
     std::map<int, std::vector<ATS26CurvePoint>> m_curves;

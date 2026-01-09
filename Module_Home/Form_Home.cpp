@@ -4391,7 +4391,7 @@ void Form_Home::updateChart (ChartType type)
                 // 使用ATS26CurveGenerator生成流量-时间数据，然后积分得到容积-时间
                 bool useHardcoded = false;
                 // 注意：在initChartCurve函数开头没有包含ATS26HardcodedCurves.h，如果报错需要添加
-                if (curveIndex == 1 || curveIndex == 2 || curveIndex == 3 || curveIndex == 5) {
+                if (curveIndex == 1 || curveIndex == 2 || curveIndex == 3 || curveIndex == 4 || curveIndex == 5 || curveIndex == 6) {
                      // 简单判断: 我们只硬编码了这几条
                      // 更严谨的做法是调用 hasCurve, 但这里可能是独立编译单元，为了保险起见，
                      // 如果能调用 ATS26HardcodedCurves::instance()->hasCurve(curveIndex) 最好
@@ -4449,7 +4449,7 @@ void Form_Home::updateChart (ChartType type)
             // 生成流量-时间数据
             {
                 bool useHardcoded = false;
-                if (curveIndex == 1 || curveIndex == 2 || curveIndex == 3 || curveIndex == 5) {
+                if (curveIndex == 1 || curveIndex == 2 || curveIndex == 3 || curveIndex == 4 || curveIndex == 5 || curveIndex == 6) {
                      useHardcoded = ATS26HardcodedCurves::instance()->hasCurve(curveIndex);
                 }
 
@@ -6839,40 +6839,6 @@ void Form_Home::slot_resetCompleted ()
 
     // 延时启动反向6升转动，避免与复位完成的电机状态冲突，使气缸到中间位置
     appendRunningLog ("? 准备延时启动反向5升转动，使气缸到中间位置...");
-
-    //    // 使用定时器延时300毫秒后启动反向5升转动
-    //    QTimer::singleShot (200, this,
-    //                        [this] ()
-    //                        {
-    //                            appendRunningLog ("🚀 复位完成后，开始反向转动5升，使气缸到中间位置...");
-
-    //                            // 1. 首先设置段数为1，确保只执行一次运动
-    //                            m_motorController->getParagraphCommand (1);
-    //                            qDebug () << "Form_Home: 设置电机段数为1，确保只执行一次运动";
-
-    //                            // 2. 设置气缸位置（反向5升对应的圈数）
-    //                            // 根据注释：推动1L气体需要电机转动4.07圈，所以反向5L需要-5*4.07=-20.35圈
-    //                            double volumeInLiters    = 5.0; // 5升
-    //                            double circlesFor5Liters = volumeInLiters * m_motorController->getOneCricleValue ();
-
-    //                            // 使用正值表示反向转动
-    //                            m_motorController->getPositionCommand (circlesFor5Liters, 1);
-
-    //                            // 3. 设置电机运动速度
-    //                            m_motorController->getPositionSpeedCommeand (m_motorController->getOneSpeedValue (), 1);
-
-    //                            // 4. 开始电机运行
-    //                            bool startResult = m_motorController->startTurn ();
-
-    //                            if (startResult)
-    //                            {
-    //                                appendRunningLog ("✅ 反向5升转动命令已发送，气缸将移动到中间位置（仅一次）");
-    //                            }
-    //                            else
-    //                            {
-    //                                appendRunningLog ("❌ 反向5升转动启动失败");
-    //                            }
-    //                        });
 }
 
 // 更新运行按键状态
@@ -7226,28 +7192,7 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
 {
     qDebug () << "Form_Home: 初始化ATS26速度控制，曲线编号:" << curveIndex;
 
-    // ---------------------------------------------------------
-    //    【直接嵌入 ATS26-5 特殊曲线生成逻辑】
-    //    替代外部 JSON 文件，确保部署稳定性
-    // ---------------------------------------------------------
-    // ---------------------------------------------------------
-    //    【直接嵌入 ATS26-1 特殊曲线生成逻辑】
-    // ---------------------------------------------------------
-    // Curve 1 moved to ATS26HardcodedCurves::initializeCurve1()
-
-    // ---------------------------------------------------------
-    //    【直接嵌入 ATS26-2 特殊曲线生成逻辑】
-    // ---------------------------------------------------------
-    // Curve 2 moved to ATS26HardcodedCurves::initializeCurve2()
-
-    // ---------------------------------------------------------
-    //    【直接嵌入 ATS26-3 特殊曲线生成逻辑】
-    // ---------------------------------------------------------
-    // Curve 3 moved to ATS26HardcodedCurves::initializeCurve3()
-
-    // Curve 5 moved to ATS26HardcodedCurves::initializeCurve5()
-
-
+ 
 
     // 🔑 关键修复：重置位置校正状态，防止跨次运行累积误差
     g_ats26State.cumulativeVolume    = 0.0;
@@ -7343,14 +7288,6 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
 
     qDebug () << "Form_Home: ATS26容积分析 - 最小容积:" << minVolume << "L, 最大容积:" << maxVolume << "L, 总范围:" << totalVolumeRange << "L, 峰值时容积:" << volumeAtPeak << "L";
 
-    // ========== 优化的起始位置计算 ==========
-    // 目标：确保峰值时活塞位置最优，有足够的正向行程保持峰值稳定
-    //
-    // 策略：
-    // 1. 峰值时刻应该在行程的中上部分（约60-70%处）
-    // 2. 这样既有足够的负向行程用于吸气，也有足够的正向行程用于呼气衰减
-    // 3. 避免峰值时活塞接近上限，导致行程不足
-
     double safetyMarginNegative = 0.5; // 负向安全余量（吸气时不触及下限）
     double safetyMarginPositive = 1.0; // 正向安全余量（呼气时不触及上限）
 
@@ -7358,11 +7295,7 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
     // 转换为编码器单位（使用MotorController的getter方法）
     uint32_t oneCricle = m_motorController->getOneCricleValue ();
 
-    // ========== 优化的起始位置计算 (Center-Alignment Strategy) ==========
-    // 目标：将ATS26曲线的容积范围中心对齐到电缸的物理行程中心
-    // 这样可以最大化利用活塞行程，避免触及任何一侧的限位
-
-    // 1. 获取机器物理行程参数
+    // 1. 获取机器物理行程参
     const int32_t MACHINE_MIN_POS = MIN_NEGATIVE_POSITION;
     const int32_t MACHINE_MAX_POS = MAX_POSITIVE_POSITION;
     const int32_t MACHINE_CENTER  = (MACHINE_MIN_POS + MACHINE_MAX_POS) / 2;
@@ -7370,68 +7303,64 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
     // 2. 计算曲线容积中心
     // minVolume (吸气最大值, 负数), maxVolume (呼气最大值, 正数)
     double curveCenterVolume = (minVolume + maxVolume) / 2.0;
-
-    // 3. 计算最佳起始位置
-    // 目标起始位置 = 物理中心 + (曲线中心容积 * 单位换算)
-    // 解释：curveCenterVolume 为负时（吸气多），起始位置将向负方向移动，给呼气留更大正向行程
-    int32_t optimalStartPosition = MACHINE_CENTER + static_cast<int32_t> (curveCenterVolume * oneCricle);
-
-    // 额外“后移”偏置：强制向负流量（吸气）方向偏移，给正向(呼气/PEF)预留更大行程
-    // 额外“后移”偏置：强制向负流量（吸气）方向偏移，给正向(呼气/PEF)预留更大行程
-    // 取总容积范围的5%作为偏移 (从15%降低，避免过度后移)
+    int32_t optimalStartPosition = 0; // 稍后由新策略计算
     double  positiveBiasL   = std::max (0.0, (maxVolume - minVolume) * 0.05);
     int32_t positiveBiasPos = static_cast<int32_t> (positiveBiasL * oneCricle);
     optimalStartPosition -= positiveBiasPos; // 始终减去 -> 向负方向偏
-
-    // 全局额外后移：正值向负方向偏(吸气侧)，负值向正方向偏(呼气侧)
-    // 这里设置为 -1.5L，即向正方向移动1.5L，给吸气留出更多空间
-    double  globalBackwardBiasL   = -1.5;
-    int32_t globalBackwardBiasPos = static_cast<int32_t> (globalBackwardBiasL * oneCricle);
-    optimalStartPosition -= globalBackwardBiasPos;
-    qDebug () << "Form_Home: ATS26全局前移偏置 1.5L, 单位:" << globalBackwardBiasPos;
-
-    // 🔑 关键优化：根据PEF值动态调整起始位置，大流量曲线需要更大的负方向行程
-    // 大流量曲线（PEF > 8 L/s）需要更多负方向行程完成吸气阶段，避免提前触及下限位
-    double pefValue     = params.PEF;
-    double pefBasedBias = 0.0;
-    if (pefValue > 10.0)
-    {
-        // 极大流量（PEF > 10 L/s）：额外增加1.2-1.5L负方向偏移
-        pefBasedBias = 1.2 + (pefValue - 10.0) / 5.0 * 0.3; // 10-15 L/s 映射到 1.2-1.5L
-        pefBasedBias = std::min (pefBasedBias, 1.5);        // 最大1.5L
+    const double SAFETY_MARGIN_L = 2.5; // 安全余量（升），确保不触碰硬件限位（增大以补偿高速运动的惯性刹车距离）
+    // 计算吸气所需的行程（从起始点到最低点的距离）
+    double inhaleTravel = std::abs(minVolume); // minVolume是负数，取绝对值
+    
+    // 计算呼气所需的行程（从起始点到最高点的距离）
+    double exhaleTravel = maxVolume; // maxVolume是正数
+    
+    // 计算机器可用行程（考虑安全余量）
+    double machineRangeL = (double)(MACHINE_MAX_POS - MACHINE_MIN_POS) / oneCricle;
+    double usableRangeL = machineRangeL - 2 * SAFETY_MARGIN_L;
+    
+    // 检查曲线是否能在可用行程内运行
+    double requiredRangeL = inhaleTravel + exhaleTravel;
+    if (requiredRangeL > usableRangeL) {
+        qWarning() << "Form_Home: ⚠️ 曲线" << curveIndex << "所需行程(" << requiredRangeL 
+                   << "L)超过可用行程(" << usableRangeL << "L)，可能触发限位";
     }
-    else if (pefValue > 8.0)
-    {
-        // 大流量（PEF 8-10 L/s）：额外增加0.8-1.0L负方向偏移
-        pefBasedBias = 0.8 + (pefValue - 8.0) / 2.0 * 0.2; // 8-10 L/s 映射到 0.8-1.0L
+    
+    const int32_t SAFETY_MARGIN_UNITS = static_cast<int32_t>(SAFETY_MARGIN_L * oneCricle);
+    
+    // 计算使吸气端安全的最小起始位置
+    int32_t minSafeStartPos = MACHINE_MIN_POS + SAFETY_MARGIN_UNITS + static_cast<int32_t>(inhaleTravel * oneCricle);
+    
+    // 计算使呼气端安全的最大起始位置
+    int32_t maxSafeStartPos = MACHINE_MAX_POS - SAFETY_MARGIN_UNITS - static_cast<int32_t>(exhaleTravel * oneCricle);
+    
+    // 选择最优起始位置：取最小安全位置（给PEF最大空间）
+    optimalStartPosition = minSafeStartPos;
+    
+    // 安全检查：确保起始位置不超过最大安全位置
+    if (optimalStartPosition > maxSafeStartPos) {
+        qWarning() << "Form_Home: ⚠️ 曲线" << curveIndex << "行程冲突，minSafe=" << minSafeStartPos 
+                   << " > maxSafe=" << maxSafeStartPos << "，使用中间值";
+        optimalStartPosition = (minSafeStartPos + maxSafeStartPos) / 2;
     }
-    else if (pefValue > 6.0)
-    {
-        // 中高流量（PEF 6-8 L/s）：额外增加0.4-0.6L负方向偏移
-        pefBasedBias = 0.4 + (pefValue - 6.0) / 2.0 * 0.2; // 6-8 L/s 映射到 0.4-0.6L
-    }
-    // 小流量（PEF <= 6 L/s）：不需要额外偏移，使用默认计算即可
-
-    if (pefBasedBias > 0.0)
-    {
-        int32_t pefBiasPos = static_cast<int32_t> (pefBasedBias * oneCricle);
-        optimalStartPosition -= pefBiasPos; // 向负方向额外偏移
-        qDebug () << "Form_Home: ATS26大流量优化 - PEF:" << pefValue << "L/s, 额外负方向偏移:" << pefBasedBias << "L (" << pefBiasPos << "单位)";
-    }
-
-    // 4. 安全检查
-    const int32_t SAFETY_MARGIN_UNITS = 20000; // 约0.6L安全余量
-
+    
+    // 边界保护
     if (optimalStartPosition < MACHINE_MIN_POS + SAFETY_MARGIN_UNITS)
     {
         optimalStartPosition = MACHINE_MIN_POS + SAFETY_MARGIN_UNITS;
-        qWarning () << "Form_Home: 警告 - 计算的起始位置过于接近负向限位，已强制限制";
+        qWarning() << "Form_Home: 警告 - 起始位置强制限制到最小安全位置";
     }
     else if (optimalStartPosition > MACHINE_MAX_POS - SAFETY_MARGIN_UNITS)
     {
         optimalStartPosition = MACHINE_MAX_POS - SAFETY_MARGIN_UNITS;
-        qWarning () << "Form_Home: 警告 - 计算的起始位置过于接近正向限位，已强制限制";
+        qWarning() << "Form_Home: 警告 - 起始位置强制限制到最大安全位置";
     }
+    
+    qDebug() << "Form_Home: ATS26曲线" << curveIndex << "精确起始位置计算:";
+    qDebug() << "  - 吸气行程:" << inhaleTravel << "L, 呼气行程:" << exhaleTravel << "L, 总需求:" << requiredRangeL << "L";
+    qDebug() << "  - 机器可用行程:" << usableRangeL << "L (安全余量:" << SAFETY_MARGIN_L << "L/侧)";
+    qDebug() << "  - 最小安全起始位:" << minSafeStartPos << ", 最大安全起始位:" << maxSafeStartPos;
+    qDebug() << "  - 选择起始位置:" << optimalStartPosition << "(给PEF预留最大正向空间)";
+
 
     // 计算相对于MIDDLE_POSITION的偏移量（仅用于日志显示）
     int32_t positionOffset      = optimalStartPosition - MIDDLE_POSITION;
@@ -7491,65 +7420,68 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
     {
         qDebug () << "Form_Home: ATS26初始化时无法转换为CustomChartView";
     }
-
-    // ========== 起始位置安全校验：避免大流量吸气触发下限位 ==========
+    // ========== 使用精确计算的起始位置，并移动电机 ==========
+    // 获取当前电机位置
     int32_t currentPos = m_motorController->getCurrentAbsolutePosition ();
     if (currentPos == -1)
     {
         currentPos = MIDDLE_POSITION;
     }
 
-    int32_t predictedMinPos = currentPos + static_cast<int32_t> (minVolume * oneCricle);
-    int32_t predictedMaxPos = currentPos + static_cast<int32_t> (maxVolume * oneCricle);
+    // 使用之前精确计算的 optimalStartPosition 作为目标起始位置
+    int32_t targetStartPos = optimalStartPosition;
+    
+    // 计算预测的运行范围（基于目标起始位置）
+    int32_t predictedMinPos = targetStartPos + static_cast<int32_t> (minVolume * oneCricle);
+    int32_t predictedMaxPos = targetStartPos + static_cast<int32_t> (maxVolume * oneCricle);
 
-    const int32_t LIMIT_SAFE_MARGIN = 20000; // 约0.6L余量，提前远离硬件限位
-    int32_t       targetStartPos    = currentPos;
-
-    // 当预测的最小位置逼近反向限位时，向正方向平移起始位，为吸气阶段预留行程
-    if (predictedMinPos <= MIN_NEGATIVE_POSITION + LIMIT_SAFE_MARGIN)
+    qDebug() << "Form_Home: ATS26起始位置决策 - 当前位置:" << currentPos 
+             << ", 计算的最优起始位:" << optimalStartPosition
+             << ", 预测运行范围:" << predictedMinPos << "到" << predictedMaxPos;
+    
+    // 如果当前位置与目标起始位置差距超过2000单位（约0.06L），则移动电机
+    if (std::abs(currentPos - targetStartPos) > 2000)
     {
-        int32_t requiredShift = (MIN_NEGATIVE_POSITION + LIMIT_SAFE_MARGIN) - predictedMinPos;
-        targetStartPos        = currentPos + requiredShift;
-
-        // 同时保持与正向限位的安全距离
-        if (targetStartPos > MAX_POSITIVE_POSITION - LIMIT_SAFE_MARGIN)
+        appendRunningLog(QString("📍 移动到计算的最优起始位置: %1 (当前: %2, 偏移: %3单位)")
+            .arg(targetStartPos).arg(currentPos).arg(targetStartPos - currentPos));
+        
+        bool movedOk = m_motorController->moveToPosition(targetStartPos);
+        if (!movedOk)
         {
-            targetStartPos = MAX_POSITIVE_POSITION - LIMIT_SAFE_MARGIN;
-        }
-
-        if (std::abs (currentPos - targetStartPos) > 2000) // 只有差异大时才移动，避免反复切断
-        {
-            appendRunningLog (QString ("📍 大流量保护：起始位预平移%1单位，避免触发下限位").arg (requiredShift));
-            bool movedOk = m_motorController->moveToPosition (targetStartPos);
-            if (!movedOk)
+            appendRunningLog("⚠️ 移动到最优起始位置失败，将使用当前位置");
+            targetStartPos = currentPos;
+            predictedMinPos = currentPos + static_cast<int32_t>(minVolume * oneCricle);
+            predictedMaxPos = currentPos + static_cast<int32_t>(maxVolume * oneCricle);
+            
+            // 检查当前位置是否安全
+            if (predictedMinPos < MIN_NEGATIVE_POSITION + 20000)
             {
-                appendRunningLog ("⚠️ 起始位预平移失败，将使用当前位置并依赖软件限位保护");
-                targetStartPos = currentPos;
-            }
-            else
-            {
-                int32_t adjustedMin = targetStartPos + static_cast<int32_t> (minVolume * oneCricle);
-                int32_t adjustedMax = targetStartPos + static_cast<int32_t> (maxVolume * oneCricle);
-                appendRunningLog (QString ("✅ 已移动到安全起始位:%1 (预测范围 %2 ~ %3)").arg (targetStartPos).arg (adjustedMin).arg (adjustedMax));
-                predictedMinPos = adjustedMin;
-                predictedMaxPos = adjustedMax;
+                qWarning() << "Form_Home: ⚠️ 当前位置不安全，吸气可能触发下限位！";
+                appendRunningLog("⚠️ 警告：当前位置不安全，吸气阶段可能触发下限位！");
             }
         }
         else
         {
-            appendRunningLog (QString ("📍 起始位无需调整（误差范围内），当前:%1，目标:%2").arg (currentPos).arg (targetStartPos));
-            targetStartPos = currentPos; // 使用当前位置即视为目标位置
+            appendRunningLog(QString("✅ 已移动到最优起始位置: %1 (预测范围: %2 ~ %3)")
+                .arg(targetStartPos).arg(predictedMinPos).arg(predictedMaxPos));
+            qDebug() << "Form_Home: 电机已移动到最优起始位置:" << targetStartPos;
         }
     }
     else
     {
-        appendRunningLog (QString ("📍 起始位安全，无需预平移，当前位置:%1").arg (currentPos));
+        appendRunningLog(QString("📍 当前位置接近最优起始位，无需移动 (当前: %1, 目标: %2)")
+            .arg(currentPos).arg(targetStartPos));
+        targetStartPos = currentPos; // 使用当前位置
+        predictedMinPos = currentPos + static_cast<int32_t>(minVolume * oneCricle);
+        predictedMaxPos = currentPos + static_cast<int32_t>(maxVolume * oneCricle);
     }
 
     g_ats26State.startPosition      = targetStartPos;
     g_ats26State.lastActualPosition = g_ats26State.startPosition;
     qDebug () << "Form_Home: ATS26起始位设置 - 当前:" << currentPos << ", 目标起始位:" << targetStartPos << ", 预测范围:" << predictedMinPos << "到" << predictedMaxPos;
     // ========== 安全提前量计算（Lead distance）==========
+    // 定义安全余量常量
+    const int32_t LIMIT_SAFE_MARGIN = 40000; // 约1.2L余量，提前远离硬件限位
     // 计算在从静止到峰值流量期间可能占用的额外正向行程（L）
     double peakFlowLps = params.PEF;                                                                        // 目标峰值流量
     double accelLps2   = g_globalControlOverrides.enabled ? g_globalControlOverrides.maxAcceleration : 4.0; // 默认4 L/s^2
@@ -7579,39 +7511,18 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
                           .arg (accelLps2, 0, 'f', 3)
                           .arg (reactionTime, 0, 'f', 3));
 
-    // 如果预测的最大位置 + 安全提前量 超过正向限位，尝试向负方向预平移起始位
+    // ========== 注意：以下安全提前量位置调整逻辑已禁用 ==========
+    // 原因：新的精确起始位置计算（基于 inhaleTravel 和 exhaleTravel）已经考虑了
+    //       吸气和呼气两端的安全余量，不需要额外调整。
+    //       原逻辑会把电机向负方向移动，导致吸气阶段触发下限位。
+    //
+    // 如果预测的最大位置 + 安全提前量 超过正向限位，只输出警告但不调整起始位置
     if (predictedMaxPos + safetyMarginUnits > MAX_POSITIVE_POSITION - LIMIT_SAFE_MARGIN)
     {
-        int32_t requiredShift  = (predictedMaxPos + safetyMarginUnits) - (MAX_POSITIVE_POSITION - LIMIT_SAFE_MARGIN);
-        int32_t newTargetStart = targetStartPos - requiredShift; // 向负方向移动
-        // 保持不超过负向限位安全距离
-        if (newTargetStart < MIN_NEGATIVE_POSITION + LIMIT_SAFE_MARGIN)
-        {
-            newTargetStart = MIN_NEGATIVE_POSITION + LIMIT_SAFE_MARGIN;
-        }
-
-        if (std::abs (newTargetStart - targetStartPos) > 2000)
-        {
-            appendRunningLog (QString ("📍 安全提前量触发：向负方向预平移起始位 %1 单位 (以容纳安全提前量)").arg (requiredShift));
-            bool movedOk = m_motorController->moveToPosition (newTargetStart);
-            if (!movedOk)
-            {
-                appendRunningLog ("⚠️ 安全提前量平移失败，继续使用原起始位并依赖软件限位保护");
-            }
-            else
-            {
-                int32_t adjustedMin = newTargetStart + static_cast<int32_t> (minVolume * oneCricle);
-                int32_t adjustedMax = newTargetStart + static_cast<int32_t> (maxVolume * oneCricle);
-                appendRunningLog (QString ("✅ 已移动到安全起始位:%1 (预测范围 %2 ~ %3)").arg (newTargetStart).arg (adjustedMin).arg (adjustedMax));
-                targetStartPos  = newTargetStart;
-                predictedMinPos = adjustedMin;
-                predictedMaxPos = adjustedMax;
-            }
-        }
-        else
-        {
-            appendRunningLog (QString ("📍 安全提前量下无需移动（差异小），当前起始位:%1").arg (targetStartPos));
-        }
+        int32_t requiredShift = (predictedMaxPos + safetyMarginUnits) - (MAX_POSITIVE_POSITION - LIMIT_SAFE_MARGIN);
+        qWarning() << "Form_Home: ⚠️ 安全提前量触发警告 - 预测最大位置+安全提前量超出正向限位"
+                   << requiredShift << "单位，但不调整起始位置以保护吸气行程";
+        appendRunningLog(QString("⚠️ 安全提前量警告：预测超出正向限位 %1 单位，但保持起始位置不变以保护吸气行程").arg(requiredShift));
     }
 }
 
@@ -7757,7 +7668,8 @@ void Form_Home::executeATS26SimpleControl ()
 
     // 获取校准参数
     uint16_t oneSpeedValue_local  = m_motorController->getOneSpeedValue ();
-    uint32_t oneCricleValue_local = m_motorController->getOneCricleValue ();
+
+
 
     // 初始化：查找曲线的最大负流量和PEF值
     static bool    initialized     = false;
@@ -7978,7 +7890,7 @@ void Form_Home::executeATS26SpeedControl ()
     // 获取校准参数（使用配置文件中的参数）
     // 从MotorController获取oneSpeedValue和oneCricleValue
     uint16_t oneSpeedValue_local  = m_motorController->getOneSpeedValue ();
-    uint32_t oneCricleValue_local = m_motorController->getOneCricleValue ();
+
 
     // 性能优化：减少不必要的处理 - 每4次调用才处理一次（从50ms降到200ms）
     static int executionCounter = 0;
@@ -7997,7 +7909,7 @@ void Form_Home::executeATS26SpeedControl ()
         int32_t currentPosition = m_motorController->getCurrentAbsolutePosition ();
         if (currentPosition != -1)
         {
-            const int32_t LIMIT_GUARD = 5000; // 约0.15L，提前刹车
+            const int32_t LIMIT_GUARD = 15000; // 约0.45L，提前刹车（增大以适应大流量高速运动）
             bool          posOver     = currentPosition >= MAX_POSITIVE_POSITION - LIMIT_GUARD;
             bool          negOver     = currentPosition <= MIN_NEGATIVE_POSITION + LIMIT_GUARD;
 
@@ -8467,21 +8379,7 @@ void Form_Home::executeATS26SpeedControl ()
         correctedSpeed = 0.0; // 钳位到0，不产生反向运动
     }
 
-    // 位置校正日志已屏蔽
-    /*
-    // 每秒输出一次位置校正信息
-    static int positionLogCounter = 0;
-    positionLogCounter++;
-    if (positionLogCounter >= 100) // 10ms * 100 = 1秒
-    {
-        qDebug () << QString ("Form_Home: ATS26位置校正 - 理论位置:%1, 实际位置:%2, 误差:%3, 补偿:%4 L/s")
-                         .arg (theoreticalPosition)
-                         .arg (g_ats26State.lastActualPosition)
-                         .arg (positionError)
-                         .arg (positionCorrection, 0, 'f', 3);
-        positionLogCounter = 0;
-    }
-    */
+
 
     // 更新状态（使用校正后的速度）
     g_ats26State.lastSpeed = correctedSpeed;
