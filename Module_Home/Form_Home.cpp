@@ -4391,7 +4391,7 @@ void Form_Home::updateChart (ChartType type)
                 // 使用ATS26CurveGenerator生成流量-时间数据，然后积分得到容积-时间
                 bool useHardcoded = false;
                 // 注意：在initChartCurve函数开头没有包含ATS26HardcodedCurves.h，如果报错需要添加
-                if (curveIndex == 1 || curveIndex == 2 || curveIndex == 3 || curveIndex == 4 || curveIndex == 5 || curveIndex == 6) {
+                if (curveIndex >= 1 && curveIndex <= 11) {
                      // 简单判断: 我们只硬编码了这几条
                      // 更严谨的做法是调用 hasCurve, 但这里可能是独立编译单元，为了保险起见，
                      // 如果能调用 ATS26HardcodedCurves::instance()->hasCurve(curveIndex) 最好
@@ -4449,7 +4449,7 @@ void Form_Home::updateChart (ChartType type)
             // 生成流量-时间数据
             {
                 bool useHardcoded = false;
-                if (curveIndex == 1 || curveIndex == 2 || curveIndex == 3 || curveIndex == 4 || curveIndex == 5 || curveIndex == 6) {
+                if (curveIndex >= 1 && curveIndex <= 11) {
                      useHardcoded = ATS26HardcodedCurves::instance()->hasCurve(curveIndex);
                 }
 
@@ -7540,10 +7540,8 @@ void Form_Home::validateATS26CurveIndex (int &curveIndex)
 QString Form_Home::getATS26CurveInfo (int curveIndex)
 {
     validateATS26CurveIndex (curveIndex);
-
     static ATS26CurveGenerator ats26Generator;
     CurveParamsATS26           params = ats26Generator.getCurveParams (curveIndex);
-
     QString info = QString ("ATS26-%1: PEF=%2L/s, FEV1=%3L, FVC=%4L, 时长=%5s")
                        .arg (curveIndex)
                        .arg (params.PEF, 0, 'f', 2)
