@@ -188,8 +188,8 @@ class Form_Home : public QWidget
     double m_dynamicThreshold          = 0.08;   // L/s，视为动态变化的阈值
     double m_dynamicFeedforwardGain    = 0.35;   // 前馈增益（对速度变化的放大倍数，0.0-1.0）
     // 保守安全限制（直接在代码内使用，避免修改 config）
-    double m_maxAllowedFlow            = 4.5;    // L/s，上限流量（保护机械/气路）
-    int    m_maxMotorCmd               = 800;    // 驱动器安全命令上限（正负）
+    double m_maxAllowedFlow            = 16.0;   // L/s，上限流量（提高以适应ATS26-25的14L/s需求）
+    int    m_maxMotorCmd               = 25000;  // 驱动器安全命令上限（800太小导致的限幅，改为25000适配大流量）
 
     // 系列最大保留点数，超过则裁剪最旧点
     static const int MAX_SERIES_POINTS = 2000;

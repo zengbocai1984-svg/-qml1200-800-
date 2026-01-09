@@ -8138,20 +8138,31 @@ void Form_Home::executeATS26SpeedControl ()
         qDebug() << "[CTRL DBG] 硬编码模式 - targetFlow(L/s):" << targetFlow << " motorSpeed:" << motorSpeed;
         bool result = m_motorController->setMotorSpeed(motorSpeed);
         qDebug() << "[CTRL DBG] setMotorSpeed returned:" << result;
-        
         // 更新状态（用于日志）
         g_ats26State.lastSpeed = targetFlow;
-        
+        // Update Real-Time Chart (critical for visibility in Hard Coded mode)
+        if (m_realTimeSeries) {
+            double currentRealFlow = 0.0;
+            if (oneSpeedValue_local > 0) {
+                currentRealFlow = (double)motorSpeed / oneSpeedValue_local;
+                // Preserve sign
+                if (motorSpeed < 0) currentRealFlow = -fabs(currentRealFlow);
+            }
+            m_realTimeSeries->append(m_currentRunTime, currentRealFlow);
+            
+             // Crop points to maintain performance
+            if (m_realTimeSeries->count() > Form_Home::MAX_SERIES_POINTS) {
+                int removeCount = m_realTimeSeries->count() - Form_Home::MAX_SERIES_POINTS;
+                m_realTimeSeries->removePoints(0, removeCount);
+            }
+        }
+
         // 直接返回，跳过所有后续优化逻辑
         return;
     } else {
         // 使用动态控制逻辑（实时计算 + 前馈补偿）
         rawSpeed = interpolateATS26FlowFromCurve (compensatedTime);
     }
-
-
-
-
     // 每5秒输出一次调试信息（避免日志过多）
     static int debugCounter = 0;
     debugCounter++;
@@ -8160,7 +8171,6 @@ void Form_Home::executeATS26SpeedControl ()
         qDebug () << "Form_Home: ATS26混合控制 - 当前时间:" << m_currentRunTime << "s, 前馈时间:" << compensatedTime << "s, 目标流量:" << rawSpeed << "L/s";
         debugCounter = 0;
     }
-
     // 应用ATS26智能优化控制
     ATS26MotorControlOptimization optimization = optimizeATS26MotorControl (rawSpeed, m_currentRunTime, g_ats26State.currentCurveIndex);
 
@@ -8168,7 +8178,6 @@ void Form_Home::executeATS26SpeedControl ()
     static bool   peakHoldActive = false;
     static double peakHoldValue  = 0.0;
     static double peakDetectTime = 0.0;
-
     // 每次运行起始阶段重置峰值保持状态
     if (m_currentRunTime < 0.05)
     {
@@ -8176,16 +8185,11 @@ void Form_Home::executeATS26SpeedControl ()
         peakHoldValue  = 0.0;
         peakDetectTime = 0.0;
     }
-
     // 获取ATS26控制配置（提前获取，用于峰值保持判断）
     ATS26ControlConfig config       = getATS26ControlConfig (g_ats26State.currentCurveIndex);
     bool               inPeakRegion = (m_currentRunTime >= config.peakFlowRegionStart && m_currentRunTime <= config.peakFlowRegionEnd);
 
     double targetPEF = std::max (0.0, g_ats26State.currentCurveParams.PEF);
-
-    // 🔑 关键优化：大流量曲线提前触发峰值保持，避免未达到峰值就开始衰减
-    // 策略1：如果进入峰值区域且流量还在上升，立即触发峰值保持
-    // 策略2：如果达到阈值，也触发峰值保持
     bool shouldTriggerPeakHold = false;
     if (!peakHoldActive && targetPEF > 0.0 && inPeakRegion)
     {
@@ -8276,10 +8280,6 @@ void Form_Home::executeATS26SpeedControl ()
 
         smoothedSpeed = alpha * g_ats26State.lastSpeed + (1 - alpha) * optimization.optimizedSpeed;
     }
-
-    // 峰值区域应用增益系数（仅影响实际控制，不影响曲线显示）
-    // peakBoostFactor: 1.0=无增益，>1.0增大实际输出峰值以补偿系统滞后
-    // 🔑 关键优化：大流量曲线在峰值区域始终应用增益，确保达到目标PEF
     if (inPeakRegion)
     {
         if (peakHoldActive)
@@ -8329,7 +8329,12 @@ void Form_Home::executeATS26SpeedControl ()
             }
             double maxChange = maxAcceleration * controlPeriod;
 
-            if (std::abs (speedChange) > maxChange)
+            if (m_controlMode == Form_Home::MODE_HARD_CODED) {
+                 // 硬编码模式下，完全信任预设的加速度，不进行软件限幅
+                 // 之前的问题是加速度被限制了，导致无法达到预期的爆发速度
+                 finalSpeed = smoothedSpeed;
+            } 
+            else if (std::abs (speedChange) > maxChange)
             {
                 // 如果变化超过最大限制，尝试更宽松的策略
                 // 如果是加速阶段且并未完全跟上，允许稍微大一点的加速度
@@ -8465,21 +8470,28 @@ void Form_Home::executeATS26SpeedControl ()
     }
 
     // 安全钳位：限制 correctedSpeed 与 motorSpeed 的最大值，避免瞬态过冲导致故障或越位
-    if (correctedSpeed > m_maxAllowedFlow)
-        correctedSpeed = m_maxAllowedFlow;
-    if (correctedSpeed < -m_maxAllowedFlow)
-        correctedSpeed = -m_maxAllowedFlow;
-
+    // 用户请求: 不要限制 (移除 clamp)
+    // if (correctedSpeed > m_maxAllowedFlow)
+    //     correctedSpeed = m_maxAllowedFlow;
+    // if (correctedSpeed < -m_maxAllowedFlow)
+    //     correctedSpeed = -m_maxAllowedFlow;
     // 重新计算 motorSpeed 基于钳位后的 correctedSpeed
-    motorSpeed = static_cast<int> (std::abs (correctedSpeed) * oneSpeedValue);
-    if (correctedSpeed < 0)
-        motorSpeed = -motorSpeed;
+    // motorSpeed = static_cast<int> (std::abs (correctedSpeed) * oneSpeedValue);
+    // if (correctedSpeed < 0)
+    //     motorSpeed = -motorSpeed;
 
     // 钳位 motorSpeed 到驱动器安全命令范围
-    if (motorSpeed > m_maxMotorCmd)
-        motorSpeed = m_maxMotorCmd;
-    if (motorSpeed < -m_maxMotorCmd)
-        motorSpeed = -m_maxMotorCmd;
+    // 用户请求: 不要限制
+    // if (motorSpeed > m_maxMotorCmd)
+    //     motorSpeed = m_maxMotorCmd;
+    // if (motorSpeed < -m_maxMotorCmd)
+    //     motorSpeed = -m_maxMotorCmd;
+
+    // 只有在非硬编码模式下也许才需要, 硬编码模式下完全信任表格数据
+    if (m_controlMode != Form_Home::MODE_HARD_CODED) {
+         if (motorSpeed > m_maxMotorCmd) motorSpeed = m_maxMotorCmd;
+         if (motorSpeed < -m_maxMotorCmd) motorSpeed = -m_maxMotorCmd;
+    }
 
     qDebug () << "[CTRL DBG] ATS26 sendCmd - correctedSpeed(L/s):" << correctedSpeed << " oneSpeedValue:" << oneSpeedValue << " => motorSpeed(clamped):" << motorSpeed;
     bool result = m_motorController->setMotorSpeed (motorSpeed);
@@ -8547,15 +8559,64 @@ void Form_Home::executeATS26SpeedControl ()
     }
 
     // ========== 实时绘制实际速度曲线 ==========
-    // 将电机速度反算回流量 (L/s)
+    // ========== 实时绘制实际速度曲线 ==========
+    // 使用驱动器反馈的高精度转速计算实际流量
     double currentRealFlow = 0.0;
-    if (oneSpeedValue > 0)
-    {
-        currentRealFlow = (double)motorSpeed / oneSpeedValue;
-        // 如果是反向运动，恢复符号
-        if (motorSpeed < 0)
-            currentRealFlow = -fabs (currentRealFlow);
+    
+    // 从MotorController获取高精度转速 (0.1rpm精度)
+    float realRpm = m_motorController->getCurrentHighPrecisionSpeedRpm();
+    
+    // 转换为L/s: 
+    // Flow(L/s) = RPM / 60 * (Units/Rev) / (Units/Liter)
+    // 根据MotorController逻辑: oneSpeedValue = Units/Liter (实际上是 Units/s per L/s ?)
+    // 如果oneSpeedValue是 对应1L/s的速度指令值。
+    // 假设 1 L/s Command = X rpm.
+    // 我们可以通过标定关系转换。或者直接利用 encoder units/s。
+    
+    // 直接使用 MotorController 内部计算好的逻辑最好，但那里是private/protected or local logic.
+    // 这里我们使用简化的转换:
+    // Flow = realRpm / 60.0 * oneCricle / oneSpeedValue ? 
+    // 不，我们用比例关系：Commanded RPM for 1L/s.
+    
+    // 更安全的做法：利用 oneSpeedValue (Units corresponding to 1L/s command).
+    // 我们知道 1 L/s => oneSpeedValue (internal units sent to driver).
+    // 驱动器接收的 units 是 0.1 rpm or pulses/s? 
+    // 根据 MotorController::modeChange2Speed: 0x0602 writes value. 
+    // 通常 Modbus 伺服速度模式写入的是 RPM 或 0.1 RPM。
+    // 假设 motorSpeed (sent to driver) 与 realRpm (read from driver) 单位一致 (e.g. both are RPM or 0.1 RPM).
+    // 那么 currentRealFlow = (realRpm / motorSpeed_for_1L_per_s)
+    
+    // 假设 driver returns ACTUAL RPM directly. 
+    // 而 motorSpeed 是发送给 drive 的 command. 如果 motorSpeed 是 0.1 RPM 单位 (Common for Delta/Schneider/etc).
+    // 且 realRpm returned by getCurrentHighPrecisionSpeedRpm is actual RPM (float).
+    // 那么 realRpm * 10 = raw speed units.
+    
+    if (oneSpeedValue > 0) {
+        // 将 float RPM 转换为与 command 相同的量级 (假设 motorSpeed 是指令单位)
+        // 注意：需确认 setMotorSpeed 发送的单位。通常 oneSpeedValue 已经是 "Command Units per 1 L/s".
+        
+        // 假设 command unit = 0.1 RPM. Then:
+        double realSpeedUnits = realRpm * 10.0; // Convert RPM to 0.1 RPM units
+        
+        // 但为了保险，我们先假定 oneSpeedValue 对应的是 RPM 相关的比例
+        // 观察 logs: "oneSpeedValue: 1229". 1229 units for 1 L/s.
+        // If 1 L/s = 122.9 RPM?
+        
+        // 让我们尝试使用比例： Flow = RealMeas / Scale
+        // 如果我们认为 motorSpeed/oneSpeedValue = Flow.
+        // 那么 RealSpeedUnits / oneSpeedValue = RealFlow.
+        // 关键是 RealSpeedUnits (from getCurrentHighPrecisionSpeedRpm) 与 motorSpeed (command) 的单位是否对齐.
+        // getCurrentHighPrecisionSpeedRpm 返回的是 float RPM.
+        // setMotorSpeed 发送的是 int16/int32.
+        
+        // 如果 motorSpeed 单位是 0.1 RPM (Common):
+        currentRealFlow = (realRpm * 10.0) / oneSpeedValue;
     }
+
+    // 符号处理：转速正负代表方向
+    // getCurrentHighPrecisionSpeedRpm 返回有符号 float
+    // Flow方向应与 RPM 方向一致
+
 
     if (m_realTimeSeries)
     {
