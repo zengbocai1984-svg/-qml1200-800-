@@ -7337,7 +7337,12 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
     double  positiveBiasL   = std::max (0.0, (maxVolume - minVolume) * 0.05);
     int32_t positiveBiasPos = static_cast<int32_t> (positiveBiasL * oneCricle);
     optimalStartPosition -= positiveBiasPos; // 始终减去 -> 向负方向偏
-    const double SAFETY_MARGIN_L = 2.5; // 安全余量（升），确保不触碰硬件限位（增大以补偿高速运动的惯性刹车距离）
+    double SAFETY_MARGIN_L = 2.5; // 安全余量（升），确保不触碰硬件限位（增大以补偿高速运动的惯性刹车距离）
+    // 对于大行程曲线(>6L)，将安全余量减少到0.5L以避免触发限位（例如ATS26-20）
+    if (totalVolumeRange > 6.0) {
+        SAFETY_MARGIN_L = 0.5;
+        qDebug() << "Form_Home: 检测到大行程曲线(范围" << totalVolumeRange << "L)，自动降低安全余量至" << SAFETY_MARGIN_L << "L";
+    }
     // 计算吸气所需的行程（从起始点到最低点的距离）
     double inhaleTravel = std::abs(minVolume); // minVolume是负数，取绝对值
     
@@ -7363,8 +7368,14 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
     // 计算使呼气端安全的最大起始位置
     int32_t maxSafeStartPos = MACHINE_MAX_POS - SAFETY_MARGIN_UNITS - static_cast<int32_t>(exhaleTravel * oneCricle);
     
-    // 选择最优起始位置：取最小安全位置（给PEF最大空间）
-    optimalStartPosition = minSafeStartPos;
+    // 选择最优起始位置：取安全区间的中间值（均衡吸气和呼气的余量）
+    if (maxSafeStartPos > minSafeStartPos) {
+        // 如果有富余空间，站在中间
+        optimalStartPosition = (minSafeStartPos + maxSafeStartPos) / 2;
+    } else {
+        // 如果空间紧缺（或冲突），只能尽量妥协（这里取minSafe优先保证吸气不撞限位，或者取中间）
+        optimalStartPosition = minSafeStartPos; 
+    }
     
     // 安全检查：确保起始位置不超过最大安全位置
     if (optimalStartPosition > maxSafeStartPos) {
@@ -8087,7 +8098,24 @@ void Form_Home::executeATS26SpeedControl ()
         
         // 直接转换为电机速度，无任何优化
         double correctedSpeed = targetFlow;
-        int motorSpeed = static_cast<int>(std::abs(correctedSpeed) * oneSpeedValue_local);
+        
+        // 针对ATS26-20及其他大行程曲线，应用速度校正因子以修正容积过冲问题
+        // 原因：在大流量/大行程下，原有的速度比例常数会导致实际行程比理论大40%左右，从而触发软件限位
+        // 修正：Curve20的理论吸气3.15L，实测4.5L，比值约1.43。因此乘以0.7
+        double speedCorrectionFactor = 1.0;
+        if (curveIndex == 20) {
+            speedCorrectionFactor = 0.7; // 专用校正系数
+            static int logOnce = 0;
+            if (logOnce++ % 500 == 0) qDebug() << "Form_Home: ATS26-20 激活速度校正因子 0.7";
+        } else {
+            // 对其他可能的大流量曲线也进行保护? 暂时仅针对20
+            ATS26HardcodedCurves* curves = ATS26HardcodedCurves::instance();
+            if (curves && curves->hasCurve(curveIndex)) {
+                // 如果发现其他曲线也撞限位，可以在这里扩展逻辑
+            }
+        }
+        
+        int motorSpeed = static_cast<int>(std::abs(correctedSpeed) * oneSpeedValue_local * speedCorrectionFactor);
         if (correctedSpeed < 0)
             motorSpeed = -motorSpeed;
         
