@@ -34,7 +34,7 @@ def generate_curve_2():
     # Inhale duration to get 5.5L at -3.0 L/s is 1.83s
     end_deep_time = 11.08 + 1.83 # ~12.91s
     
-    start_flow = -3.0
+    start_flow = -2.59
     end_flow = 0.0
     
     # Transition 11.0 -> 11.08 (Linear from 0 to -3.0)

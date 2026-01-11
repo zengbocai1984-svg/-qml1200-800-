@@ -1,67 +1,76 @@
-QT += core gui charts serialport sql network
+QT += core gui charts serialport sql network widgets
 
-greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
-
-CONFIG += c++14
-
-
-# You can make your code fail to compile if it uses deprecated APIs.
-# In order to do so, uncomment the following line.
-#DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000    # disables all the APIs deprecated before Qt 6.0.0
+CONFIG += c++11
 
 SOURCES += main.cpp
 
-# 测试程序源文件
-# 注释掉不需要编译的测试文件
-# SOURCES += test_ats26_curve3.cpp
+# Common
+HEADERS += \
+    Common/Common.h \
+    Common/LungFunctionCalculator.h \
+    Common/MotorController.h \
+    Common/ObjectPool.h \
+    Common/ATS24CurveGenerator.h \
+    Common/ATS26CurveGenerator.h \
+    Common/C1C13CurveGenerator.h \
+    Common/VolumeTimeIntegrator.h \
+    Common/ATS26CurveCalibration.h \
+    Common/ATS26HybridController.h \
+    Common/ATS26HardcodedCurves.h \
+    Common/ATS24HardcodedCurves.h
 
-# 导入模块
-include(./Common/Common.pri)
-include(./MainWindow/MainWindow.pri)
-include(./Module_Home/Module_Home.pri)
-include(./Module_ATS_24/Module_ATS_24.pri)
-include(./Module_ATS_26/Module_ATS_26.pri)
-include(./Module_C1_C13/Module_C1_C13.pri)
-include(./Module_Calibration/Module_Calibration.pri)
-include(./Module_Customize/Module_Customize.pri)
+SOURCES += \
+    Common/Common.cpp \
+    Common/LungFunctionCalculator.cpp \
+    Common/MotorController.cpp \
+    Common/ObjectPool.cpp \
+    Common/ATS24CurveGenerator.cpp \
+    Common/ATS26CurveGenerator.cpp \
+    Common/C1C13CurveGenerator.cpp \
+    Common/VolumeTimeIntegrator.cpp \
+    Common/ATS26CurveCalibration.cpp \
+    Common/ATS26HybridController.cpp \
+    Common/ATS26HardcodedCurves.cpp \
+    Common/ATS24HardcodedCurves.cpp
 
+# MainWindow
+FORMS   += MainWindow/Form_Confirm.ui MainWindow/MainWindow.ui
+HEADERS += MainWindow/Form_Confirm.h MainWindow/MainWindow.h
+SOURCES += MainWindow/Form_Confirm.cpp MainWindow/MainWindow.cpp
 
-# Windows 平台特定设置
+# Home
+FORMS   += Module_Home/Form_Home.ui
+HEADERS += Module_Home/Form_Home.h Module_Home/CustomChartView.h
+SOURCES += Module_Home/Form_Home.cpp Module_Home/CustomChartView.cpp
+
+# ATS-24
+FORMS   += Module_ATS_24/Form_ATS_24.ui
+HEADERS += Module_ATS_24/Form_ATS_24.h
+SOURCES += Module_ATS_24/Form_ATS_24.cpp
+
+# ATS-26
+FORMS   += Module_ATS_26/Form_ATS_26.ui
+HEADERS += Module_ATS_26/Form_ATS_26.h
+SOURCES += Module_ATS_26/Form_ATS_26.cpp
+
+# C1-C13
+FORMS   += Module_C1_C13/Form_C1_C13.ui
+HEADERS += Module_C1_C13/Form_C1_C13.h
+SOURCES += Module_C1_C13/Form_C1_C13.cpp
+
+# Calibration
+FORMS   += Module_Calibration/Form_Calibration.ui
+HEADERS += Module_Calibration/Form_Calibration.h
+SOURCES += Module_Calibration/Form_Calibration.cpp
+
+# Customize
+FORMS   += Module_Customize/Dialog_CalibrationSettings.ui Module_Customize/Form_Customize.ui
+HEADERS += Module_Customize/Dialog_CalibrationSettings.h Module_Customize/Dialog_NumericKeypad.h Module_Customize/Form_Customize.h
+SOURCES += Module_Customize/Dialog_CalibrationSettings.cpp Module_Customize/Dialog_NumericKeypad.cpp Module_Customize/Form_Customize.cpp
+
+RESOURCES += Resources.qrc
+
 win32 {
     LIBS += -lsetupapi -lhid
-    DEFINES += _UNICODE UNICODE
+    RC_ICONS += Resources/logo.ico
 }
-
-
-# MinGW 编译器设置
-QMAKE_CXXFLAGS += -std=c++14
-
-# 软件图标ICON
-RC_ICONS += Resources/logo.ico
-
-# Default rules for deployment.
-target.path = /root/Pulmonary/bin
-INSTALLS += target
-
-# Deploy launcher script with Qt environment variables
-launcher.files = run_pulmonary.sh
-launcher.path = /root/Pulmonary/bin
-INSTALLS += launcher
-
-RESOURCES += \
-    Resources.qrc
-
-# 创建独立的测试程序目标
-# ATS26曲线3测试程序
-ats26_curve3_test.name = ats26_curve3_test
-ats26_curve3_test.input = test_ats26_curve3.cpp
-ats26_curve3_test.CONFIG += no_link
-ats26_curve3_test.depends = Common
-ats26_curve3_test.commands = $${QMAKE_CXX} $${QMAKE_CXXFLAGS} ${QMAKE_CXXFLAGS_RELEASE} \
-                           -I. -I\"$${PWD}\" \
-                           -o $${PWD}/ats26_curve3_test$${TARGET_EXT} \
-                           $${PWD}/test_ats26_curve3.cpp $${PWD}/Common/ATS26CurveGenerator.cpp \
-                           -L$${PWD}/Common -lCommon -L$${QT_INSTALL_LIBS} -lQt5Core -lQt5Gui
-ats26_curve3_test.output = ats26_curve3_test$${TARGET_EXT}
-
-QMAKE_EXTRA_COMPILERS += ats26_curve3_test

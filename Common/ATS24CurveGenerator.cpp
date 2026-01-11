@@ -228,44 +228,26 @@ static const std::vector<std::pair<double, double>> s_ats24_1_data = {
     { 14.8, 0.0001 }, // 零流量
     { 14.9, 0.0001 }, // 零流量
     { 15.0, 0.0001 }, // 零流量
-
-    // 恢复峰谷波动 (16.0-26.0s) - 小幅度的峰谷变化
-    { 16.5, 0.05 },
+    
+    // 尾部保持零流量 (15.0s+) - 根据用户要求清除硬编码波动
+    { 16.0, 0.0 },
     { 17.0, 0.0 },
-    { 17.5, -0.05 },
     { 18.0, 0.0 },
-    { 18.5, 0.05 },
     { 19.0, 0.0 },
-    { 19.5, -0.05 },
     { 20.0, 0.0 },
-    { 20.5, 0.05 },
     { 21.0, 0.0 },
-    { 21.5, -0.05 },
     { 22.0, 0.0 },
-    { 22.5, 0.05 },
     { 23.0, 0.0 },
-    { 23.5, -0.05 },
     { 24.0, 0.0 },
-    { 24.5, 0.05 },
     { 25.0, 0.0 },
-    { 25.5, -0.05 },
     { 26.0, 0.0 },
-
-    // 最后段负流量波动 (26.0-33.0s) - 根据标准图片优化
-    { 26.5, -0.3 },
-    { 27.0, -0.6 },
-    { 27.5, -0.9 },
-    { 28.0, -1.2 },
-    { 28.5, -1.5 },
-    { 29.0, -1.6 },
-    { 29.5, -1.5 },
-    { 30.0, -1.2 },
-    { 30.5, -0.8 },
-    { 31.0, -0.4 },
-    { 31.5, -0.1 },
-    { 32.0, 0.2 },
-    { 32.5, 0.6 },
-    { 33.0, 0.8 }
+    { 27.0, 0.0 },
+    { 28.0, 0.0 },
+    { 29.0, 0.0 },
+    { 30.0, 0.0 },
+    { 31.0, 0.0 },
+    { 32.0, 0.0 },
+    { 33.0, 0.0 }
 };
 
 // 存储ATS-24-3号曲线的标准数据点 - 严格按照ATS24标准表格第三条曲线参数
@@ -1650,7 +1632,7 @@ ATS24CurveParams ATS24CurveGenerator::getCurveParams (int curveNumber)
         params.FEV1      = 4.24; // FEV1 (L) - 修正为标准表格值 ✅ (原6.00)
         params.FEFmax    = 6.49; // 峰值流量 (L/s) - 标准表格数据
         params.FEF2575   = 3.37; // FEF25-75% (L/s) - 新增ATS标准参数 ✅
-        params.totalTime = 20.0; // 总时间 (s) - 修正为ATS官方标准值 ✅
+        params.totalTime = 26.24; // General time extended for shifted 11s tidal breathing
         break;
     case 2:
         // 严格按照ATS24标准表格第二条曲线参数
@@ -1658,7 +1640,7 @@ ATS24CurveParams ATS24CurveGenerator::getCurveParams (int curveNumber)
         params.FEV1      = 4.57; // FEV1 (L) - 修正为标准表格值 ✅ (原5.00)
         params.FEFmax    = 9.87; // 峰值流量 (L/s) - 标准表格数据
         params.FEF2575   = 5.47; // FEF25-75% (L/s) - 新增ATS标准参数 ✅
-        params.totalTime = 20.0; // 总时间 (s) - 标准表格数据
+        params.totalTime = 34.0; // Extended time for shifting and full tail
         break;
     case 3:
         // ATS24第三条曲线参数
@@ -1666,14 +1648,14 @@ ATS24CurveParams ATS24CurveGenerator::getCurveParams (int curveNumber)
         params.FEV1      = 1.18; // FEV1 (L) - 标准表格数据
         params.FEFmax    = 1.38; // 峰值流量 (L/s) - 标准表格数据
         params.FEF2575   = 0.66; // FEF25-75% (L/s) - 新增ATS标准参数 ✅
-        params.totalTime = 20.0; // 总时间 (s) - 标准表格数据
+        params.totalTime = 25.0; // Extended time for shifting
         break;
     case 4:
         params.FVC       = 1.50; // Standard table value
         params.FEV1      = 1.37; // 修正为标准表格值 ✅ (原1.50)
         params.FEFmax    = 2.96; // Standard table value
         params.FEF2575   = 1.64; // FEF25-75% (L/s) - 新增ATS标准参数 ✅
-        params.totalTime = 20.0; // Standard table value
+        params.totalTime = 14.0; // Adjusted per user request: end at 14s
         break;
     case 5:
         // ATS24第五条曲线参数 - 修正为ATS官方标准值 ✅
@@ -1944,6 +1926,90 @@ std::vector<std::pair<double, double>> ATS24CurveGenerator::generateFlowVolumeDa
 // 根据数据驱动模型计算流量 - 使用Catmull-Rom样条插值确保平滑性
 double ATS24CurveGenerator::calculateFlow (double t, const ATS24CurveParams &params)
 {
+    // ---------------------------------------------------------
+    // 针对 Curve 1 的特殊优化 (ATS24-1)
+    // ---------------------------------------------------------
+    if (params.curveNumber == 1) {
+        // 1. 潮气呼吸 (0 - 11.0s)
+        // 与 ATS26 模式一致：周期 2.0s, 振幅 0.5
+        if (t <= 11.0) {
+             return 0.5 * std::sin(3.1415926535 * t);
+        }
+        
+        double deep_end = 11.94;
+        if (t <= deep_end) {
+             double progress = (t - 11.0) / (deep_end - 11.0);
+             // 峰值流量 -2.5
+             return -2.5 * std::sin(3.1415926535 * progress);
+        }
+        double time_shift = 0.88;
+        t -= time_shift;
+    }
+    else if (params.curveNumber == 2) {
+        // 1. 潮气呼吸 (0 - 11.0s)
+        if (t <= 11.0) {
+             return 0.5 * std::sin(3.1415926535 * t);
+        }
+        
+        // 2. 深吸气 (11.0s - 11.93s)
+        // Deep end at 11.93 to align with table zero-crossing (~11.06s) for PEF at 12.37s
+        double deep_end = 11.93;
+        if (t <= deep_end) {
+             double progress = (t - 11.0) / (deep_end - 11.0);
+             // 峰值流量 -3.0 (Curve 2 table min is -4.00)
+             return -3.0 * std::sin(3.1415926535 * progress);
+        }
+        double time_shift = 0.87;
+        t -= time_shift;
+    }
+    else if (params.curveNumber == 3) {
+        // 1. 潮气呼吸 (0 - 11.0s)
+        if (t <= 11.0) {
+             return 0.5 * std::sin(3.1415926535 * t);
+        }
+        
+        // 2. 深吸气 (11.0s - 12.09s)
+        // Deep end at 12.09 to align with table zero-crossing (~11.22s) for PEF at 12.37s
+        double deep_end = 12.09;
+        if (t <= deep_end) {
+             double progress = (t - 11.0) / (deep_end - 11.0);
+             // 峰值流量 -2.0
+             return -2.0 * std::sin(3.1415926535 * progress);
+        }
+        
+        // 3. 爆发呼气 (12.09s+)
+        // PEF required at 12.37s. Table PEF is at 11.5s.
+        // Shift = 12.37 - 11.5 = 0.87s.
+        double time_shift = 0.87;
+        t -= time_shift;
+    }
+    else if (params.curveNumber == 4) {
+        // 1. 潮气呼吸 (0 - 11.0s)
+        if (t <= 11.0) {
+             return 0.5 * std::sin(3.1415926535 * t);
+        }
+        
+        // 2. 深吸气 (11.0s - 12.07s)
+        // Table blast start at 4.0s. PEF at 4.3s.
+        // Target PEF at 12.37s. Shift = 12.37 - 4.3 = 8.07.
+        // Deep end = 4.0 + 8.07 = 12.07.
+        double deep_end = 12.07;
+        if (t <= deep_end) {
+             double progress = (t - 11.0) / (deep_end - 11.0);
+             // 峰值流量 -2.0
+             return -2.0 * std::sin(3.1415926535 * progress);
+        }
+        
+        // 3. 爆发呼气 (12.07s+)
+        // Shift = 8.07.
+        // PEF at 12.37s. Descent ends at 13.07s.
+        // User request: After descent, flow must be 0 until 14s.
+        if (t > 13.2) return 0.0;
+        
+        double time_shift = 8.07;
+        t -= time_shift;
+    }
+
     // 根据曲线编号选择对应的数据表
     const std::vector<std::pair<double, double>> *data;
     switch (params.curveNumber)

@@ -74,7 +74,7 @@ void ATS26HardcodedCurves::initializeCurve5()
     // 2. 深吸气 (11.0s - 12.28s) - 使用正弦波形成平滑曲线
     double deep_start = 11.0;
     double deep_end = 12.28;
-    double peak_inhale_flow = -2.65;
+    double peak_inhale_flow = -1.55;
 
     while (t <= deep_end) {
         double progress = (t - deep_start) / (deep_end - deep_start);
@@ -202,7 +202,7 @@ void ATS26HardcodedCurves::initializeCurve2()
     // 2. 深吸气 (11.0s - 12.30s) - 使用正弦波形成平滑曲线
     double deep_start = 11.0;
     double deep_end = 12.30;
-    double peak_inhale_flow = -3.0;
+    double peak_inhale_flow = -2.59;
 
     while (t <= deep_end) {
         double progress = (t - deep_start) / (deep_end - deep_start);
@@ -263,7 +263,7 @@ void ATS26HardcodedCurves::initializeCurve3()
     // 2. 深吸气 (11.0s - 12.30s) - 使用正弦波形成平滑曲线
     double deep_start = 11.0;
     double deep_end = 12.30;
-    double peak_inhale_flow = -1.5;
+    double peak_inhale_flow = -0.854;
 
     while (t <= deep_end) {
         double progress = (t - deep_start) / (deep_end - deep_start);

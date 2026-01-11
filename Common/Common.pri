@@ -9,7 +9,8 @@ HEADERS += \
     $$PWD/VolumeTimeIntegrator.h \
     $$PWD/ATS26CurveCalibration.h \
     $$PWD/ATS26HybridController.h \
-    $$PWD/ATS26HardcodedCurves.h
+    $$PWD/ATS26HardcodedCurves.h \
+    $$PWD/ATS24HardcodedCurves.h
 
 
 SOURCES += \
@@ -23,5 +24,6 @@ SOURCES += \
     $$PWD/VolumeTimeIntegrator.cpp \
     $$PWD/ATS26CurveCalibration.cpp \
     $$PWD/ATS26HybridController.cpp \
-    $$PWD/ATS26HardcodedCurves.cpp
+    $$PWD/ATS26HardcodedCurves.cpp \
+    $$PWD/ATS24HardcodedCurves.cpp
 

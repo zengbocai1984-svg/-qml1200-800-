@@ -35,7 +35,7 @@ def generate_curve_3():
     ramp_down_duration = 0.2
     steady_end_time = end_deep_total_time - ramp_down_duration # 12.10
     
-    start_flow = -1.5
+    start_flow = -0.854
     
     # Transition 11.0 -> 11.08
     while t < start_deep_time:

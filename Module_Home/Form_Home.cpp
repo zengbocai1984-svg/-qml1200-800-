@@ -4,6 +4,7 @@
 #include "../Common/ATS24CurveGenerator.h"
 #include "../Common/ATS26CurveGenerator.h"
 #include "../Common/ATS26HardcodedCurves.h"
+#include "../Common/ATS24HardcodedCurves.h"
 #include "../Module_Calibration/Form_Calibration.h"
 #include <vector>
 #include <algorithm>
@@ -550,67 +551,7 @@ void Form_Home::setupChart ()
     {
         try
         {
-            // 根据编号获取标准参数（用于坐标范围）
-            int              idx    = m_currentCurveIndex.isEmpty () ? 1 : m_currentCurveIndex.toInt ();
-            ATS24CurveParams params = ATS24CurveGenerator::getCurveParams (idx);
-
-            // 设置标题
-            m_chart->setTitle (QString ("%1 - %2 (流量-时间)").arg (ATS24_TITLE).arg (m_currentCurveIndex.isEmpty () ? QString::number (idx) : m_currentCurveIndex));
-
-            // 添加坐标轴（清理后需重建）。先移除已有坐标轴，防止叠加。
-            {
-                QList<QAbstractAxis *> axesList = m_chart->axes ();
-                for (QAbstractAxis *axis : axesList)
-                {
-                    if (axis)
-                        m_chart->removeAxis (axis);
-                }
-            }
-            QValueAxis *axisX = new QValueAxis ();
-            axisX->setTitleText ("时间 (秒)");
-            axisX->setRange (0.0, params.totalTime > 0 ? params.totalTime : 3.0);
-            axisX->setTickCount (7);
-            axisX->setLabelFormat ("%.1f");
-
-            QValueAxis *axisY = new QValueAxis ();
-            axisY->setTitleText ("流量 (L/s)");
-            double yMax = params.FEFmax > 0 ? params.FEFmax * 1.2 : 8.0;
-            axisY->setRange (0.0, yMax);
-            axisY->setTickCount (9);
-            axisY->setLabelFormat ("%.1f");
-
-            m_chart->addAxis (axisX, Qt::AlignBottom);
-            m_chart->addAxis (axisY, Qt::AlignLeft);
-
-            // 若存在曲线series，全部重绑新轴；否则挂一个占位series，防止轴不显示
-            if (m_chart->series ().isEmpty ())
-            {
-                m_series = new QLineSeries ();
-                m_chart->addSeries (m_series);
-            }
-            for (QAbstractSeries *s : m_chart->series ())
-            {
-                s->attachAxis (axisX);
-                s->attachAxis (axisY);
-            }
-
-            // 保险：如存在多余坐标轴，立即移除，避免短暂重叠
-            {
-                const auto hAxes = m_chart->axes (Qt::Horizontal);
-                for (QAbstractAxis *ax : hAxes)
-                {
-                    if (ax && ax != axisX)
-                        m_chart->removeAxis (ax);
-                }
-                const auto vAxes = m_chart->axes (Qt::Vertical);
-                for (QAbstractAxis *ax : vAxes)
-                {
-                    if (ax && ax != axisY)
-                        m_chart->removeAxis (ax);
-                }
-            }
-
-            // 刷新表格关键指标
+            // 刷新表格关键指标 (使用已接收的数据)
             if (m_atsData)
             {
                 const ATSCurveData &data = *m_atsData;
@@ -622,11 +563,15 @@ void Form_Home::setupChart ()
                 ui->tableWidget->setItem (3, 2, new QTableWidgetItem (QString::number (data.fef2575, 'f', 2)));
             }
 
-            // 如果使用的是CustomChartView，保持series引用
-            if (CustomChartView *customView = dynamic_cast<CustomChartView *> (m_chartView))
+            // 确保流量-时间按钮被选中，并更新图表类型状态
+            if (ui->pushButton_flow_time)
             {
-                customView->setSeries (m_series);
+                ui->pushButton_flow_time->setChecked (true);
             }
+            m_currentChartType = ChartType::FlowTime;
+
+            // 使用 updateChart 统一处理图表生成
+            updateChart (ChartType::FlowTime);
         }
         catch (...)
         {
@@ -4266,6 +4211,7 @@ void Form_Home::updateChart (ChartType type)
             break;
         }
 
+         // 计算极值
         minX = minY = std::numeric_limits<double>::max ();
         maxX = maxY = std::numeric_limits<double>::lowest ();
 
@@ -4273,22 +4219,25 @@ void Form_Home::updateChart (ChartType type)
         {
             points.append (QPointF (p.first, p.second));
 
-            if (p.first < minX)
-                minX = p.first;
-
-            if (p.first > maxX)
-                maxX = p.first;
-
-            if (p.second < minY)
-                minY = p.second;
-
-            if (p.second > maxY)
-                maxY = p.second;
+            if (p.first < minX) minX = p.first;
+            if (p.first > maxX) maxX = p.first;
+            if (p.second < minY) minY = p.second;
+            if (p.second > maxY) maxY = p.second;
         }
-        cout << "points.size()===============" << points.size ();
+        
+        // 确保坐标轴已添加到图表中
+        if (!m_chart->axes().contains(axisX))
+            m_chart->addAxis (axisX, Qt::AlignBottom);
+        if (!m_chart->axes().contains(axisY))
+            m_chart->addAxis (axisY, Qt::AlignLeft);
+            
         axisX->setRange (floor (minX * 1.05 - 0.1), ceil (maxX * 1.05 + 0.1));
         axisY->setRange (floor (minY * 1.05 - 0.1), ceil (maxY * 1.05 + 0.1));
+        
         m_series->setPen (QPen (QColor (220, 50, 47), 3.0));
+        m_chart->addSeries (m_series);
+        m_series->attachAxis (axisX);
+        m_series->attachAxis (axisY);
     }
     else if (m_atsData != nullptr && m_currentCurveName.contains ("C1-C13"))
     {
@@ -6031,7 +5980,24 @@ void Form_Home::initATS24SpeedControl (int curveIndex)
     g_ats24State.params.medicalRegionEnd   = curveConfig.medicalRegionEnd;
 
     // 生成曲线数据（0.01秒间隔以获得最高精度）
-    g_ats24State.curveData = ATS24CurveGenerator::generateFlowTimeData (params, 0.01);
+    if (m_controlMode == Form_Home::MODE_HARD_CODED) {
+        qDebug() << "Form_Home: ATS24 使用硬编码曲线模式";
+        ATS24HardcodedCurves* hardcoded = ATS24HardcodedCurves::instance();
+        if (hardcoded->hasCurve(curveIndex)) {
+             std::vector<ATS24CurvePoint> points = hardcoded->getCurvePoints(curveIndex);
+             // Convert to pair vector
+             std::vector<std::pair<double, double>> data;
+             for (const auto& p : points) {
+                 data.push_back({p.time, p.flow});
+             }
+             g_ats24State.curveData = data;
+        } else {
+             qWarning() << "Form_Home: ATS24硬编码曲线" << curveIndex << "不存在，回退到生成器";
+             g_ats24State.curveData = ATS24CurveGenerator::generateFlowTimeData (params, 0.01);
+        }
+    } else {
+        g_ats24State.curveData = ATS24CurveGenerator::generateFlowTimeData (params, 0.01);
+    }
 
     // 重置控制状态
     g_ats24State.lastSpeed = 0.0;
