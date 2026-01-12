@@ -74,3 +74,13 @@ win32 {
     LIBS += -lsetupapi -lhid
     RC_ICONS += Resources/logo.ico
 }
+
+# Deployment Configuration
+# This installs the binary to /root/Pulmonary/bin
+target.path = /root/Pulmonary/bin
+
+# This installs the startup script to the same directory
+scripts.files = run_pulmonary.sh
+scripts.path = /root/Pulmonary/bin
+
+INSTALLS += target scripts

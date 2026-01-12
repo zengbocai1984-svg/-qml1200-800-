@@ -1658,12 +1658,12 @@ ATS24CurveParams ATS24CurveGenerator::getCurveParams (int curveNumber)
         params.totalTime = 14.0; // Adjusted per user request: end at 14s
         break;
     case 5:
-        // ATS24第五条曲线参数 - 修正为ATS官方标准值 ✅
-        params.FVC       = 5.13; // FVC (L) - 修正: 3.00 → 5.13
-        params.FEV1      = 3.86; // FEV1 (L) - 修正: 2.00 → 3.86 (根据FEV1%=75.3%计算)
-        params.FEFmax    = 7.54; // 峰值流量 (L/s) - 修正: 5.50 → 7.54
-        params.FEF2575   = 3.16; // FEF25-75% (L/s) - 新增ATS标准参数 ✅
-        params.totalTime = 9.3;  // 总时间 (s) - 修正: 15.0 → 9.3
+        // ATS24第五条曲线参数 - 重新设计：11秒潮气呼吸 + 深吸气 + 爆发呼气
+        params.FVC       = 5.13; // FVC (L)
+        params.FEV1      = 3.86; // FEV1 (L)
+        params.FEFmax    = 7.54; // 峰值流量 (L/s) - PEF at 12.45s
+        params.FEF2575   = 3.16; // FEF25-75% (L/s)
+        params.totalTime = 20.0; // 总时间 (s) - 扩展以显示完整曲线
         break;
     case 6:
         // ATS24第六条曲线参数 - 修正为ATS官方标准值 ✅
@@ -1928,6 +1928,7 @@ double ATS24CurveGenerator::calculateFlow (double t, const ATS24CurveParams &par
 {
     // ---------------------------------------------------------
     // 针对 Curve 1 的特殊优化 (ATS24-1)
+    // 11.1s 深吸气峰值，12.28s 恢复到 0
     // ---------------------------------------------------------
     if (params.curveNumber == 1) {
         // 1. 潮气呼吸 (0 - 11.0s)
@@ -1936,13 +1937,38 @@ double ATS24CurveGenerator::calculateFlow (double t, const ATS24CurveParams &par
              return 0.5 * std::sin(3.1415926535 * t);
         }
         
-        double deep_end = 11.94;
-        if (t <= deep_end) {
-             double progress = (t - 11.0) / (deep_end - 11.0);
-             // 峰值流量 -2.5
-             return -2.5 * std::sin(3.1415926535 * progress);
+        // 2. 深吸气上升段 (11.0s - 11.1s)
+        // 从 0 快速上升到峰值 -2.5 L/s
+        if (t <= 11.1) {
+            double progress = (t - 11.0) / 0.1;  // 0.1s 上升时间
+            if (progress < 0) progress = 0;
+            if (progress > 1) progress = 1;
+            // 使用半正弦平滑上升到峰值
+            return -2.5 * std::sin(3.1415926535 * 0.5 * progress);
         }
-        double time_shift = 0.88;
+        
+        // 3. 深吸气恢复段 (11.1s - 12.28s)
+        // 从峰值 -2.5 L/s 平滑恢复到 0
+        if (t <= 12.28) {
+            double progress = (t - 11.1) / (12.28 - 11.1);  // 1.18s 恢复时间
+            if (progress < 0) progress = 0;
+            if (progress > 1) progress = 1;
+            // 使用余弦平滑恢复: -2.5 * cos(progress * π/2) 从 -2.5 到 0
+            return -2.5 * std::cos(3.1415926535 * 0.5 * progress);
+        }
+        
+        // 4. 过渡段 (12.28s - 12.38s)
+        // 从 0 快速上升到爆发呼气起始点 (PEF)
+        if (t < 12.38) {
+            double progress = (t - 12.28) / (12.38 - 12.28);  // 0.1s 上升时间
+            // 快速上升到约 6.49 L/s (PEF for Curve 1)
+            return 6.49 * std::sin(3.1415926535 * 0.5 * progress);
+        }
+        
+        // 5. 爆发呼气 (12.38s onwards)
+        // 时间平移到表格数据 - 从表格11.6s开始（PEF后的衰减段）
+        // 这样可以避免表格中11.5-11.6s的峰值区域造成二次峰
+        double time_shift = 12.38 - 11.6;  // PEF后衰减开始位置
         t -= time_shift;
     }
     else if (params.curveNumber == 2) {
@@ -2002,12 +2028,56 @@ double ATS24CurveGenerator::calculateFlow (double t, const ATS24CurveParams &par
         
         // 3. 爆发呼气 (12.07s+)
         // Shift = 8.07.
-        // PEF at 12.37s. Descent ends at 13.07s.
-        // User request: After descent, flow must be 0 until 14s.
-        if (t > 13.2) return 0.0;
-        
         double time_shift = 8.07;
         t -= time_shift;
+    }
+    // ---------------------------------------------------------
+    // 针对 Curve 5 的特殊优化 (ATS24-5)
+    // 重新设计：参考 Curve 1 的结构
+    // 11.1s 深吸气峰值 -1.5 L/s，12.28s 恢复到 0，12.45s PEF 7.54
+    // ---------------------------------------------------------
+    else if (params.curveNumber == 5) {
+        // 1. 潮气呼吸 (0 - 11.0s)
+        // Period 2s, Amp 0.5, 与 Curve 1 一致
+        if (t < 11.0) {
+             return 0.5 * std::sin(3.1415926535 * t);
+        }
+        
+        // 2. 深吸气上升段 (11.0s - 11.1s)
+        // 从 0 快速上升到峰值 -1.5 L/s
+        if (t <= 11.1) {
+            double progress = (t - 11.0) / 0.1;  // 0.1s 上升时间
+            if (progress < 0) progress = 0;
+            if (progress > 1) progress = 1;
+            // 使用半正弦平滑上升到峰值
+            return -1.5 * std::sin(3.1415926535 * 0.5 * progress);
+        }
+        
+        // 3. 深吸气恢复段 (11.1s - 12.28s)
+        // 从峰值 -1.5 L/s 平滑恢复到 0
+        if (t <= 12.28) {
+            double progress = (t - 11.1) / (12.28 - 11.1);  // 1.18s 恢复时间
+            if (progress < 0) progress = 0;
+            if (progress > 1) progress = 1;
+            // 使用余弦平滑恢复: -1.5 * cos(progress * π/2) 从 -1.5 到 0
+            return -1.5 * std::cos(3.1415926535 * 0.5 * progress);
+        }
+        
+        // 4. 过渡段 (12.28s - 12.38s)
+        // 从 0 快速上升到爆发呼气起始点 (PEF)
+        if (t < 12.38) {
+            double progress = (t - 12.28) / (12.38 - 12.28);  // 0.1s 上升时间
+            // 快速上升到约 7.54 L/s (PEF)
+            return 7.54 * std::sin(3.1415926535 * 0.5 * progress);
+        }
+        
+        // 5. 爆发呼气 (12.38s onwards)
+        // 时间平移到表格数据 - 从表格3.4s开始（PEF后的衰减段）
+        // 这样可以避免表格中3.3-3.4s的峰值区域造成二次峰
+        // TIME_SHIFT = 12.38 - 3.4 = 8.98
+        double shiftedTime = t - 8.98;
+        // 继续使用标准表格数据
+        t = shiftedTime;
     }
 
     // 根据曲线编号选择对应的数据表

@@ -39,6 +39,7 @@ private:
     
     // Initialize individual curves
     void initializeCurve1();
+    void initializeCurve5();
     // Add more curve initializers as needed
     
     // Storage: Curve ID -> Points
