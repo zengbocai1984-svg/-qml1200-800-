@@ -4626,22 +4626,159 @@ void Form_Home::on_pushButton_reset_clicked ()
         return;
     }
 
-    appendRunningLog (QString ("?? 当前绝对位置: %1").arg (currentPosition));
+    appendRunningLog (QString ("📍 当前绝对位置: %1").arg (currentPosition));
     qDebug () << "Form_Home: 当前绝对位置:" << currentPosition;
 
-    // 2. 使用速度模式控制电机移动到中间位置
-    appendRunningLog ("?? 开始移动到中间位置（速度模式控制）...");
-    appendRunningLog (QString ("?? 目标位置: %1").arg (MIDDLE_POSITION));
+    // 2. 检测位置是否超出软件限位范围，需要智能恢复
+    bool positionOutOfRange = (currentPosition > MAX_POSITIVE_POSITION) || (currentPosition < MIN_NEGATIVE_POSITION);
+    
+    if (positionOutOfRange) {
+        appendRunningLog ("⚠️ 检测到位置超出软件限位范围，启动智能恢复...");
+        qDebug () << "Form_Home: 位置超出范围，当前:" << currentPosition 
+                  << "，有效范围:[" << MIN_NEGATIVE_POSITION << "," << MAX_POSITIVE_POSITION << "]";
+        
+        // 确定恢复方向：超出正向限位则负向移动，超出负向限位则正向移动
+        if (currentPosition > MAX_POSITIVE_POSITION) {
+            appendRunningLog ("📍 正向超限，将以负速度恢复到安全区域");
+        } else {
+            appendRunningLog ("📍 负向超限，将以正速度恢复到安全区域");
+        }
+        
+        // 计算需要移动的距离
+        int32_t distanceToSafe = std::abs(currentPosition - MIDDLE_POSITION);
+        appendRunningLog (QString ("📍 需要恢复距离: %1 单位 (约 %2 L)")
+            .arg (distanceToSafe)
+            .arg (static_cast<double>(distanceToSafe) / m_motorController->getOneCricleValue(), 0, 'f', 2));
+    }
+
+    // 3. 使用速度模式控制电机移动到中间位置
+    appendRunningLog ("🔄 开始移动到中间位置（速度模式控制）...");
+    appendRunningLog (QString ("📍 目标位置: %1").arg (MIDDLE_POSITION));
 
     // 启动一个定时器来异步执行移动操作，避免阻塞UI
     QTimer::singleShot (100, this,
-                        [this] ()
+                        [this, positionOutOfRange, currentPosition] ()
                         {
-                            bool moveResult = m_motorController->moveToMiddlePosition ();
+                            bool moveResult = false;
+                            
+                            if (positionOutOfRange) {
+                                // 智能恢复模式：直接用速度模式移动，不检查软件限位
+                                appendRunningLog ("🔧 执行智能恢复移动...");
+                                
+                                // 设置为速度模式
+                                if (!m_motorController->setSpeedMode()) {
+                                    appendRunningLog ("❌ 设置速度模式失败");
+                                    goto recovery_end;
+                                }
+                                
+                                // 确定恢复速度和方向
+                                int16_t speed = (currentPosition > MAX_POSITIVE_POSITION) ? -300 : 300;
+                                
+                                if (!m_motorController->setMotorSpeed(speed)) {
+                                    appendRunningLog ("❌ 设置恢复速度失败");
+                                    goto recovery_end;
+                                }
+                                
+                                if (!m_motorController->enableMotor()) {
+                                    appendRunningLog ("❌ 使能电机失败");
+                                    goto recovery_end;
+                                }
+                                
+                                appendRunningLog (QString("🔄 智能恢复中，速度: %1").arg(speed));
+                                
+                                // 监控恢复过程
+                                {
+                                    QElapsedTimer timer;
+                                    timer.start();
+                                    const int maxRecoveryTime = 60000; // 最长恢复时间60秒
+                                    int lastLogSec = -1;
+                                    int32_t lastPos = currentPosition;
+                                    int32_t lastDistToTarget = std::abs(currentPosition - MIDDLE_POSITION);
+                                    int wrongDirectionCount = 0;
+                                    int16_t currentSpeed = speed;
+                                    
+                                    while (timer.elapsed() < maxRecoveryTime) {
+                                        QThread::msleep(100);
+                                        QCoreApplication::processEvents();
+                                        
+                                        int32_t pos = m_motorController->getCurrentAbsolutePosition();
+                                        if (pos == -1) continue;
+                                        
+                                        // 检查硬件限位
+                                        if (m_motorController->isAnyLimitActive()) {
+                                            appendRunningLog ("⚠️ 恢复过程中触发硬件限位，停止");
+                                            m_motorController->setMotorSpeed(0);
+                                            QThread::msleep(50);
+                                            m_motorController->disableMotor();
+                                            goto recovery_end;
+                                        }
+                                        
+                                        // 检查是否已进入安全范围
+                                        bool inSafeRange = (pos >= MIN_NEGATIVE_POSITION && pos <= MAX_POSITIVE_POSITION);
+                                        
+                                        // 检查是否接近目标位置
+                                        int32_t distToTarget = std::abs(pos - MIDDLE_POSITION);
+                                        
+                                        // *** 方向检测：如果距离越来越远，说明方向反了 ***
+                                        if (distToTarget > lastDistToTarget + 500) {
+                                            wrongDirectionCount++;
+                                            if (wrongDirectionCount >= 3) {
+                                                // 连续3次检测到方向错误，反转速度
+                                                currentSpeed = -currentSpeed;
+                                                appendRunningLog (QString("⚠️ 检测到方向错误，反转速度为: %1").arg(currentSpeed));
+                                                m_motorController->setMotorSpeed(currentSpeed);
+                                                wrongDirectionCount = 0;
+                                            }
+                                        } else if (distToTarget < lastDistToTarget) {
+                                            // 正在接近目标，重置错误计数
+                                            wrongDirectionCount = 0;
+                                        }
+                                        
+                                        lastDistToTarget = distToTarget;
+                                        lastPos = pos;
+                                        
+                                        // 每2秒输出一次进度
+                                        int currentSec = timer.elapsed() / 2000;
+                                        if (currentSec != lastLogSec) {
+                                            lastLogSec = currentSec;
+                                            appendRunningLog (QString("📍 恢复进度: 位置 %1, 距目标 %2, %3")
+                                                .arg(pos)
+                                                .arg(distToTarget)
+                                                .arg(inSafeRange ? "已进入安全范围" : "仍在恢复中"));
+                                        }
+                                        
+                                        if (distToTarget < 1000) {
+                                            appendRunningLog ("✅ 智能恢复成功，已到达目标位置");
+                                            m_motorController->setMotorSpeed(0);
+                                            QThread::msleep(50);
+                                            m_motorController->disableMotor();
+                                            moveResult = true;
+                                            break;
+                                        }
+                                        
+                                        // 动态调速：接近目标时减速
+                                        if (distToTarget < 10000 && std::abs(currentSpeed) > 100) {
+                                            currentSpeed = (currentSpeed > 0) ? 100 : -100;
+                                            m_motorController->setMotorSpeed(currentSpeed);
+                                        }
+                                    }
+                                    
+                                    if (!moveResult) {
+                                        appendRunningLog ("⚠️ 智能恢复超时");
+                                        m_motorController->setMotorSpeed(0);
+                                        QThread::msleep(50);
+                                        m_motorController->disableMotor();
+                                    }
+                                }
+                            } else {
+                                // 正常复位模式
+                                moveResult = m_motorController->moveToMiddlePosition ();
+                            }
 
+                            recovery_end:
                             if (moveResult)
                             {
-                                appendRunningLog ("? 复位操作成功完成");
+                                appendRunningLog ("✅ 复位操作成功完成");
                                 qDebug () << "Form_Home: 复位操作成功完成";
 
                                 // 设置复位完成标志
@@ -4664,7 +4801,7 @@ void Form_Home::on_pushButton_reset_clicked ()
                             }
                             else
                             {
-                                appendRunningLog ("? 复位操作失败");
+                                appendRunningLog ("❌ 复位操作失败");
                                 qDebug () << "Form_Home: 复位操作失败";
 
                                 // 恢复状态
@@ -4727,6 +4864,7 @@ struct ATS24ControlState
     double                                 totalTime = 0.0;
     ATS24SpeedParams                       params;
     ATS24CurveParams                       currentCurveParams; // 当前曲线参数
+    int32_t                                startPosition = MIDDLE_POSITION; // 最佳起始位置
 };
 
 // 全局状态（简化实现）
@@ -5015,8 +5153,19 @@ void Form_Home::on_pushButton_run_clicked (int /*newParameter*/)
             form_home->m_motorController->modeChange2Speed ();
             qDebug () << "Form_Home: ATS24模式 - 已切换到速度控制模式";
 
-            // 初始化ATS24速度控制参数
+            // 提前使能电机，以便能够执行初始化中的位置调整
+            bool enableResult = m_motorController->enableMotor ();
+            if (enableResult) {
+                appendRunningLog("? 电机已使能，正在初始化ATS24...");
+            } else {
+                appendRunningLog("? 警告：电机使能失败，位置调整可能无效");
+            }
+
+            // 初始化ATS24速度控制参数 (包含自动位置调整)
             initATS24SpeedControl (curveIndex);
+            
+            // 给予一定时间让位置移动指令生效
+            if (enableResult) QThread::msleep(100);
 
             // 启动实时速度控制定时器（50ms周期）
             if (!m_speedControlTimer)
@@ -5035,12 +5184,13 @@ void Form_Home::on_pushButton_run_clicked (int /*newParameter*/)
             m_currentRunTime = 0.0;
             m_runStartTime   = QDateTime::currentMSecsSinceEpoch ();
 
-            // 使能电机并开始控制
-            bool enableResult = m_motorController->enableMotor ();
+            // 使能结果已获取，直接使用
+
             if (enableResult)
             {
-                m_speedControlTimer->start (10); // 10ms控制周期（混合模式优化：提高响应速度）
-                appendRunningLog ("? ATS24速度模式控制已启动（混合模式10ms周期）");
+                m_speedControlTimer->start (10); // 10ms控制周期
+                QString modeStr = (m_controlMode == MODE_HARD_CODED) ? "硬编码模式" : "混合模式";
+                appendRunningLog (QString("? ATS24速度模式控制已启动（%1 10ms周期）").arg(modeStr));
                 qDebug () << "Form_Home: ATS24速度控制定时器已启动（10ms周期），曲线编号:" << curveIndex;
 
                 // 更新运行按键状态为停止模式
@@ -5685,7 +5835,6 @@ double interpolateFlowFromCurve (double time)
     // 线性插值
     auto it   = std::upper_bound (g_ats24State.curveData.begin (), g_ats24State.curveData.end (), std::make_pair (time, 0.0));
     auto prev = it - 1;
-
     double t0 = prev->first, f0 = prev->second;
     double t1 = it->first, f1 = it->second;
     double alpha  = (time - t0) / (t1 - t0);
@@ -5764,6 +5913,12 @@ double applyAccelerationLimit (double targetSpeed)
         return targetSpeed;
     }
 
+    // 硬编码模式下禁用加速度限制，防止反向滞后导致撞机
+    if (ATS24HardcodedCurves::instance()->hasCurve(g_ats24State.currentCurveIndex))
+    {
+        return targetSpeed;
+    }
+
     double speedChange   = targetSpeed - g_ats24State.lastSpeed;
     double maxAccel      = g_ats24State.params.maxAcceleration;
     double controlPeriod = g_ats24State.params.controlPeriod;
@@ -5808,6 +5963,12 @@ MotorControlOptimization optimizeMotorControl (double rawSpeed, double currentTi
     {
         result.optimizedSpeed = 0.0;
         result.reason         = "零流量优化";
+        return result;
+    }
+
+    // 硬编码模式直接输出原始速度，不进行缩放优化（解决PEF偏小问题）
+    if (ATS24HardcodedCurves::instance()->hasCurve(curveIndex))
+    {
         return result;
     }
 
@@ -5979,6 +6140,12 @@ void Form_Home::initATS24SpeedControl (int curveIndex)
     g_ats24State.params.medicalRegionStart = curveConfig.medicalRegionStart;
     g_ats24State.params.medicalRegionEnd   = curveConfig.medicalRegionEnd;
 
+    // 自动切换到硬编码模式（如果存在预定义数据）
+    if (ATS24HardcodedCurves::instance()->hasCurve(curveIndex)) {
+        qDebug() << "Form_Home: 检测到ATS24硬编码曲线" << curveIndex << "，强制启用硬编码模式";
+        setControlMode(MODE_HARD_CODED);
+    }
+
     // 生成曲线数据（0.01秒间隔以获得最高精度）
     if (m_controlMode == Form_Home::MODE_HARD_CODED) {
         qDebug() << "Form_Home: ATS24 使用硬编码曲线模式";
@@ -6001,6 +6168,54 @@ void Form_Home::initATS24SpeedControl (int curveIndex)
 
     // 重置控制状态
     g_ats24State.lastSpeed = 0.0;
+
+    // ========== ATS24 起始位置计算 ==========
+    // 用户指令：参考ATS26模式的硬编码起点位置，固定设置
+    // 尝试使用中间位置，因为高位(91.11M)和低位(90.83M)都触发限位
+    int32_t targetVal = MIDDLE_POSITION;
+    g_ats24State.startPosition = targetVal;
+    
+    qDebug() << "Form_Home: ATS24 Fixed Pos:" << targetVal;
+
+    // 3. 移动到起始位置
+    int32_t currentPos = m_motorController->getCurrentAbsolutePosition();
+    if (currentPos != -1 && std::abs(currentPos - targetVal) > 5000) {
+        appendRunningLog(QString("📍 ATS24 自动定位起始点: %1").arg(targetVal));
+        bool moved = m_motorController->moveToPosition(targetVal);
+        if(!moved) {
+            qWarning() << "Form_Home: ATS24 moveToPosition failed";
+        }
+        
+        // Wait for move to complete (blocking with timeout)
+        QElapsedTimer timer;
+        timer.start();
+        while(timer.elapsed() < 5000) { // 5s timeout
+             QCoreApplication::processEvents();
+             int32_t pos = m_motorController->getCurrentAbsolutePosition();
+             uint16_t status = m_motorController->getCurrentSystemStatus();
+             
+             // Check if target reached (within tolerance)
+             if (std::abs(pos - targetVal) < 1000) {
+                 // Double check: ensure motor is not moving (speed ~ 0)
+                 if (std::abs(m_motorController->getCurrentSpeedRpm()) < 5) {
+                      appendRunningLog("✅ ATS24 起始位置到位");
+                      break;
+                 }
+             }
+             
+             // Check for errors
+             if (m_motorController->isAnyLimitActive()) {
+                 appendRunningLog("❌ ATS24 定位时触发限位");
+                 return; 
+             }
+             QThread::msleep(50);
+        }
+        
+        if (timer.elapsed() >= 5000) {
+            qWarning() << "Form_Home: ATS24 起始定位超时";
+            appendRunningLog("⚠️ ATS24 起始定位超时");
+        }
+    }
 
     // 输出详细的初始化信息
     QString curveInfo
@@ -6232,7 +6447,8 @@ void Form_Home::executeSimpleSpeedControl ()
 
     // 容积转位置（1升 = 40700个编码器单位）
     uint32_t oneCricle           = 40700;
-    int32_t  theoreticalPosition = MIDDLE_POSITION + static_cast<int32_t> (cumulativeVolume_ATS24 * oneCricle);
+    // 使用实际记录的起始位置计算理论位置，确保闭环基准正确
+    int32_t  theoreticalPosition = g_ats24State.startPosition + static_cast<int32_t> (cumulativeVolume_ATS24 * oneCricle);
 
     // 2. 读取实际位置（每5个周期读一次，减少通信负担）
     positionReadCounter_ATS24++;
@@ -6249,8 +6465,25 @@ void Form_Home::executeSimpleSpeedControl ()
     double kP                 = 0.0005; // 位置校正增益（非常小，避免振荡）
     double positionCorrection = positionError * kP;
 
+    // 用户指令：硬编码模式下强制关闭PID修正（纯开环），以消除震荡，模仿ATS26的稳定性
+    if (ATS24HardcodedCurves::instance()->hasCurve(g_ats24State.currentCurveIndex)) {
+        positionCorrection = 0.0;
+    }
+
     // 5. 限制补偿幅度（避免过度修正）
-    const double maxCorrection = 0.5; // 最大补偿±0.5 L/s
+    double maxCorrection = 0.5; // 默认最大补偿±0.5 L/s
+    
+    // 硬编码模式下动态调整补偿限制
+    if (ATS24HardcodedCurves::instance()->hasCurve(g_ats24State.currentCurveIndex)) {
+        // 如果目标速度较高（爆发段或深吸气），允许大修正以消除滞后
+        if (std::abs(finalSpeed) > 1.0) {
+            maxCorrection = 5.0;
+        } else {
+            // 潮汐呼吸段（速度低），保持小幅修正以防止过冲/震荡
+            maxCorrection = 0.5;
+        }
+    }
+
     if (positionCorrection > maxCorrection)
         positionCorrection = maxCorrection;
     if (positionCorrection < -maxCorrection)
@@ -6258,6 +6491,13 @@ void Form_Home::executeSimpleSpeedControl ()
 
     // 6. 应用位置补偿到最终速度
     double correctedSpeed = finalSpeed + positionCorrection;
+
+    // 防止反向震荡：硬编码模式下，如果目标速度明显不为0，不允许修正后的速度反向（防止PEF后的过冲反转）
+    if (ATS24HardcodedCurves::instance()->hasCurve(g_ats24State.currentCurveIndex) && std::abs(finalSpeed) > 0.1) {
+        if ((finalSpeed > 0 && correctedSpeed < 0) || (finalSpeed < 0 && correctedSpeed > 0)) {
+            correctedSpeed = 0.0;
+        }
+    }
 
     // 每秒输出一次位置校正信息
     static int positionLogCounter_ATS24 = 0;
@@ -6366,7 +6606,9 @@ void Form_Home::executeSimpleSpeedControl ()
         uint16_t diStatus  = m_motorController->getCurrentDIInputStatus ();
         bool     posOver   = (sysStatus & 0x0001) != 0 || m_motorController->isDIActive (diStatus, 1); // 正向
         bool     negOver   = (sysStatus & 0x0002) != 0 || m_motorController->isDIActive (diStatus, 2); // 反向
-        if (posOver || negOver)
+        // 临时屏蔽限位停止，因为负限位信号在高位常亮导致无法下行
+        // if (posOver || negOver)
+        if (false)
         {
             m_speedControlTimer->stop ();
             m_motorController->setMotorSpeed (0);

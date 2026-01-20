@@ -124,26 +124,42 @@ void ATS24HardcodedCurves::initializeCurve5()
             // Period 2s, Amp 0.5, starts with exhalation (positive)
             flow = 0.5 * std::sin(3.1415926535 * t);
         }
-        else if (t < 11.2) {
-            // Deep Inhalation - smooth sine dip
-            // Peak -1.5 L/s at 11.1s (center of 11.0-11.2s)
+        else if (t <= 11.1) {
+            // Deep Inhalation Rise (11.0 - 11.1)
             double deep_start = 11.0;
-            double deep_end = 11.2;
+            double deep_end = 11.1;
             double peak_inhale = -1.5; 
             double progress = (t - deep_start) / (deep_end - deep_start);
             if (progress < 0) progress = 0;
             if (progress > 1) progress = 1;
-            flow = peak_inhale * std::sin(3.1415926535 * progress);
+            flow = peak_inhale * std::sin(3.1415926535 * 0.5 * progress);
         }
-        else if (t < 11.95) {
-            // Transition from 0 to first blast point (2.0 at original 2.8s)
-            double start_val = 0.0;
-            double end_val = 2.0;
-            double duration = 11.95 - 11.2;
-            flow = start_val + (end_val - start_val) * (t - 11.2) / duration;
+        else if (t <= 12.28) {
+             // Deep Inhalation Recovery (11.1 - 12.28)
+             // Smoothly recover from -1.5 to 0
+            double deep_start = 11.1;
+            double deep_end = 12.28;
+            double peak_inhale = -1.5; 
+            double progress = (t - deep_start) / (deep_end - deep_start);
+            if (progress < 0) progress = 0;
+            if (progress > 1) progress = 1;
+            flow = peak_inhale * std::cos(3.1415926535 * 0.5 * progress);
+        }
+        else if (t < 12.45) {
+            // Transition to Blast PEF (12.28 - 12.45)
+            // Analytic Rise to 7.54 L/s
+            double trans_start = 12.28;
+            double trans_end = 12.45;
+            double target_pef = 7.54;
+            double progress = (t - trans_start) / (trans_end - trans_start);
+            if (progress < 0) progress = 0;
+            if (progress > 1) progress = 1;
+            flow = target_pef * std::sin(3.1415926535 * 0.5 * progress);
         }
         else {
             // Blast Phase - direct interpolation from embedded table
+            // Table PEF at 3.3s corresponds to t=12.45s
+            // Shift = 12.45 - 3.3 = 9.15
             double shiftedTime = t - TIME_SHIFT;
             
             // Find surrounding points and interpolate

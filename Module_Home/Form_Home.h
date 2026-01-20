@@ -28,6 +28,7 @@
 #include <QSerialPort>
 #include <QByteArray>
 #include <QPointF>
+#include <QElapsedTimer>
 
 QT_CHARTS_USE_NAMESPACE
 

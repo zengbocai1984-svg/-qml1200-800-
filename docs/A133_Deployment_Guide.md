@@ -136,19 +136,19 @@ export QT_PLUGIN_PATH=/usr/helperboard/qt/plugins
 ### 检查显示设备
 
 ```bash
-sshpass -p 'szbaijie' ssh root@192.168.1.68 "fbset -fb /dev/fb0"
+sshpass -p 'szbaijie' ssh root@192.168.9.60 "fbset -fb /dev/fb0"
 ```
 
 ## 常见问题
 
-### 1. 字体警告
+### 1. 字体缺失/文本不显示
 
-如果出现 `Cannot find font directory` 警告，需要复制字体：
+如果程序运行没有报错但**文本不显示**，或者出现 `Cannot find font directory` 警告，是因为 Qt 默认字体目录为空。需要将系统字体复制到 Qt 字体目录：
 
 ```bash
-sshpass -p 'szbaijie' ssh root@192.168.1.68 "
+sshpass -p 'szbaijie' ssh root@192.168.9.60 "
 mkdir -p /usr/local/Qt-5.12.12/lib/fonts
-cp /usr/share/fonts/*.ttf /usr/local/Qt-5.12.12/lib/fonts/
+cp /usr/share/fonts/* /usr/local/Qt-5.12.12/lib/fonts/
 "
 ```
 
