@@ -39,7 +39,12 @@ private:
     
     // Initialize individual curves
     void initializeCurve1();
+    void initializeCurve2();
+    void initializeCurve3();
     void initializeCurve5();
+    
+    // Helper for batch initialization
+    void initializeGenericCurve(int curveNumber, double totalTime);
     // Add more curve initializers as needed
     
     // Storage: Curve ID -> Points

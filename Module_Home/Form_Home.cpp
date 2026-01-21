@@ -3658,156 +3658,7 @@ void Form_Home::setupChart ()
 
         return; // 直接返回，不执行后面的普通曲线处理
     }
-    else
-    {
-        // 临时强制使用C1-C13-2硬编码数据，屏蔽通用算法
-        qDebug () << QString::fromUtf8 ("强制使用C1-C13-2硬编码数据（setupChart）");
-
-        try
-        {
-            // 创建容量-时间曲线，使用C1-C13-2标准数据
-            m_series = new QLineSeries ();
-
-            if (!m_series)
-            {
-                throw std::runtime_error ("内存分配失败，无法创建C1-C13-2容积-时间曲线");
-            }
-
-            m_series->setName ("C1-C13-2容积-时间标准曲线");
-            // 设置样式（使用绿色区分第二条曲线）
-            QPen pen (QColor (0, 150, 100), 3.0);
-            pen.setCapStyle (Qt::RoundCap);
-            pen.setJoinStyle (Qt::RoundJoin);
-            m_series->setPen (pen);
-            m_series->setPointsVisible (false); // 不显示数据点
-            // C1-C13-2曲线的标准容积-时间数据点 - 基于数学模型生成的流量-时间数据通过梯形积分计算
-            // 对应ISO标准：FVC=5.179L, FEV1=3.272L, PEF=4.990L/s，使用连续函数模型确保绝对平滑
-            std::vector<std::pair<double, double>> c1_2VolumePoints;
-            // 参数设置（与流量-时间一致）- 基于ISO 26782-2009标准C2配置
-            double peakFlow     = 4.990; // PEF峰值流量 (L/s) - ISO标准值
-            double peakTime     = 0.10;  // 快速起始：峰值时间更早 (s)
-            double timeConstant = 1.00;  // 时间常数 (s) - ISO标准值
-            double totalTime    = 6.0;   // 总时间 (s)
-            // 生成容积-时间数据点 - 通过积分流量-时间数据得到
-            double cumulativeVolume = 0.0;
-            double prevTime         = 0.0;
-
-            for (double t = 0.0; t <= totalTime; t += 0.025) // 每25毫秒一个数据点，共240个点
-            {
-                double flow = 0.0;
-
-                if (t <= peakTime)
-                {
-                    // 上升段：快速起始使用更陡峭的三次函数
-                    double progress = t / peakTime;
-                    flow            = peakFlow * (2.5 * progress * progress - 1.5 * progress * progress * progress);
-                }
-                else
-                {
-                    // 下降段：使用单指数衰减（时间常数较短，衰减较快）
-                    double tau1  = timeConstant;       // 主要时间常数=1.00s
-                    double tau2  = timeConstant * 2.5; // 次要时间常数，产生适中的长尾效应
-                    double t_adj = t - peakTime;
-                    // 双指数衰减：主要成分占主导 + 适中长尾成分
-                    double exp1 = exp (-t_adj / tau1);
-                    double exp2 = exp (-t_adj / tau2);
-                    flow        = peakFlow * (0.80 * exp1 + 0.20 * exp2);
-
-                    // 添加微小的生理学振荡（模拟气道阻力变化）
-                    if (t > 0.8 && t < 4.0)
-                    {
-                        double oscillation = 0.008 * sin (2.0 * M_PI * (t - 0.8) * 0.4);
-                        flow += oscillation;
-                    }
-                }
-
-                // 确保流量不为负值
-                if (flow < 0.001)
-                    flow = 0.001;
-
-                // 计算累积容积（梯形积分）
-                if (t > 0.0)
-                {
-                    double deltaTime = t - prevTime;
-                    cumulativeVolume += deltaTime * flow; // 简化的梯形积分
-                }
-
-                c1_2VolumePoints.push_back ({ t, cumulativeVolume });
-                prevTime = t;
-            }
-
-            const std::vector<std::pair<double, double>> c1_2VolumeData = c1_2VolumePoints;
-
-            // 添加标准容积-时间数据点
-            for (const auto &point : c1_2VolumePoints)
-            {
-                m_series->append (point.first, point.second);
-            }
-
-            qDebug () << QString::fromUtf8 ("已添加") << m_series->count () << QString::fromUtf8 ("个C1-C13-2容积-时间标准数据点");
-            // 添加到图表
-            m_chart->setAnimationOptions (QChart::SeriesAnimations);
-            m_chart->addSeries (m_series);
-            // 创建X轴（时间轴）
-            QValueAxis *axisX = new QValueAxis ();
-
-            if (!axisX)
-            {
-                throw std::runtime_error ("内存分配失败，无法创建X轴");
-            }
-
-            axisX->setTitleText ("时间 (秒)");
-            axisX->setRange (0, 9.0); // C1-C13-2曲线时间更长
-            axisX->setTickCount (10);
-            axisX->setLabelFormat ("%.1f");
-            // 创建Y轴（容积轴）
-            QValueAxis *axisY = new QValueAxis ();
-
-            if (!axisY)
-            {
-                delete axisX; // 释放之前分配的资源
-                throw std::runtime_error ("内存分配失败，无法创建Y轴");
-            }
-
-            axisY->setTitleText ("容积 (L)");
-            axisY->setRange (0, 6.0); // C1-C13-2的FVC约为5.31L
-            axisY->setTickCount (7);
-            axisY->setLabelFormat ("%.1f");
-            // 添加坐标轴到图表
-            m_chart->addAxis (axisX, Qt::AlignBottom);
-            m_chart->addAxis (axisY, Qt::AlignLeft);
-            // 将曲线连接到坐标轴
-            m_series->attachAxis (axisX);
-            m_series->attachAxis (axisY);
-            // 更新图表标题
-            m_chart->setTitle (QString::fromUtf8 ("美国胸腔协会C1-C13条标准曲线 - 2 (容积-时间)"));
-
-            // 确保容积-时间按钮被选中
-            if (ui->pushButton_volume_time)
-            {
-                ui->pushButton_volume_time->setChecked (true);
-            }
-
-            // 显示参数到表格 - 使用C1-C13-2的参数
-            ui->tableWidget->setItem (0, 2, new QTableWidgetItem (QString::number (5.31, 'f', 2)));   // FVC
-            ui->tableWidget->setItem (1, 2, new QTableWidgetItem (QString::number (4.20, 'f', 2)));   // FEV1
-            ui->tableWidget->setItem (2, 2, new QTableWidgetItem (QString::number (79.1, 'f', 1)));   // FEV1/FVC
-            ui->tableWidget->setItem (12, 2, new QTableWidgetItem (QString::number (0.0, 'f', 1)));   // RV
-            ui->tableWidget->setItem (4, 2, new QTableWidgetItem (QString::number (4.8571, 'f', 2))); // PEF
-            ui->tableWidget->setItem (3, 2, new QTableWidgetItem (QString::number (2.5, 'f', 1)));    // FEF25-75
-            qDebug () << QString::fromUtf8 ("Form_Home: C1-C13-2标准曲线设置完成（强制硬编码）");
-
-            // 如果使用的是CustomChartView，设置曲线序列
-            if (CustomChartView *customView = dynamic_cast<CustomChartView *> (m_chartView))
-            {
-                customView->setSeries (m_series);
-            }
-        }
-        catch (const std::exception &e)
-        {
-            qCritical () << QString::fromUtf8 ("设置C1-C13-2曲线时发生错误:") << e.what ();
-        }
-    }
+    else { qDebug() << "setupChart: No match curve found, skipping default green curve"; }
 }
 
 // 接收曲线
@@ -5058,6 +4909,12 @@ void Form_Home::on_pushButton_run_clicked (int /*newParameter*/)
         {
             // 清除历史点，保留 series 对象以复用样式和轴绑定
             m_realTimeSeries->clear ();
+        }
+
+        // 清理之前的补偿目标曲线（红色虚线）
+        if (m_compensatedSeries)
+        {
+            m_compensatedSeries->clear ();
         }
         else
         {

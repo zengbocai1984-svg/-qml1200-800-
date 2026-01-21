@@ -1,5 +1,5 @@
 #!/bin/bash
-IP="192.168.9.60"
+IP="192.168.9.70"
 PASS="szbaijie"
 USER="root"
 # Check both potential build paths, adjust as necessary if structure differs

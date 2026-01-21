@@ -23,8 +23,86 @@ ATS24HardcodedCurves* ATS24HardcodedCurves::instance()
 void ATS24HardcodedCurves::initializeCurves()
 {
     initializeCurve1();
+    initializeCurve2();
+    initializeCurve3();
+    initializeGenericCurve(4, 14.0);
     initializeCurve5();
-    // Initialize other curves as needed
+    
+    // Batch initialize Curves 6-24
+    struct CurveInfo { int id; double time; };
+    std::vector<CurveInfo> curves = {
+        {6, 22.0}, {7, 18.0}, {8, 19.0}, {9, 18.0}, {10, 20.0},
+        {11, 19.0}, {12, 19.0}, {13, 18.0}, {14, 19.0}, {15, 18.0},
+        {16, 18.0}, {17, 32.0}, {18, 20.0}, {19, 28.0}, {20, 18.0},
+        {21, 20.0}, {22, 24.0}, {23, 22.0}, {24, 18.0}
+    };
+    
+    for (const auto& c : curves) {
+        initializeGenericCurve(c.id, c.time);
+    }
+}
+
+void ATS24HardcodedCurves::initializeGenericCurve(int curveNumber, double totalTime)
+{
+    std::vector<ATS24CurvePoint> points;
+    double t = 0.0;
+    double dt = 0.01; 
+    
+    while (t <= totalTime) {
+        ATS24CurveParams params;
+        params.curveNumber = curveNumber;
+        double flow = ATS24CurveGenerator::calculateFlow(t, params);
+        points.push_back({t, flow});
+        t += dt;
+    }
+    m_curves[curveNumber] = points;
+    qDebug() << "ATS24HardcodedCurves: Curve" << curveNumber << "initialized via Generic Generator.";
+}
+
+void ATS24HardcodedCurves::initializeCurve3()
+{
+    std::vector<ATS24CurvePoint> points;
+    double t = 0.0;
+    double dt = 0.01; 
+    double totalTime = 25.0; // ATS24 Curve 3 Duration
+
+    while (t <= totalTime) {
+        ATS24CurveParams params;
+        params.curveNumber = 3;
+        
+        // Curve 3 logic implemented in ATS24CurveGenerator::calculateFlow
+        // Includes Tidal(0-11), Deep Inhale(Peak -2.0), Blast(PEF 1.38)
+        double flow = ATS24CurveGenerator::calculateFlow(t, params);
+
+        points.push_back({t, flow});
+        t += dt;
+    }
+
+    m_curves[3] = points;
+    qDebug() << "ATS24HardcodedCurves: Curve 3 initialized, points:" << points.size();
+}
+
+void ATS24HardcodedCurves::initializeCurve2()
+{
+    std::vector<ATS24CurvePoint> points;
+    double t = 0.0;
+    double dt = 0.01; 
+    double totalTime = 33.0; // Adequate duration
+
+    while (t <= totalTime) {
+        ATS24CurveParams params;
+        params.curveNumber = 2;
+        
+        // Curve 2 logic implemented in ATS24CurveGenerator::calculateFlow
+        // Includes Tidal(0-11), Deep Inhale(Peak -3.0), Blast(PEF 9.87)
+        double flow = ATS24CurveGenerator::calculateFlow(t, params);
+
+        points.push_back({t, flow});
+        t += dt;
+    }
+
+    m_curves[2] = points;
+    qDebug() << "ATS24HardcodedCurves: Curve 2 initialized, points:" << points.size();
 }
 
 void ATS24HardcodedCurves::initializeCurve1()
@@ -40,41 +118,12 @@ void ATS24HardcodedCurves::initializeCurve1()
     // 3. Blast: 11.1s onwards, typically from standard data
 
     while (t <= totalTime) {
-        double flow = 0.0;
-
-        if (t < 10.0) {
-            // Tidal Breathing
-            flow = 0.5 * std::sin(3.1415926535 * t);
-        }
-        else if (t < 11.06) {
-            // Deep Inhalation
-            double deep_start = 10.0;
-            double deep_end = 11.06;
-            double peak_inhale = -2.5; 
-            double progress = (t - deep_start) / (deep_end - deep_start);
-            if (progress < 0) progress = 0;
-            if (progress > 1) progress = 1;
-            flow = peak_inhale * std::sin(3.1415926535 * progress);
-        }
-        else if (t < 11.1) {
-            // Transition to Blast Start
-            // Linear interpolate from 0 (at 11.06) to 0.8 (at 11.1, from standard table)
-            double start_val = 0.0;
-            double end_val = 0.8;
-            double duration = 11.1 - 11.06;
-            flow = start_val + (end_val - start_val) * (t - 11.06) / duration;
-        }
-        else {
-            // Blast Phase - Use Standard Generator for now as it contains the complex waveform
-            ATS24CurveParams params;
-            params.curveNumber = 1; 
-            // We assume ATS24CurveGenerator::calculateFlow handles the table lookup correctly for t > 11.1
-            // Note: calculateFlow might have our previous edit, but here we call it explicitly.
-            // Actually, we want to capture the "Standard" table values here.
-            // Since I modified calculateFlow to have the logic, calling it is safe/correct.
-            // BUT, infinite recursion risk if calculateFlow calls HardcodedCurves? No, Generator is independent.
-            flow = ATS24CurveGenerator::calculateFlow(t, params);
-        }
+        ATS24CurveParams params;
+        params.curveNumber = 1;
+        
+        // Curve 1 logic is fully implemented in ATS24CurveGenerator::calculateFlow
+        // including Tidal (0-11), Deep Inhale (11-12.28), and Blast (12.38+)
+        double flow = ATS24CurveGenerator::calculateFlow(t, params);
 
         points.push_back({t, flow});
         t += dt;

@@ -11,4 +11,4 @@ export QT_OPENGL=software
 export QT_XCB_GL_INTEGRATION=none
 export LIBGL_ALWAYS_SOFTWARE=1
 
-exec /root/Pulmonary/bin/Pulmonary -platform linuxfb "$@"
+exec /opt/Pulmonary/bin/Pulmonary -platform linuxfb "$@"
