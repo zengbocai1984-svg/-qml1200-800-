@@ -5,7 +5,6 @@
 #define __ATOMIC_ACQUIRE 2
 #define __FLT_MIN__ 1.17549435082228750796873653722224568e-38F
 #define __GCC_IEC_559_COMPLEX 2
-#define __cpp_aggregate_nsdmi 201304
 #define __UINT_LEAST8_TYPE__ unsigned char
 #define __INTMAX_C(c) c ## L
 #define __CHAR_BIT__ 8
@@ -31,7 +30,6 @@
 #define __SIG_ATOMIC_TYPE__ int
 #define __DBL_MIN_10_EXP__ (-307)
 #define __FINITE_MATH_ONLY__ 0
-#define __cpp_variable_templates 201304
 #define __ARM_FEATURE_UNALIGNED 1
 #define __GNUC_PATCHLEVEL__ 1
 #define __UINT_FAST8_MAX__ 0xff
@@ -48,7 +46,6 @@
 #define __UINTMAX_TYPE__ long unsigned int
 #define __linux 1
 #define __DEC32_EPSILON__ 1E-6DF
-#define __OPTIMIZE__ 1
 #define __CHAR_UNSIGNED__ 1
 #define __UINT32_MAX__ 0xffffffffU
 #define __GXX_EXPERIMENTAL_CXX0X__ 1
@@ -97,7 +94,7 @@
 #define __DEC32_MIN_EXP__ (-94)
 #define __INT_FAST16_TYPE__ long int
 #define __LDBL_HAS_DENORM__ 1
-#define __cplusplus 201402L
+#define __cplusplus 201103L
 #define __cpp_ref_qualifiers 200710
 #define __DEC128_MAX__ 9.999999999999999999999999999999999E6144DL
 #define __INT_LEAST32_MAX__ 0x7fffffff
@@ -131,12 +128,12 @@
 #define __UINT16_MAX__ 0xffff
 #define __DBL_HAS_DENORM__ 1
 #define __UINT8_TYPE__ unsigned char
+#define __NO_INLINE__ 1
 #define __FLT_MANT_DIG__ 24
 #define __VERSION__ "5.3.1 20160412"
 #define __UINT64_C(c) c ## UL
 #define __cpp_unicode_characters 200704
 #define _STDC_PREDEF_H 1
-#define __cpp_decltype_auto 201304
 #define __ARM_FEATURE_FMA 1
 #define __GCC_ATOMIC_INT_LOCK_FREE 2
 #define __FLOAT_WORD_ORDER__ __ORDER_LITTLE_ENDIAN__
@@ -155,7 +152,6 @@
 #define __SIZE_TYPE__ long unsigned int
 #define __UINT64_MAX__ 0xffffffffffffffffUL
 #define __INT8_TYPE__ signed char
-#define __cpp_digit_separators 201309
 #define __ELF__ 1
 #define __FLT_RADIX__ 2
 #define __INT_LEAST16_TYPE__ short int
@@ -196,14 +192,12 @@
 #define __INT_FAST8_MAX__ 0x7f
 #define __ARM_ARCH 8
 #define __INTPTR_MAX__ 0x7fffffffffffffffL
-#define __cpp_sized_deallocation 201309
 #define linux 1
 #define __cpp_range_based_for 200907
 #define __EXCEPTIONS 1
 #define __LDBL_MANT_DIG__ 113
 #define __DBL_HAS_QUIET_NAN__ 1
 #define __SIG_ATOMIC_MIN__ (-__SIG_ATOMIC_MAX__ - 1)
-#define __cpp_return_type_deduction 201304
 #define __INTPTR_TYPE__ long int
 #define __UINT16_TYPE__ short unsigned int
 #define __WCHAR_TYPE__ unsigned int
@@ -253,10 +247,12 @@
 #define __FLT_DENORM_MIN__ 1.40129846432481707092372958328991613e-45F
 #define __INT8_MAX__ 0x7f
 #define __UINT_FAST32_TYPE__ long unsigned int
+#define _GTHREAD_USE_RECURSIVE_MUTEX_INIT_FUNC 1
 #define __CHAR32_TYPE__ unsigned int
+#define _GTHREAD_USE_MUTEX_INIT_FUNC 1
 #define __FLT_MAX__ 3.40282346638528859811704183484516925e+38F
 #define __FP_FAST_FMA 1
-#define __cpp_constexpr 201304
+#define __cpp_constexpr 200704
 #define __ARM_FEATURE_NUMERIC_MAXMIN 1
 #define __INT32_TYPE__ int
 #define __SIZEOF_DOUBLE__ 8
@@ -272,11 +268,11 @@
 #define __LDBL_DENORM_MIN__ 6.47517511943802511092443895822764655e-4966L
 #define __INT16_C(c) c
 #define __ARM_ARCH_ISA_A64 1
-#define __cpp_generic_lambdas 201304
 #define __STDC__ 1
 #define __PTRDIFF_TYPE__ long int
 #define __ATOMIC_SEQ_CST 5
 #define __UINT32_TYPE__ unsigned int
+#define __STDC_LIMIT_MACROS 1
 #define __UINTPTR_TYPE__ long unsigned int
 #define __DEC64_SUBNORMAL_MIN__ 0.000000000000001E-383DD
 #define __DEC128_MANT_DIG__ 34
@@ -291,6 +287,5 @@
 #define __GCC_ATOMIC_SHORT_LOCK_FREE 2
 #define __UINT_FAST8_TYPE__ unsigned char
 #define _GNU_SOURCE 1
-#define __cpp_init_captures 201304
 #define __ATOMIC_ACQ_REL 4
 #define __ATOMIC_RELEASE 3

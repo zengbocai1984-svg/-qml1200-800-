@@ -2185,16 +2185,12 @@ bool MotorController::moveToPosition (int32_t targetPosition)
             }
             continue; // 跳过本次检查，但继续监控
         }
-
         consecutiveReadFails = 0; // 重置失败计数
-
         int32_t newDiff = abs (targetPosition - newPosition);
-
         // 动态调速：根据当前距离重新计算速度
         int16_t newBaseSpeed    = calculateBaseSpeed (newDiff);
         int32_t newPositionDiff = targetPosition - newPosition;
         int16_t newSpeed        = (newPositionDiff < 0) ? -newBaseSpeed : newBaseSpeed;
-
         // 仅在速度变化时才更新（避免频繁发送相同命令）
         if (newSpeed != speed)
         {
@@ -2305,20 +2301,11 @@ void MotorController::monitorMotorStatus ()
     // 解析系统状态位
     bool posOverLimit = (systemStatus & 0x0001) != 0; // bit0: 正向超程
     bool negOverLimit = (systemStatus & 0x0002) != 0;
-    // qDebug() << QTime::currentTime().toString("HH:mm:ss") << "软件超程检测: 正向=" << (m_isPositiveOverTravel ? "超程" : "正常")
-    //          << ", 反向=" << (m_isNegativeOverTravel ? "超程" : "正常");
-
-    // cout << "软件超程检测: 正向=" << (posOverLimit ? "超程" : "正常") << ", 反向=" << (negOverLimit ? "超程" : "正常");
-
-    // 4. 编码器温度 H0B.42
     getCurrentEncoderTemperature ();
 
     // 5. 读取DI状态（限位开关）
     uint16_t diStatus  = getCurrentDIInputStatus ();
     bool     di1Active = isDIActive (diStatus, 1);
     bool     di2Active = isDIActive (diStatus, 2);
-    // 仅在需要时查看限位状态，可在此处添加条件日志
 
-    // qDebug() << QTime::currentTime().toString("HH:mm:ss") << "========================";
-    // cout << "========================";
 }

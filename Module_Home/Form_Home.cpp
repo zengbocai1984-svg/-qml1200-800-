@@ -115,6 +115,7 @@ Form_Home::Form_Home (QWidget *parent) : QWidget (parent), ui (new Ui::Form_Home
     objectPool->insertObject ("Form_Home", this);
 
     // 初始化状态变量，确保默认状态一致
+    qDebug() << "Current MIDDLE_POSITION:" << MIDDLE_POSITION;
     m_simulateType            = Type_C1_C13;
     m_currentSimulate         = Type_C1_C13;
     m_currentChartType        = ChartType::FlowTime;
@@ -7402,7 +7403,7 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
     double  positiveBiasL   = std::max (0.0, (maxVolume - minVolume) * 0.05);
     int32_t positiveBiasPos = static_cast<int32_t> (positiveBiasL * oneCricle);
     optimalStartPosition -= positiveBiasPos; // 始终减去 -> 向负方向偏
-    double SAFETY_MARGIN_L = 2.5; // 安全余量（升），确保不触碰硬件限位（增大以补偿高速运动的惯性刹车距离）
+    double SAFETY_MARGIN_L = 0.5; // 安全余量（升），从2.5L降低到0.5L以适配新的中间位置和物理限位
     // 对于大行程曲线(>6L)，将安全余量减少到0.5L以避免触发限位（例如ATS26-20）
     if (totalVolumeRange > 6.0) {
         SAFETY_MARGIN_L = 0.5;
@@ -7447,6 +7448,31 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
         qWarning() << "Form_Home: ⚠️ 曲线" << curveIndex << "行程冲突，minSafe=" << minSafeStartPos 
                    << " > maxSafe=" << maxSafeStartPos << "，使用中间值";
         optimalStartPosition = (minSafeStartPos + maxSafeStartPos) / 2;
+    }
+    
+    // 【修改】智能起始位置策略：默认使用 MIDDLE_POSITION，仅在吸气行程不足时自动调整
+    // 1. 计算需要的吸气行程（绝对值）
+    double requiredInhaleL = std::abs(minVolume);
+    
+    // 2. 计算当前 MIDDLE_POSITION 到负向安全边界的可用空间
+    // 负向边界 = MACHINE_MIN_POS + SAFETY_MARGIN_UNITS
+    int32_t minSafePos = MACHINE_MIN_POS + SAFETY_MARGIN_UNITS;
+    double availableInhaleL = (double)(MIDDLE_POSITION - minSafePos) / oneCricle;
+    
+    if (requiredInhaleL > availableInhaleL) {
+        // 3. 如果吸气空间不足，将起始位置向正方向（呼气方向）偏移，以腾出吸气空间
+        // 额外多给 0.2L 的余量，防止临界触发
+        double shiftL = requiredInhaleL - availableInhaleL + 0.2; 
+        int32_t shiftUnits = static_cast<int32_t>(shiftL * oneCricle);
+        optimalStartPosition = MIDDLE_POSITION + shiftUnits;
+        
+        qDebug() << "Form_Home: ⚠️ 吸气行程不足! 需 " << requiredInhaleL << "L, 可用 " << availableInhaleL << "L";
+        qDebug() << "Form_Home: 自动向正向(呼气方向)偏移起始点 " << shiftL << "L (" << shiftUnits << "单位)";
+        qDebug() << "Form_Home: 新起始点: " << optimalStartPosition;
+    } else {
+        // 4. 空间足够，直接使用中间位置，避免预移动
+        optimalStartPosition = MIDDLE_POSITION;
+        qDebug() << "Form_Home: 吸气行程充足 (" << requiredInhaleL << "L <= " << availableInhaleL << "L)，使用固定起始点: " << MIDDLE_POSITION;
     }
     
     // 边界保护

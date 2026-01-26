@@ -19,9 +19,9 @@
 
 // 位置限制常量
 // 位置限制常量
-#define MAX_POSITIVE_POSITION 91162579 // 正向绝对位置最大值 (实测91163079 - 500)
-#define MIN_NEGATIVE_POSITION 90778548 // 反向限位的绝对编码器位置 (实测90778048 + 500)
-#define MIDDLE_POSITION 90970563       // 中间位置
+#define MAX_POSITIVE_POSITION 91015417//91162579 // 正向绝对位置最大值 (实测91163079 - 500)
+#define MIN_NEGATIVE_POSITION 90636964//90778548 // 反向限位的绝对编码器位置 (实测90778048 + 500)
+#define MIDDLE_POSITION 90731577       // 中间位置 (复位目标位置)
 
 // DI输入逻辑：多数伺服为“有效为低”（NPN下拉），置1表示未触发
 #define DI_ACTIVE_LOW 1
