@@ -74,9 +74,13 @@ Form_Home::Form_Home (QWidget *parent) : QWidget (parent), ui (new Ui::Form_Home
         controlModeCombo->setToolTip (QString::fromUtf8 ("选择控制模式：动态前馈补偿或硬编码曲线控制"));
         controlModeCombo->setCursor (QCursor (Qt::PointingHandCursor));
 
-        // 恢复上次选择（默认动态控制）
+        // 恢复上次选择（强制默认为硬编码控制，响应用户请求）
         QSettings settings;
-        int savedMode = settings.value ("Form_Home/ControlMode", Form_Home::MODE_DYNAMIC_COMPENSATION).toInt ();
+        // 强制使用硬编码模式
+        int savedMode = Form_Home::MODE_HARD_CODED; 
+        // 更新配置文件，确保下次启动也是硬编码
+        settings.setValue("Form_Home/ControlMode", savedMode);
+        
         int savedIndex = controlModeCombo->findData (QVariant (savedMode));
         if (savedIndex >= 0)
             controlModeCombo->setCurrentIndex (savedIndex);
@@ -120,8 +124,8 @@ Form_Home::Form_Home (QWidget *parent) : QWidget (parent), ui (new Ui::Form_Home
     m_currentSimulate         = Type_C1_C13;
     m_currentChartType        = ChartType::FlowTime;
     m_runButtonInRunningState = false;
-    // 默认控制模式：动态前馈补偿（保留原行为）
-    m_controlMode = Form_Home::MODE_DYNAMIC_COMPENSATION;
+    // 默认控制模式：硬编码曲线控制
+    m_controlMode = Form_Home::MODE_HARD_CODED;
 
     // 初始化电机
     m_motorController = nullptr;
@@ -4042,7 +4046,61 @@ void Form_Home::updateChart (ChartType type)
         switch (type)
         {
         case FlowVolume:
-            data   = ATS24CurveGenerator::generateFlowVolumeData (params);
+            // data   = ATS24CurveGenerator::generateFlowVolumeData (params); // Original
+            // Generate full loop (Inhalation + Exhalation) logic
+            {
+                auto flowTimeData = ATS24CurveGenerator::generateFlowTimeData (params, 0.01);
+                
+                // 1. Find Blast Start (Peak Flow -> Search Backwards)
+                double maxFlow = 0.0;
+                int peakIndex = 0;
+                for(size_t i = 0; i < flowTimeData.size(); ++i) {
+                    if(flowTimeData[i].second > maxFlow) {
+                        maxFlow = flowTimeData[i].second;
+                        peakIndex = i;
+                    }
+                }
+
+                int blastStartIndex = 0;
+                for(int i = peakIndex; i >= 0; --i) {
+                    if(flowTimeData[i].second <= 0.01) {
+                        blastStartIndex = i;
+                        break;
+                    }
+                }
+
+                // 2. Continuous Integration
+                std::vector<double> rawVolumes;
+                rawVolumes.reserve(flowTimeData.size());
+                double currentRawVol = 0.0;
+                rawVolumes.push_back(0.0);
+                double dt = 0.01;
+
+                for(size_t i = 1; i < flowTimeData.size(); ++i) {
+                    double f1 = flowTimeData[i-1].second;
+                    double f2 = flowTimeData[i].second;
+                    double dVol = (f1 + f2) * dt / 2.0;
+                    currentRawVol += dVol;
+                    rawVolumes.push_back(currentRawVol);
+                }
+
+                // 3. Offset Volume so Blast Start = 0
+                double volumeOffset = rawVolumes[blastStartIndex];
+
+                // 4. Populate data (Volume, Flow)
+                data.clear();
+                for(size_t i = 0; i < flowTimeData.size(); ++i) {
+                    double vol = rawVolumes[i] - volumeOffset;
+                    double flow = flowTimeData[i].second;
+                    
+                    // Filter out non-significant 0-flow start
+                    if (i < (size_t)blastStartIndex && std::abs(flow) < 0.001 
+                        && std::abs(vol - (rawVolumes[0] - volumeOffset)) < 0.001) continue;
+
+                    data.push_back({vol, flow});
+                }
+            }
+
             xTitle = "容积 (L)";
             yTitle = "流量 (L/s)";
             title  = QString ("ATS24 - %1 (流量-容积)").arg (curveIndex);
@@ -4153,26 +4211,107 @@ void Form_Home::updateChart (ChartType type)
         switch (type)
         {
         case FlowVolume:
-            // 使用ATS26CurveGenerator的generateFlowVolumeData函数生成流量-容积数据
+            // 生成完整流速-容积环 (包含吸气部分)
             {
-                auto fvData = ats26Generator.generateFlowVolumeData (curveIndex, 0.0, totalTime, 0.01);
-
-                // 从数据中计算实际的范围
-                double maxVolume = 0.0;
-                double maxFlow   = 0.0;
-
-                for (const auto &p : fvData)
-                {
-                    points.append (QPointF (p.first, p.second));
-                    if (p.first > maxVolume)
-                        maxVolume = p.first;
-                    if (p.second > maxFlow)
-                        maxFlow = p.second;
+                // 1. 生成完整的流量-时间数据 (0 -> totalTime)
+                QVector<QPointF> timeSeriesPoints;
+                bool useHardcoded = false;
+                if (curveIndex >= 1 && curveIndex <= 26) {
+                     useHardcoded = ATS26HardcodedCurves::instance()->hasCurve(curveIndex);
                 }
 
-                // 设置坐标轴范围（从0开始，确保不显示负值）
-                axisX->setRange (0, maxVolume * 1.05);
-                axisY->setRange (0, maxFlow * 1.05);
+                // 生成点序列
+                double dt = 0.01;
+                for (double t = 0.0; t <= totalTime; t += dt)
+                {
+                    double flow = 0.0;
+                    if (useHardcoded) {
+                         flow = ATS26HardcodedCurves::instance()->getFlow(curveIndex, t);
+                    } else {
+                         flow = ats26Generator.calculateFlow (curveIndex, t);
+                    }
+                    timeSeriesPoints.append (QPointF (t, flow));
+                }
+
+                // 2. 找到爆发呼气的起始点 (t_blast)
+                double maxFlow = 0.0;
+                int peakIndex = 0;
+                for(int i = 0; i < timeSeriesPoints.size(); ++i) {
+                    if(timeSeriesPoints[i].y() > maxFlow) {
+                        maxFlow = timeSeriesPoints[i].y();
+                        peakIndex = i;
+                    }
+                }
+
+                int blastStartIndex = 0;
+                // 从峰值向前搜索直到流量接近0或变为负
+                for(int i = peakIndex; i >= 0; --i) {
+                    if(timeSeriesPoints[i].y() <= 0.01) {
+                        blastStartIndex = i;
+                        break;
+                    }
+                }
+                
+                // 3. 连续积分计算原始容积
+                QVector<double> rawVolumes;
+                rawVolumes.reserve(timeSeriesPoints.size());
+                double currentRawVol = 0.0;
+                rawVolumes.append(0.0);
+                
+                for(int i = 1; i < timeSeriesPoints.size(); ++i) {
+                    double f1 = timeSeriesPoints[i-1].y();
+                    double f2 = timeSeriesPoints[i].y();
+                    double dVol = (f1 + f2) * dt / 2.0;
+                    currentRawVol += dVol;
+                    rawVolumes.append(currentRawVol);
+                }
+                
+                // 4. 计算偏移量，使得 blastStart 处的容积为 0
+                double volumeOffset = rawVolumes[blastStartIndex];
+                
+                // 5. 生成最终点集 (按时间顺序，减去偏移量)
+                // 结果: 
+                // 吸气段(t < blast): RawVol是负增大的, Offset是负值. (RawVol - Offset) > 0. 从正容积减小到0.
+                // 呼气段(t > blast): RawVol增大, (RawVol - Offset) > 0. 从0增大到FVC.
+                // 注意：积分中Flow方向定义。
+                // 我们的Flow: 呼气为正，吸气为负。
+                // 积分: 吸气段累积负值。RawVol变负。
+                // t_blast处 RawVol 是最小值(最负)。
+                // 减去最小值 -> 所有体积 >= 0.
+                // 完美。
+                
+                for(int i = 0; i < timeSeriesPoints.size(); ++i) {
+                    // 只有当流量不为0或是关键点时才添加，减少点数优化性能 (可选)
+                    // 这里为了保证平滑，全部添加，除非常长时间的0尾巴
+                    double vol = rawVolumes[i] - volumeOffset;
+                    double flow = timeSeriesPoints[i].y();
+                    
+                    // 简单过滤：忽略开始阶段长时间的0流速0容积
+                    if (i < blastStartIndex && std::abs(flow) < 0.001 && std::abs(vol - (rawVolumes[0] - volumeOffset)) < 0.001) continue;
+                    
+                    points.append(QPointF(vol, flow));
+                }
+
+                // 计算实际范围
+                double minFlow = 0.0, maxFl = 0.0;
+                double maxVol = 0.0;
+
+                for (const auto &p : points)
+                {
+                    if (p.x() > maxVol) maxVol = p.x();
+                    if (p.y() > maxFl) maxFl = p.y();
+                    if (p.y() < minFlow) minFlow = p.y();
+                }
+
+                // 设置坐标轴范围
+                axisX->setRange (0, maxVol * 1.05); // 容积始终为正
+                // Y轴范围：如果吸气深度比较大，minFlow会是负数。
+                // 确保可以完整显示吸气环
+                double yMin = (minFlow < 0) ? minFlow * 1.1 : 0;
+                double yMax = maxFl * 1.05;
+                if (maxFl <= 0.1) yMax = 1.0; // 避免空数据时范围错误
+                
+                axisY->setRange (yMin, yMax); 
             }
 
             xTitle = "容积 (L)";
@@ -7492,20 +7631,16 @@ void Form_Home::initATS26SpeedControl (int curveIndex)
     qDebug() << "  - 机器可用行程:" << usableRangeL << "L (安全余量:" << SAFETY_MARGIN_L << "L/侧)";
     qDebug() << "  - 最小安全起始位:" << minSafeStartPos << ", 最大安全起始位:" << maxSafeStartPos;
     qDebug() << "  - 选择起始位置:" << optimalStartPosition << "(给PEF预留最大正向空间)";
-
-
     // 计算相对于MIDDLE_POSITION的偏移量（仅用于日志显示）
     int32_t positionOffset      = optimalStartPosition - MIDDLE_POSITION;
     double  startPositionOffset = (double)positionOffset / oneCricle;
 
     // 峰值后可用的正向行程（呼气衰减段的容积空间）
     double remainingPositiveTravel = maxVolume - volumeAtPeak;
-
     qDebug () << "Form_Home: ATS26最佳起始位置计算 - 最小容积:" << minVolume << "L, 峰值容积:" << volumeAtPeak << "L, 最大容积:" << maxVolume << "L";
     qDebug () << "Form_Home: ATS26最佳起始位置 - 偏移量:" << startPositionOffset << "L (" << positionOffset << "单位), 目标位置:" << optimalStartPosition
               << " (中间位置:" << MIDDLE_POSITION << "), 向负方向后移偏置:" << positiveBiasL << "L";
     qDebug () << "Form_Home: ATS26峰值后行程 - 峰值时容积:" << volumeAtPeak << "L, 最大容积:" << maxVolume << "L, 剩余行程:" << remainingPositiveTravel << "L";
-
     appendRunningLog (QString ("📍 ATS26容积分析: 范围=%1L, 最佳起始偏移=%2L").arg (totalVolumeRange, 0, 'f', 2).arg (startPositionOffset, 0, 'f', 2));
 
     // ========== 验证生成的曲线数据峰值 ==========
@@ -8116,6 +8251,23 @@ void Form_Home::executeATS26SpeedControl ()
         }
         m_motorController->setMotorSpeed (0);
         m_motorController->disableMotor ();
+
+        // 【新增】计算实测 PEF 并显示在表格 FEF25 行
+        if (m_realTimeSeries) {
+            double actualPEF = 0.0;
+            const QList<QPointF> points = m_realTimeSeries->points();
+            for (const QPointF &p : points) {
+                if (p.y() > actualPEF) {
+                    actualPEF = p.y();
+                }
+            }
+            qDebug() << "Form_Home: ATS26 实测最大流量 (PEF):" << actualPEF;
+            
+            // 更新表格第5行 (FEF25) 第2列
+            if (ui->tableWidget && ui->tableWidget->rowCount() > 5) {
+                ui->tableWidget->setItem(5, 2, new QTableWidgetItem(QString::number(actualPEF, 'f', 3)));
+            }
+        }
 
         // 清除进度显示
         if (CustomChartView *customView = dynamic_cast<CustomChartView *> (m_chartView))

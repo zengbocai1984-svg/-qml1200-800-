@@ -101,11 +101,9 @@ void Dialog_CalibrationSettings::on_pushButton_system_calibration_confirm_clicke
     // 获取设定值
     QString oneCricle = ui->lineEdit_calibration_number->text ();
     QString oneSpeed  = ui->lineEdit_calibration_speed->text ();
-
     // 写入值到配置文件
     setConfigItem ("/config.ini", "System", "one_cricle", oneCricle);
     setConfigItem ("/config.ini", "System", "one_speed", oneSpeed);
-
     close ();
 }
 

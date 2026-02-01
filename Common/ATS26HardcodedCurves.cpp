@@ -871,7 +871,7 @@ void ATS26HardcodedCurves::initializeCurve13()
     // 4. 爆发呼气 
     // RiseTime = 60.6ms (10-90%), Full Rise ≈ 60.6 * 1.25 ≈ 75.8ms = 0.0758s
     // Decay = 6.7865 => Tau = 1/6.7865 ≈ 0.147
-    double pef = 7.957;
+    double pef = 4.8; // User corrected value (Standard: 4.8 L/s)
     double tau = 0.147;
     double rise_time = 0.0758;
     double hold_time = 0.20; 
