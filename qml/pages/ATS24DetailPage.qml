@@ -62,6 +62,13 @@ Item {
     onChartModeChanged: updateCurveData()
     Component.onCompleted: updateCurveData()
 
+    Connections {
+        target: appCore
+        function onSimulationFinished() {
+            isRunning = false
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         color: Theme.backgroundColor
@@ -315,11 +322,12 @@ Item {
                     Item { Layout.fillWidth: true } // spacer 1
 
                     // CENTER: START
+                    // CENTER: START
                     Rectangle {
                         Layout.preferredWidth: 160
                         Layout.fillHeight: true
                         radius: 8
-                        color: Theme.primaryColor
+                        color: isRunning ? Theme.accentGreen : Theme.primaryColor
                         
                         MouseArea {
                             anchors.fill: parent
@@ -333,9 +341,18 @@ Item {
                         
                         RowLayout {
                             anchors.centerIn: parent
-                            spacing: 10
-                            Text { text: "▶"; color: "white"; font.pixelSize: 18 }
-                            Text { text: "开始"; color: "white"; font.bold: true; font.pixelSize: Theme.fontSizeLarge }
+                            spacing: 12
+                            Text { 
+                                text: isRunning ? "●" : "▶"
+                                color: isRunning ? Theme.textDark : "white"
+                                font.pixelSize: 18 
+                            }
+                            Text { 
+                                text: isRunning ? "运行中" : "开始"
+                                color: isRunning ? Theme.textDark : "white"
+                                font.bold: true
+                                font.pixelSize: Theme.fontSizeLarge 
+                            }
                         }
                     }
 

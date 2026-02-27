@@ -40,11 +40,16 @@ public:
     Q_INVOKABLE QVariantList getATS26PreviewData(int waveIndex, int mode);
     Q_INVOKABLE QVariantMap getATS26CurveParams(int waveIndex);
 
+    // C1-C13 Preview Data
+    Q_INVOKABLE QVariantList getC1C13PreviewData(int waveIndex, int mode);
+    Q_INVOKABLE QVariantMap getC1C13CurveParams(int waveIndex);
+
 signals:
     void connectionChanged(bool connected);
     void volumeChanged(double vol);
     void flowChanged(double flow);
     void currentTimeChanged(double time);
+    void simulationFinished();
 
 private slots:
     // 连接到底层信号的槽函数以实时更新

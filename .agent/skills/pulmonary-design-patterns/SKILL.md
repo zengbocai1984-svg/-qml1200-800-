@@ -55,7 +55,11 @@ description: Pulmonary Web/App UI 统一设计规范 (1200x800)
 
 ### 交互按钮组 (Action Buttons)
 
-- **开始 (Start)**: `Theme.primaryColor`, 固定宽度 160px。图标 `▶ 开始`。
+- **开始 (Start)**:
+  - 默认: `Theme.primaryColor`, 图标 `▶ 开始`。
+  - 活动状态 (`isRunning`): `Theme.accentGreen`, 图标 `● 运行中`, 文字颜色 `Theme.textDark`。
+  - **自动转换**: 当曲线运行结束时，监听 `simulationFinished` 信号自动恢复为默认状态。
+  - 固定宽度 160px。
 - **停止 (Stop)**: 幽灵按钮 (透明背景 + 边框), 宽度 140px。图标 `■ 停止`。
 - **复位 (Reset)**: 幽灵按钮, 宽度 140px。图标 `↺ 复位`。
 
