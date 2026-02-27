@@ -36,6 +36,10 @@ public:
     Q_INVOKABLE QVariantList getATS24PreviewData(int waveIndex, int mode);
     Q_INVOKABLE QVariantMap getATS24CurveParams(int waveIndex);
 
+    // ATS-26 Preview Data
+    Q_INVOKABLE QVariantList getATS26PreviewData(int waveIndex, int mode);
+    Q_INVOKABLE QVariantMap getATS26CurveParams(int waveIndex);
+
 signals:
     void connectionChanged(bool connected);
     void volumeChanged(double vol);

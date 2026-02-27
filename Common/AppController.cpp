@@ -2,6 +2,7 @@
 #define APPCONTROLLER_CPP
 #include "AppController.h"
 #include "ATS24CurveGenerator.h"
+#include "ATS26CurveGenerator.h"
 #include <QDebug>
 #include <QVariantList>
 #include <QVariantMap>
@@ -51,14 +52,21 @@ void AppController::startMotor(int type, int param)
     m_currentWaveIndex = param - 1; // 1-based to 0-based
     m_currentTime = 0.0;
     
-    ATS24CurveParams params = ATS24CurveGenerator::getCurveParams(param);
-    m_totalSimTime = params.totalTime;
+    if (type == 26) {
+        ATS26CurveGenerator gen;
+        CurveParamsATS26 params = gen.getCurveParams(param);
+        m_totalSimTime = 12.0; // ATS-26 is normalized to ~12s
+    } else {
+        ATS24CurveParams params = ATS24CurveGenerator::getCurveParams(param);
+        m_totalSimTime = params.totalTime;
+    }
     
     m_simStartTime = QDateTime::currentMSecsSinceEpoch();
     m_simTimer->start(50); // 50ms interval
     
     // Switch motor to speed mode and enable
     if (m_motorController) {
+        m_motorController->setProperty("simType", type); // Store type for onSimulationTimeout
         m_motorController->modeChange2Speed();
         m_motorController->enableMotor();
     }
@@ -84,8 +92,14 @@ void AppController::onSimulationTimeout()
     }
     
     // Calculate target flow and update motor
-    ATS24CurveParams params = ATS24CurveGenerator::getCurveParams(m_currentWaveIndex + 1);
-    double targetFlow = ATS24CurveGenerator::calculateFlow(m_currentTime, params);
+    double targetFlow = 0.0;
+    if (m_motorController && m_motorController->property("simType").toInt() == 26) {
+         ATS26CurveGenerator gen;
+         targetFlow = gen.calculateFlow(m_currentWaveIndex + 1, m_currentTime);
+    } else {
+         ATS24CurveParams params = ATS24CurveGenerator::getCurveParams(m_currentWaveIndex + 1);
+         targetFlow = ATS24CurveGenerator::calculateFlow(m_currentTime, params);
+    }
     
     if (m_motorController) {
         // Simple conversion: Flow (L/s) to RPM. 
@@ -154,6 +168,39 @@ QVariantMap AppController::getATS24CurveParams(int waveIndex)
     map["FEV1"] = params.FEV1;
     map["PEF"] = params.FEFmax;
     map["FEF2575"] = params.FEF2575;
+    return map;
+}
+
+QVariantList AppController::getATS26PreviewData(int waveIndex, int mode)
+{
+    QVariantList list;
+    ATS26CurveGenerator gen;
+    std::vector<std::pair<double, double>> data;
+
+    // mode: 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time
+    if (mode == 0) {
+        data = gen.generateFlowTimeData(waveIndex + 1, 0.0, 12.0, 0.05);
+    } else if (mode == 1) {
+        data = gen.generateFlowVolumeData(waveIndex + 1, 0.0, 12.0, 0.05);
+    } else {
+        data = gen.generateVolumeTimeData(waveIndex + 1, 0.0, 12.0, 0.05);
+    }
+
+    for (const auto& point : data) {
+        list.append(QPointF(point.first, point.second));
+    }
+    return list;
+}
+
+QVariantMap AppController::getATS26CurveParams(int waveIndex)
+{
+    QVariantMap map;
+    ATS26CurveGenerator gen;
+    CurveParamsATS26 params = gen.getCurveParams(waveIndex + 1);
+    map["FVC"] = params.FVC;
+    map["FEV1"] = params.FEV1;
+    map["PEF"] = params.PEF;
+    map["FEF2575"] = 0.0; // ATS-26 table typically focuses on PEF/FEV1/FVC
     return map;
 }
 

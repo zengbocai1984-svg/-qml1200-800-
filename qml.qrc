@@ -7,6 +7,7 @@
         <file>qml/pages/ATS24Page.qml</file>
         <file>qml/pages/ATS24DetailPage.qml</file>
         <file>qml/pages/ATS26Page.qml</file>
+        <file>qml/pages/ATS26DetailPage.qml</file>
         <file>qml/pages/C1C13Page.qml</file>
         <file>qml/pages/CalibrationPage.qml</file>
         <file>qml/pages/CustomizePage.qml</file>
