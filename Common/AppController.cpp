@@ -8,6 +8,10 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QPointF>
+#include <QCoreApplication>
+#include <QVariantMap>
+#include <QVariantList>
+#include <QDateTime>
 
 #include <QTimer>
 #include <QDateTime>
@@ -245,6 +249,165 @@ QVariantMap AppController::getC1C13CurveParams(int waveIndex)
     map["PEF"] = params.PEF;
     map["FEF2575"] = params.FEF2575;
     return map;
+}
+
+Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
+{
+    QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
+    CalibrationParams params = CalibrationParams::getDefault();
+
+    QString val;
+    val = getConfigItem(configPath, "Calibration", "one_speed_value");
+    if (!val.isEmpty()) params.oneSpeedValue = val.toUInt();
+    val = getConfigItem(configPath, "Calibration", "one_cricle_value");
+    if (!val.isEmpty()) params.oneCricleValue = val.toUInt();
+    val = getConfigItem(configPath, "Calibration", "control_period");
+    if (!val.isEmpty()) params.controlPeriod = val.toInt();
+    val = getConfigItem(configPath, "Calibration", "position_kp");
+    if (!val.isEmpty()) params.positionKp = val.toDouble();
+    val = getConfigItem(configPath, "Calibration", "max_correction");
+    if (!val.isEmpty()) params.maxCorrection = val.toDouble();
+    val = getConfigItem(configPath, "Calibration", "position_read_interval");
+    if (!val.isEmpty()) params.positionReadInterval = val.toInt();
+    val = getConfigItem(configPath, "Calibration", "look_ahead_time");
+    if (!val.isEmpty()) params.lookAheadTime = val.toDouble();
+    val = getConfigItem(configPath, "Calibration", "smoothing_normal");
+    if (!val.isEmpty()) params.smoothingNormal = val.toDouble();
+    val = getConfigItem(configPath, "Calibration", "smoothing_critical");
+    if (!val.isEmpty()) params.smoothingCritical = val.toDouble();
+
+    QVariantMap map;
+    map["oneSpeedValue"] = params.oneSpeedValue;
+    map["oneCricleValue"] = params.oneCricleValue;
+    map["controlPeriod"] = params.controlPeriod;
+    map["positionKp"] = params.positionKp;
+    map["maxCorrection"] = params.maxCorrection;
+    map["positionReadInterval"] = params.positionReadInterval;
+    map["lookAheadTime"] = params.lookAheadTime;
+    map["smoothingNormal"] = params.smoothingNormal;
+    map["smoothingCritical"] = params.smoothingCritical;
+    return map;
+}
+
+Q_INVOKABLE void AppController::saveCalibrationParams(QVariantMap paramsMap)
+{
+    QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
+    
+    setConfigItem(configPath, "Calibration", "one_speed_value", paramsMap["oneSpeedValue"].toString());
+    setConfigItem(configPath, "Calibration", "one_cricle_value", paramsMap["oneCricleValue"].toString());
+    setConfigItem(configPath, "Calibration", "control_period", paramsMap["controlPeriod"].toString());
+    setConfigItem(configPath, "Calibration", "position_kp", QString::number(paramsMap["positionKp"].toDouble(), 'f', 6));
+    setConfigItem(configPath, "Calibration", "max_correction", QString::number(paramsMap["maxCorrection"].toDouble(), 'f', 2));
+    setConfigItem(configPath, "Calibration", "position_read_interval", paramsMap["positionReadInterval"].toString());
+    setConfigItem(configPath, "Calibration", "look_ahead_time", QString::number(paramsMap["lookAheadTime"].toDouble(), 'f', 2));
+    setConfigItem(configPath, "Calibration", "smoothing_normal", QString::number(paramsMap["smoothingNormal"].toDouble(), 'f', 2));
+    setConfigItem(configPath, "Calibration", "smoothing_critical", QString::number(paramsMap["smoothingCritical"].toDouble(), 'f', 2));
+
+    // For compatibility
+    setConfigItem(configPath, "System", "one_speed", paramsMap["oneSpeedValue"].toString());
+    setConfigItem(configPath, "System", "one_cricle", paramsMap["oneCricleValue"].toString());
+    
+    emit calibrationLogAdded("配置已保存到文件");
+}
+
+Q_INVOKABLE void AppController::moveToMiddle()
+{
+    if (m_motorController && m_motorController->isConnected()) {
+        emit calibrationLogAdded("开始移动到中间位置...");
+        bool result = m_motorController->moveToMiddlePosition();
+        if (result) emit calibrationLogAdded("移动指令已发送");
+        else emit calibrationLogAdded("移动指令发送失败");
+    } else {
+        emit calibrationLogAdded("错误: 电机控制器未连接");
+    }
+}
+
+Q_INVOKABLE void AppController::testRun()
+{
+    if (m_motorController && m_motorController->isConnected()) {
+        emit calibrationLogAdded("开始测试运行 (500 RPM, 2秒)...");
+        m_motorController->modeChange2Speed();
+        m_motorController->enableMotor();
+        m_motorController->setMotorSpeed(500);
+        QTimer::singleShot(2000, this, [this](){
+            if (m_motorController) {
+                m_motorController->setMotorSpeed(0);
+                m_motorController->disableMotor();
+                emit calibrationLogAdded("测试运行完成");
+            }
+        });
+    } else {
+        emit calibrationLogAdded("错误: 电机控制器未连接");
+    }
+}
+
+Q_INVOKABLE QVariantMap AppController::getMotorStatus()
+{
+    QVariantMap map;
+    if (m_motorController && m_motorController->isConnected()) {
+        map["position"] = m_motorController->getCurrentAbsolutePosition();
+        map["speed"] = m_motorController->getCurrentSpeedRpm();
+        map["posLimit"] = m_motorController->isPositiveLimitActive();
+        map["negLimit"] = m_motorController->isNegativeLimitActive();
+        map["connected"] = true;
+    } else {
+        map["connected"] = false;
+    }
+    return map;
+}
+
+Q_INVOKABLE void AppController::resetDefaultCalibration()
+{
+     CalibrationParams params = CalibrationParams::getDefault();
+     QVariantMap map;
+     map["oneSpeedValue"] = params.oneSpeedValue;
+     map["oneCricleValue"] = params.oneCricleValue;
+     map["controlPeriod"] = params.controlPeriod;
+     map["positionKp"] = params.positionKp;
+     map["maxCorrection"] = params.maxCorrection;
+     map["positionReadInterval"] = params.positionReadInterval;
+     map["lookAheadTime"] = params.lookAheadTime;
+     map["smoothingNormal"] = params.smoothingNormal;
+     map["smoothingCritical"] = params.smoothingCritical;
+     saveCalibrationParams(map);
+     emit calibrationLogAdded("已恢复默认配置");
+}
+
+Q_INVOKABLE void AppController::motorForward(int speed)
+{
+    qDebug() << "QML Request motorForward, speed:" << speed;
+    if (m_motorController && m_motorController->isConnected()) {
+        m_motorController->modeChange2Speed();
+        m_motorController->enableMotor();
+        m_motorController->setMotorSpeed(qAbs(speed));
+    } else {
+        qDebug() << "motorForward: 串口未连接";
+    }
+}
+
+Q_INVOKABLE void AppController::motorBackward(int speed)
+{
+    qDebug() << "QML Request motorBackward, speed:" << speed;
+    if (m_motorController && m_motorController->isConnected()) {
+        m_motorController->modeChange2Speed();
+        m_motorController->enableMotor();
+        m_motorController->setMotorSpeed(-qAbs(speed));
+    } else {
+        qDebug() << "motorBackward: 串口未连接";
+    }
+}
+
+Q_INVOKABLE void AppController::motorReset()
+{
+    qDebug() << "QML Request motorReset";
+    if (m_motorController && m_motorController->isConnected()) {
+        m_motorController->setMotorSpeed(0);
+        m_motorController->disableMotor();
+        m_motorController->modeChange2Position();
+        m_motorController->moveToPosition(0);
+    } else {
+        qDebug() << "motorReset: 串口未连接";
+    }
 }
 
 #endif // APPCONTROLLER_CPP

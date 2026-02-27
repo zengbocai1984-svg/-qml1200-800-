@@ -11,41 +11,6 @@ namespace Ui
 class Form_Calibration;
 }
 
-// 校准参数结构体
-struct CalibrationParams
-{
-    // 速度控制参数
-    uint16_t oneSpeedValue;  // 速度转换系数 (1L/s对应的电机速度单位)
-    uint32_t oneCricleValue; // 容积转换系数 (1L对应的编码器单位)
-    int      controlPeriod;  // 控制周期 (ms)
-
-    // 位置控制参数
-    double positionKp;           // 位置校正增益
-    double maxCorrection;        // 最大补偿限幅 (L/s)
-    int    positionReadInterval; // 位置读取间隔 (周期数)
-
-    // 前馈补偿参数
-    double lookAheadTime;     // 前馈补偿时间 (s)
-    double smoothingNormal;   // 平滑系数 (常规区域)
-    double smoothingCritical; // 平滑系数 (峰值区域)
-
-    // 默认值
-    static CalibrationParams getDefault ()
-    {
-        CalibrationParams params;
-        params.oneSpeedValue        = 1229;
-        params.oneCricleValue       = 40700;
-        params.controlPeriod        = 10;
-        params.positionKp           = 0.0005;
-        params.maxCorrection        = 0.5;
-        params.positionReadInterval = 5;
-        params.lookAheadTime        = 0.30;
-        params.smoothingNormal      = 0.60;
-        params.smoothingCritical    = 0.30;
-        return params;
-    }
-};
-
 // 全局校准参数 (供其他模块访问)
 extern CalibrationParams g_calibrationParams;
 

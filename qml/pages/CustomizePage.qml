@@ -1,21 +1,293 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
 import ".."
 
 Item {
     id: page
-    width: 1000
-    height: 800
+    width: parent ? parent.width : 0
+    height: parent ? parent.height : 0
 
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.backgroundColor
+    // ── background ─────────────────────────────────────────────────────────
+    Rectangle { anchors.fill: parent; color: Theme.backgroundColor }
+
+    // ── connection signals ──────────────────────────────────────────────────
+    Connections {
+        target: wifiManager
+        function onNetworksChanged(networks) {
+            networkListModel.clear()
+            for (var i = 0; i < networks.length; i++) {
+                var n = networks[i]
+                networkListModel.append({
+                    "ssid":   n.ssid   || "",
+                    "signal": n.signal || 0,
+                    "secure": n.secure || false,
+                    "active": n.active || false
+                })
+            }
+        }
+        function onConnectResult(success, message) {
+            connectStatusText.text = message
+            connectStatusText.color = success ? "#2DCE89" : "#FF4D4D"
+            connectDialog.visible = false
+            wifiManager.refreshStatus()
+        }
     }
 
-    Text {
+    ListModel { id: networkListModel }
+
+    // ── connect dialog ──────────────────────────────────────────────────────
+    Rectangle {
+        id: connectDialog
+        visible: false
         anchors.centerIn: parent
-        text: "Customize Page"
-        font.pixelSize: Theme.fontSizeTitle
-        color: Theme.textColor
+        width: 380; height: 220
+        radius: 16
+        color: Theme.panelColor
+        border.color: Theme.primaryColor
+        border.width: 1
+        z: 100
+
+        property string targetSsid: ""
+
+        ColumnLayout {
+            anchors.fill: parent; anchors.margins: 24; spacing: 16
+            Text { text: "连接到 WiFi"; color: Theme.primaryColor; font.bold: true; font.pixelSize: 18; Layout.alignment: Qt.AlignHCenter }
+            Text { id: dialogSsidLabel; text: connectDialog.targetSsid; color: Theme.textMain; font.pixelSize: 14; Layout.alignment: Qt.AlignHCenter }
+
+            // Password field
+            Rectangle {
+                Layout.fillWidth: true; height: 46; radius: 8
+                color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
+                TextField {
+                    id: passwordInput
+                    anchors { fill: parent; margins: 4 }
+                    placeholderText: "请输入密码（留空表示开放网络）"
+                    color: Theme.textMain
+                    font.pixelSize: 14
+                    echoMode: TextInput.Password
+                    background: Item {}
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true; spacing: 12
+                Rectangle {
+                    Layout.fillWidth: true; height: 42; radius: 8
+                    color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
+                    Text { anchors.centerIn: parent; text: "取消"; color: Theme.textMain; font.bold: true; font.pixelSize: 14 }
+                    MouseArea { anchors.fill: parent; onClicked: connectDialog.visible = false }
+                }
+                Rectangle {
+                    Layout.fillWidth: true; height: 42; radius: 8
+                    color: Theme.primaryColor
+                    Text { anchors.centerIn: parent; text: "连接"; color: "white"; font.bold: true; font.pixelSize: 14 }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: wifiManager.connectToNetwork(connectDialog.targetSsid, passwordInput.text)
+                    }
+                }
+            }
+        }
+    }
+
+    // ── main scroll content ─────────────────────────────────────────────────
+    ScrollView {
+        anchors.fill: parent
+        contentWidth: parent.width
+        clip: true
+
+        ColumnLayout {
+            width: page.width
+            spacing: 20
+            anchors.margins: 32
+
+            // padding top
+            Item { Layout.preferredHeight: 8 }
+
+            // ══ SECTION: WiFi ════════════════════════════════════════════════
+            RowLayout {
+                Layout.leftMargin: 32; Layout.rightMargin: 32
+                Layout.fillWidth: true
+                Text { text: "网络设置"; color: Theme.primaryColor; font.bold: true; font.pixelSize: 20 }
+                Item { Layout.fillWidth: true }
+                // current connection status chip
+                Rectangle {
+                    width: 140; height: 30; radius: 15
+                    color: wifiManager.connected ? "#2DCE89" : Theme.borderDark
+                    Row {
+                        anchors.centerIn: parent; spacing: 6
+                        Text { text: wifiManager.connected ? "📶" : "📵"; font.pixelSize: 14 }
+                        Text { text: wifiManager.connected ? wifiManager.currentSsid : "未连接"; color: "white"; font.bold: true; font.pixelSize: 12 }
+                    }
+                }
+            }
+
+            // WiFi card
+            Rectangle {
+                Layout.leftMargin: 32; Layout.rightMargin: 32
+                Layout.fillWidth: true
+                Layout.preferredHeight: wifiContent.implicitHeight + 32
+                color: Theme.panelColor; radius: Theme.defaultRadius
+                border.color: Theme.borderDark; border.width: 1
+
+                ColumnLayout {
+                    id: wifiContent
+                    anchors { fill: parent; margins: 16 }
+                    spacing: 12
+
+                    // IP / Signal row
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 20
+                        ColumnLayout {
+                            Text { text: "IP 地址"; color: Theme.textMuted; font.pixelSize: 12 }
+                            Text { text: wifiManager.ipAddress !== "" ? wifiManager.ipAddress : "---"; color: Theme.textMain; font.bold: true; font.pixelSize: 16 }
+                        }
+                        ColumnLayout {
+                            Text { text: "信号强度"; color: Theme.textMuted; font.pixelSize: 12 }
+                            Text { text: wifiManager.connected ? wifiManager.signalStrength + " %" : "---"; color: Theme.primaryColor; font.bold: true; font.pixelSize: 16 }
+                        }
+                        Item { Layout.fillWidth: true }
+                        // Disconnect button
+                        Rectangle {
+                            width: 90; height: 34; radius: 8
+                            color: wifiManager.connected ? "#FF4D4D" : Theme.borderDark
+                            visible: wifiManager.connected
+                            Text { anchors.centerIn: parent; text: "断开连接"; color: "white"; font.bold: true; font.pixelSize: 12 }
+                            MouseArea { anchors.fill: parent; onClicked: wifiManager.disconnect() }
+                        }
+                    }
+
+                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderDark }
+
+                    // connect status
+                    Text { id: connectStatusText; text: ""; font.pixelSize: 12; visible: text !== "" }
+
+                    // scan row
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { text: "可用网络"; color: Theme.textMuted; font.pixelSize: 13; font.weight: Font.Medium }
+                        Item { Layout.fillWidth: true }
+                        Rectangle {
+                            width: 90; height: 32; radius: 8
+                            color: Theme.primaryColor
+                            Row { anchors.centerIn: parent; spacing: 6
+                                Text { text: wifiManager.scanning ? "⏳" : "🔍"; font.pixelSize: 13 }
+                                Text { text: wifiManager.scanning ? "扫描中..." : "扫描"; color: "white"; font.bold: true; font.pixelSize: 12 }
+                            }
+                            MouseArea { anchors.fill: parent; enabled: !wifiManager.scanning; onClicked: wifiManager.scan() }
+                        }
+                    }
+
+                    // network list
+                    Repeater {
+                        model: networkListModel
+                        Rectangle {
+                            Layout.fillWidth: true; height: 48; radius: 8
+                            color: model.active ? "#2618A9E6" : Theme.backgroundColor
+                            border.color: model.active ? Theme.primaryColor : Theme.borderDark
+                            border.width: model.active ? 1 : 1
+
+                            RowLayout {
+                                anchors { fill: parent; margins: 12 }
+                                // Signal bars icon
+                                Text {
+                                    text: model.signal > 70 ? "▓▓▓▓" : model.signal > 40 ? "▓▓▓░" : "▓▓░░"
+                                    color: model.signal > 70 ? "#2DCE89" : model.signal > 40 ? "#FF9F43" : "#FF4D4D"
+                                    font.pixelSize: 12
+                                }
+                                Text { text: model.ssid; color: Theme.textMain; font.bold: model.active; font.pixelSize: 14; Layout.fillWidth: true }
+                                Text { text: model.secure ? "🔒" : "🔓"; font.pixelSize: 13 }
+                                Text { text: model.signal + "%"; color: Theme.textMuted; font.pixelSize: 12; width: 38 }
+                                Rectangle {
+                                    width: model.active ? 60 : 50; height: 28; radius: 6
+                                    color: model.active ? "#FF4D4D" : Theme.primaryColor
+                                    Text { anchors.centerIn: parent; text: model.active ? "断开" : "连接"; color: "white"; font.bold: true; font.pixelSize: 12 }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            if (model.active) {
+                                                wifiManager.disconnect()
+                                            } else {
+                                                connectDialog.targetSsid = model.ssid
+                                                passwordInput.text = ""
+                                                connectDialog.visible = true
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // empty hint
+                    Text {
+                        text: "点击「扫描」按钮搜索附近 WiFi 网络"
+                        color: Theme.textMuted; font.pixelSize: 13
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: networkListModel.count === 0 && !wifiManager.scanning
+                    }
+                }
+            }
+
+            // ══ SECTION: 关于 ════════════════════════════════════════════════
+            Text { text: "关于"; color: Theme.primaryColor; font.bold: true; font.pixelSize: 20; Layout.leftMargin: 32 }
+
+            Rectangle {
+                Layout.leftMargin: 32; Layout.rightMargin: 32
+                Layout.fillWidth: true
+                Layout.preferredHeight: aboutCol.implicitHeight + 32
+                color: Theme.panelColor; radius: Theme.defaultRadius
+                border.color: Theme.borderDark; border.width: 1
+
+                ColumnLayout {
+                    id: aboutCol
+                    anchors { fill: parent; margins: 20 }
+                    spacing: 0
+
+                    // Logo row
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 16
+                        Rectangle {
+                            width: 64; height: 64; radius: 16
+                            color: Theme.primaryColor
+                            Text { anchors.centerIn: parent; text: "🫁"; font.pixelSize: 32 }
+                        }
+                        ColumnLayout {
+                            spacing: 4
+                            Text { text: "肺功能模拟仪"; color: Theme.textMain; font.bold: true; font.pixelSize: 22 }
+                            Text { text: "Pulmonary Simulator"; color: Theme.textMuted; font.pixelSize: 13 }
+                        }
+                        Item { Layout.fillWidth: true }
+                        Rectangle {
+                            width: 80; height: 34; radius: 8
+                            color: "#2618A9E6"
+                            border.color: Theme.primaryColor; border.width: 1
+                            Text { anchors.centerIn: parent; text: "v1.0.0"; color: Theme.primaryColor; font.bold: true; font.pixelSize: 16 }
+                        }
+                    }
+
+                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderDark; Layout.topMargin: 16; Layout.bottomMargin: 16 }
+
+                    // Info rows
+                    Repeater {
+                        model: [
+                            { label: "软件版本",  value: "v2.0.1 " },
+                            { label: "公司名称",  value: "四川淯源仪器有限公司" },
+                            { label: "联系电话",  value: "17002812306 17381804496" }
+                        ]
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.bottomMargin: 12
+                            Text { text: modelData.label; color: Theme.textMuted; font.pixelSize: 13; Layout.preferredWidth: 100 }
+                            Text { text: modelData.value; color: Theme.textMain; font.bold: true; font.pixelSize: 14 }
+                        }
+                    }
+                }
+            }
+
+            // padding bottom
+            Item { Layout.preferredHeight: 32 }
+        }
     }
 }

@@ -42,7 +42,7 @@ Window {
 
                     Rectangle {
                         anchors.centerIn: parent
-                        width: 48; height: 48
+                        width: 60; height: 60
                         color: Theme.primaryColor
                         radius: 12
                         Text {
@@ -108,6 +108,8 @@ Window {
                 }
                 
                 Item { Layout.preferredHeight: 20 }
+                Layout.preferredWidth: 100
+
             }
         }
 

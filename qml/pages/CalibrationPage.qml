@@ -1,21 +1,661 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
 import ".."
 
 Item {
-    id: page
-    width: 1000
+    id: calibrationPage
+    width: 1200 - Theme.sidebarWidth
     height: 800
+
+    property var params: ({
+        oneSpeedValue: 1229,
+        oneCricleValue: 40700,
+        controlPeriod: 10,
+        positionKp: 0.0005,
+        maxCorrection: 0.5,
+        positionReadInterval: 5,
+        lookAheadTime: 0.30,
+        smoothingNormal: 0.60,
+        smoothingCritical: 0.30
+    })
+
+    property int motorSpeed: 300
+
+    property var motorStatus: ({
+        position: 0,
+        speed: 0,
+        posLimit: false,
+        negLimit: false,
+        connected: false
+    })
+
+
+    Timer {
+        id: statusTimer
+        interval: 500
+        running: true
+        repeat: true
+        onTriggered: motorStatus = appCore.getMotorStatus()
+    }
+
+    Component.onCompleted: {
+        var p = appCore.getCalibrationParams()
+        if (p) params = p
+    }
+
 
     Rectangle {
         anchors.fill: parent
         color: Theme.backgroundColor
     }
 
-    Text {
-        anchors.centerIn: parent
-        text: "Calibration Page"
-        font.pixelSize: Theme.fontSizeTitle
-        color: Theme.textColor
+    RowLayout {
+        anchors.fill: parent
+        anchors.margins: 24
+        spacing: 24
+
+        // LEFT COLUMN: Status & Params
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 24
+
+            // MOTOR STATUS CARD
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 160
+                color: Theme.panelColor
+                radius: Theme.defaultRadius
+                border.color: Theme.borderDark
+
+                ColumnLayout {
+                    anchors.fill: parent; anchors.margins: 20
+                    spacing: 10
+                    Text { text: "电机实时状态"; color: Theme.primaryColor; font.bold: true; font.pixelSize: 16 }
+
+                    // Row 1: position + speed stacked vertically
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { text: "当前绝对位置"; color: Theme.textMuted; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text {
+                                text: motorStatus.connected ? motorStatus.position : "---"
+                                color: Theme.textMain; font.bold: true; font.pixelSize: 20
+                                horizontalAlignment: Text.AlignRight
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderDark; opacity: 0.5 }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { text: "当前转速 (RPM)"; color: Theme.textMuted; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text {
+                                text: motorStatus.connected ? motorStatus.speed : "---"
+                                color: Theme.primaryColor; font.bold: true; font.pixelSize: 20
+                                horizontalAlignment: Text.AlignRight
+                            }
+                        }
+                    }
+
+                    // Row 2: limit switch (full width)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Text { text: "限位开关"; color: Theme.textMuted; font.pixelSize: 12; Layout.alignment: Qt.AlignVCenter }
+                        Rectangle {
+                            Layout.fillWidth: true; height: 26; radius: 13
+                            color: (motorStatus.posLimit || motorStatus.negLimit) ? "#FF4D4D" : "#2DCE89"
+                            Text {
+                                anchors.centerIn: parent
+                                text: (motorStatus.posLimit || motorStatus.negLimit) ? "⚠ 限位触发" : "✓ 状态正常"
+                                color: "white"; font.bold: true; font.pixelSize: 12
+                            }
+                        }
+                    }
+                }
+            }
+
+            // CALIBRATION PARAMETERS GRID
+            Text { text: "校准参数配置"; color: Theme.textMain; font.bold: true; font.pixelSize: 16 }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                rowSpacing: 16
+                columnSpacing: 16
+
+                ParamInput { 
+                    label: "速度转换系数"
+                    value: params.oneSpeedValue
+                    unit: "单位/Lps"
+                    onEdited: params.oneSpeedValue = newVal 
+                }
+                ParamInput { 
+                    label: "容积转换系数"
+                    value: params.oneCricleValue
+                    unit: "单位/L"
+                    onEdited: params.oneCricleValue = newVal 
+                }
+                ParamInput { 
+                    label: "控制周期"
+                    value: params.controlPeriod
+                    unit: "ms"
+                    onEdited: params.controlPeriod = newVal 
+                }
+                ParamInput { 
+                    label: "位置校正 Kp"
+                    value: params.positionKp.toFixed(5)
+                    unit: ""
+                    onEdited: params.positionKp = newVal 
+                }
+                ParamInput { 
+                    label: "最大补偿量"
+                    value: params.maxCorrection.toFixed(2)
+                    unit: "L/s"
+                    onEdited: params.maxCorrection = newVal 
+                }
+                ParamInput { 
+                    label: "位置读取间隔"
+                    value: params.positionReadInterval
+                    unit: "周期"
+                    onEdited: params.positionReadInterval = newVal 
+                }
+                ParamInput { 
+                    label: "前馈补偿时间"
+                    value: params.lookAheadTime.toFixed(2)
+                    unit: "s"
+                    onEdited: params.lookAheadTime = newVal 
+                }
+                ParamInput { 
+                    label: "平滑系数 (常规)"
+                    value: params.smoothingNormal.toFixed(2)
+                    unit: ""
+                    onEdited: params.smoothingNormal = newVal 
+                }
+            }
+
+            Item { Layout.fillHeight: true }
+        }
+
+        // RIGHT COLUMN: Controls & Logs
+        ColumnLayout {
+            Layout.preferredWidth: 380
+            Layout.fillHeight: true
+            spacing: 24
+
+            // ACTION BUTTONS
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: Theme.panelColor
+                radius: Theme.defaultRadius
+                border.color: Theme.borderDark
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 20
+                    spacing: 16
+                    Text { text: "手动操作"; color: Theme.textMain; font.bold: true; font.pixelSize: 16 }
+                    
+                    // ─── 运动控制 ───────────────────
+                    Text { text: "运动控制"; color: Theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium }
+
+                    // Speed slider
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        RowLayout {
+                            width: parent.width
+                            Text { 
+                                text: "速度 (RPM)"
+                                color: Theme.textMuted
+                                font.pixelSize: 12 
+                            }
+                            Item { Layout.fillWidth: true }
+                            Rectangle {
+                                width: 64; height: 26; radius: 6
+                                color: Theme.primaryColor
+                                Text { 
+                                    anchors.centerIn: parent
+                                    text: motorSpeed + " RPM"
+                                    color: "white"
+                                    font.bold: true
+                                    font.pixelSize: 12 
+                                }
+                            }
+                        }
+
+                        Row {
+                            width: parent.width
+                            spacing: 8
+                            Text { text: "100"; color: Theme.textMuted; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+
+                            Slider {
+                                id: speedSlider
+                                width: parent.width - 60
+                                from: 100
+                                to: 500
+                                stepSize: 10
+                                value: motorSpeed
+                                onValueChanged: motorSpeed = Math.round(value / 10) * 10
+
+                                background: Rectangle {
+                                    x: speedSlider.leftPadding
+                                    y: speedSlider.topPadding + speedSlider.availableHeight / 2 - height / 2
+                                    width: speedSlider.availableWidth
+                                    height: 6
+                                    radius: 3
+                                    color: Theme.backgroundColor
+                                    border.color: Theme.borderDark
+
+                                    Rectangle {
+                                        width: speedSlider.visualPosition * parent.width
+                                        height: parent.height
+                                        color: Theme.primaryColor
+                                        radius: 3
+                                    }
+                                }
+
+                                handle: Rectangle {
+                                    x: speedSlider.leftPadding + speedSlider.visualPosition * (speedSlider.availableWidth - width)
+                                    y: speedSlider.topPadding + speedSlider.availableHeight / 2 - height / 2
+                                    width: 22; height: 22; radius: 11
+                                    color: Theme.primaryColor
+                                    border.color: "white"
+                                    border.width: 2
+                                }
+                            }
+
+                            Text { text: "500"; color: Theme.textMuted; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                    }
+
+                    // 前进 / 停止 / 后退 / 复位
+                    Row {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        // 前进
+                        Rectangle {
+                            width: (parent.width - 24) / 4; height: 46; radius: 8
+                            color: "#2DCE89"; border.color: "#2DCE89"; border.width: 1
+                            Column { anchors.centerIn: parent; spacing: 2
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "◀"; color: "white"; font.pixelSize: 14; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "前进"; color: "white"; font.pixelSize: 11; font.bold: true }
+                            }
+                            MouseArea { 
+                                anchors.fill: parent
+                                onPressed: { parent.scale = 0.96; appCore.motorForward(motorSpeed) }
+                                onReleased: { parent.scale = 1.0; appCore.stopMotor() }
+                                onCanceled: { parent.scale = 1.0; appCore.stopMotor() }
+                            }
+                        }
+                        // 停止
+                        Rectangle {
+                            width: (parent.width - 24) / 4; height: 46; radius: 8
+                            color: "#FF4D4D"; border.color: "#FF4D4D"; border.width: 1
+                            Column { anchors.centerIn: parent; spacing: 2
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "■"; color: "white"; font.pixelSize: 14; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "停止"; color: "white"; font.pixelSize: 11; font.bold: true }
+                            }
+                            MouseArea { anchors.fill: parent; onClicked: appCore.stopMotor(); onPressed: parent.scale = 0.96; onReleased: parent.scale = 1.0 }
+                        }
+                        // 后退
+                        Rectangle {
+                            width: (parent.width - 24) / 4; height: 46; radius: 8
+                            color: "#FF9F43"; border.color: "#FF9F43"; border.width: 1
+                            Column { anchors.centerIn: parent; spacing: 2
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "▶"; color: "white"; font.pixelSize: 14; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "后退"; color: "white"; font.pixelSize: 11; font.bold: true }
+                            }
+                            MouseArea { 
+                                anchors.fill: parent
+                                onPressed: { parent.scale = 0.96; appCore.motorBackward(motorSpeed) }
+                                onReleased: { parent.scale = 1.0; appCore.stopMotor() }
+                                onCanceled: { parent.scale = 1.0; appCore.stopMotor() }
+                            }
+                        }
+                        // 复位
+                        Rectangle {
+                            width: (parent.width - 24) / 4; height: 46; radius: 8
+                            color: Theme.backgroundColor; border.color: Theme.primaryColor; border.width: 1
+                            Column { anchors.centerIn: parent; spacing: 2
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "⟳"; color: Theme.primaryColor; font.pixelSize: 16; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "复位"; color: Theme.primaryColor; font.pixelSize: 11; font.bold: true }
+                            }
+                            MouseArea { anchors.fill: parent; onClicked: appCore.motorReset(); onPressed: parent.scale = 0.96; onReleased: parent.scale = 1.0 }
+                        }
+                    }
+
+                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderDark }
+
+                    // ─── 其他操作 ───────────────────
+                    Text { text: "其他操作"; color: Theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium }
+
+                    // 2x2 button grid
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Row {
+                            width: parent.width
+                            spacing: 10
+                            Rectangle {
+                                width: (parent.width - 10) / 2; height: 46; radius: 8
+                                color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
+                                Row { anchors.centerIn: parent; spacing: 6
+                                    Text { text: "🎯"; font.pixelSize: 14; color: Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: "移至中间"; color: Theme.textMain; font.bold: true; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                                }
+                                MouseArea { anchors.fill: parent; onClicked: appCore.moveToMiddle(); onPressed: parent.scale = 0.96; onReleased: parent.scale = 1.0 }
+                            }
+                            Rectangle {
+                                width: (parent.width - 10) / 2; height: 46; radius: 8
+                                color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
+                                Row { anchors.centerIn: parent; spacing: 6
+                                    Text { text: "⚡"; font.pixelSize: 14; color: Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: "测试运行"; color: Theme.textMain; font.bold: true; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                                }
+                                MouseArea { anchors.fill: parent; onClicked: appCore.testRun(); onPressed: parent.scale = 0.96; onReleased: parent.scale = 1.0 }
+                            }
+                        }
+                    }
+
+                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderDark }
+
+                    // Save button
+                    Rectangle {
+                        Layout.fillWidth: true; height: 46; radius: 8
+                        color: Theme.primaryColor; border.color: Theme.primaryColor; border.width: 1
+                        Row { anchors.centerIn: parent; spacing: 6
+                            Text { text: "💾"; font.pixelSize: 14; color: "white"; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: "保存配置"; color: "white"; font.bold: true; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                        MouseArea { anchors.fill: parent; onClicked: appCore.saveCalibrationParams(params); onPressed: parent.scale = 0.97; onReleased: parent.scale = 1.0 }
+                    }
+
+                    // Reload / Reset buttons row
+                    Row {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Rectangle {
+                            width: (parent.width - 10) / 2; height: 46; radius: 8
+                            color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
+                            Text { anchors.centerIn: parent; text: "重载配置"; color: Theme.textMain; font.bold: true; font.pixelSize: 13 }
+                            MouseArea { anchors.fill: parent; onClicked: params = appCore.getCalibrationParams(); onPressed: parent.scale = 0.97; onReleased: parent.scale = 1.0 }
+                        }
+                        Rectangle {
+                            width: (parent.width - 10) / 2; height: 46; radius: 8
+                            color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
+                            Text { anchors.centerIn: parent; text: "恢复默认"; color: Theme.textMain; font.bold: true; font.pixelSize: 13 }
+                            MouseArea { 
+                                anchors.fill: parent 
+                                onClicked: {
+                                    appCore.resetDefaultCalibration()
+                                    params = appCore.getCalibrationParams()
+                                }
+                                onPressed: parent.scale = 0.97
+                                onReleased: parent.scale = 1.0
+                            }
+                        }
+                    }
+                }
+            }
+
+        }
+    }
+
+    // INTERNAL COMPONENTS
+    component ParamInput : Rectangle {
+        property string label: ""
+        property var value: ""
+        property string unit: ""
+        signal edited(var newVal)
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 70
+        color: Theme.panelColor
+        radius: 12
+        border.color: Theme.borderDark
+        border.width: 1
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 4
+            Text { 
+                text: label
+                color: Theme.textMuted
+                font.pixelSize: 11
+                font.weight: Font.Medium
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Text { 
+                    text: value
+                    color: Theme.primaryColor
+                    font.bold: true
+                    font.pixelSize: 18
+                    Layout.fillWidth: true 
+                }
+                Rectangle {
+                    visible: unit !== ""
+                    Layout.preferredHeight: 20
+                    Layout.preferredWidth: contentText.width + 12
+                    color: Theme.backgroundColor
+                    radius: 4
+                    Text {
+                        id: contentText
+                        anchors.centerIn: parent
+                        text: unit
+                        color: Theme.textMuted
+                        font.pixelSize: 10
+                    }
+                }
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onEntered: parent.border.color = Theme.primaryColor
+            onExited: parent.border.color = Theme.borderDark
+            onClicked: {
+                keypad.targetLabel = label
+                keypad.currentValue = value.toString()
+                keypad.targetParam = calibrationPage
+                keypad.callback = edited
+                keypad.open()
+            }
+        }
+    }
+
+    component CalibrationButton : Rectangle {
+        property string text: ""
+        property string icon: ""
+        property color btnColor: "transparent"
+        signal clicked()
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 48
+        radius: 8
+        color: btnColor === "transparent" ? Theme.backgroundColor : btnColor
+        border.color: btnColor === "transparent" ? Theme.borderDark : btnColor
+        border.width: 1
+
+        Row {
+            anchors.centerIn: parent
+            spacing: 8
+            Text { 
+                text: icon
+                font.pixelSize: 16
+                color: (btnColor === "transparent" || btnColor === Theme.backgroundColor) ? Theme.primaryColor : "white"
+                visible: icon !== "" 
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text { 
+                text: text
+                color: (btnColor === "transparent" || btnColor === Theme.backgroundColor) ? Theme.textMain : "white"
+                font.bold: true
+                font.pixelSize: 13
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: parent.clicked()
+            onPressed: parent.scale = 0.97
+            onReleased: parent.scale = 1.0
+            onEntered: if (btnColor === "transparent") parent.border.color = Theme.primaryColor
+            onExited: if (btnColor === "transparent") parent.border.color = Theme.borderDark
+        }
+    }
+
+    // NUMERIC KEYPAD POPUP
+    Popup {
+        id: keypad
+        property string targetLabel: ""
+        property string currentValue: ""
+        property var targetParam: null
+        property var callback: null
+
+        x: (calibrationPage.width - width) / 2
+        y: (calibrationPage.height - height) / 2
+        width: 340
+        height: 460
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        background: Rectangle {
+            color: Theme.panelColor
+            radius: 20
+            border.color: Theme.primaryColor
+            border.width: 1
+            layer.enabled: true
+            // Subtle shadow effect
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 12
+            
+            Text { 
+                text: keypad.targetLabel
+                color: Theme.textMain
+                font.bold: true
+                font.pixelSize: 20
+                Layout.alignment: Qt.AlignHCenter 
+            }
+            
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 56
+                color: Theme.backgroundColor
+                radius: 12
+                border.color: Theme.borderDark
+                border.width: 1
+                
+                Text {
+                    anchors.centerIn: parent
+                    text: keypad.currentValue === "" ? "0" : keypad.currentValue
+                    color: Theme.primaryColor
+                    font.bold: true
+                    font.pixelSize: 32
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 3
+                columnSpacing: 12
+                rowSpacing: 12
+                
+                Repeater {
+                    model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "Back"]
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 52
+                        color: modelData === "Back" ? "transparent" : Theme.backgroundColor
+                        radius: 12
+                        border.color: Theme.borderDark
+                        border.width: 1
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData === "Back" ? "⌫" : modelData
+                            color: Theme.textMain
+                            font.bold: true
+                            font.pixelSize: 20
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                if (modelData === "Back") {
+                                    if (keypad.currentValue.length > 0)
+                                        keypad.currentValue = keypad.currentValue.substring(0, keypad.currentValue.length - 1)
+                                } else if (modelData === ".") {
+                                    if (!keypad.currentValue.includes("."))
+                                        keypad.currentValue += "."
+                                } else {
+                                    if (keypad.currentValue === "0") keypad.currentValue = modelData
+                                    else keypad.currentValue += modelData
+                                }
+                            }
+                            onPressed: parent.opacity = 0.5
+                            onReleased: parent.opacity = 1.0
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 16
+                Button {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 50
+                    text: "取消"
+                    onClicked: keypad.close()
+                    background: Rectangle {
+                        color: "transparent"
+                        radius: 12
+                        border.color: Theme.borderDark
+                    }
+                    contentItem: Text {
+                        text: "取消"
+                        color: Theme.textMain
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 50
+                    text: "确认"
+                    onClicked: {
+                        if (keypad.callback) keypad.callback(parseFloat(keypad.currentValue))
+                        keypad.close()
+                    }
+                    background: Rectangle {
+                        color: Theme.primaryColor
+                        radius: 12
+                    }
+                    contentItem: Text {
+                        text: "确认"
+                        color: "white"
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+        }
     }
 }

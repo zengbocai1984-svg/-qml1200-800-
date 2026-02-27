@@ -44,12 +44,24 @@ public:
     Q_INVOKABLE QVariantList getC1C13PreviewData(int waveIndex, int mode);
     Q_INVOKABLE QVariantMap getC1C13CurveParams(int waveIndex);
 
+    // Calibration
+    Q_INVOKABLE QVariantMap getCalibrationParams();
+    Q_INVOKABLE void saveCalibrationParams(QVariantMap params);
+    Q_INVOKABLE void moveToMiddle();
+    Q_INVOKABLE void testRun();
+    Q_INVOKABLE QVariantMap getMotorStatus();
+    Q_INVOKABLE void resetDefaultCalibration();
+    Q_INVOKABLE void motorForward(int speed);
+    Q_INVOKABLE void motorBackward(int speed);
+    Q_INVOKABLE void motorReset();
+
 signals:
     void connectionChanged(bool connected);
     void volumeChanged(double vol);
     void flowChanged(double flow);
     void currentTimeChanged(double time);
     void simulationFinished();
+    void calibrationLogAdded(QString message);
 
 private slots:
     // 连接到底层信号的槽函数以实时更新

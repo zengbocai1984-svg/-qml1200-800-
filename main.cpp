@@ -10,6 +10,7 @@
 #include <QMetaType>
 #include <QQmlContext>
 #include "Common/AppController.h"
+#include "Common/WifiManager.h"
 
 // 在任何应用程序实例化之前设置 OpenGL 共享上下文属性
 #if defined(Q_OS_LINUX) || defined(Q_OS_UNIX)
@@ -56,6 +57,10 @@ int main (int argc, char *argv[])
     // Register AppController to QML Context
     AppController appCore;
     engine.rootContext()->setContextProperty("appCore", &appCore);
+
+    // Register WifiManager to QML Context
+    WifiManager wifiManager;
+    engine.rootContext()->setContextProperty("wifiManager", &wifiManager);
 
     const QUrl url(QStringLiteral("qrc:/qml/main.qml"));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,

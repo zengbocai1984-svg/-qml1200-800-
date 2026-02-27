@@ -18,7 +18,8 @@ HEADERS += \
     Common/ATS26HybridController.h \
     Common/ATS26HardcodedCurves.h \
     Common/ATS24HardcodedCurves.h \
-    Common/AppController.h
+    Common/AppController.h \
+    Common/WifiManager.h
 
 SOURCES += \
     Common/Common.cpp \
@@ -33,7 +34,8 @@ SOURCES += \
     Common/ATS26HybridController.cpp \
     Common/ATS26HardcodedCurves.cpp \
     Common/ATS24HardcodedCurves.cpp \
-    Common/AppController.cpp
+    Common/AppController.cpp \
+    Common/WifiManager.cpp
 
 RESOURCES += qml.qrc
 target.path = /root/Pulmonary/bin
