@@ -1,0 +1,61 @@
+#ifndef APPCONTROLLER_H
+#define APPCONTROLLER_H
+
+#include <QObject>
+#include <QString>
+#include "MotorController.h"
+#include "LungFunctionCalculator.h"
+
+// 将 AppController 封装为管理底层逻辑向 QML 暴露的唯一上下文
+class AppController : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool isConnected READ isConnected NOTIFY connectionChanged)
+    Q_PROPERTY(double currentVolume READ currentVolume NOTIFY volumeChanged)
+    Q_PROPERTY(double currentFlow READ currentFlow NOTIFY flowChanged)
+    Q_PROPERTY(double currentTime READ currentTime NOTIFY currentTimeChanged)
+
+public:
+    explicit AppController(QObject *parent = nullptr);
+    ~AppController();
+
+    // 暴露核心驱动的单例供 C++ 其他模块使用（如果需要）
+    MotorController* motorController() const { return m_motorController; }
+    LungFunctionCalculator* lungCalculator() const { return m_lungCalculator; }
+
+    bool isConnected() const;
+    double currentVolume() const;
+    double currentFlow() const;
+    double currentTime() const { return m_currentTime; }
+
+    Q_INVOKABLE void startMotor(int type, int param);
+    Q_INVOKABLE void stopMotor();
+    Q_INVOKABLE void requestCalibration();
+
+    // ATS-24 Preview Data
+    Q_INVOKABLE QVariantList getATS24PreviewData(int waveIndex, int mode);
+    Q_INVOKABLE QVariantMap getATS24CurveParams(int waveIndex);
+
+signals:
+    void connectionChanged(bool connected);
+    void volumeChanged(double vol);
+    void flowChanged(double flow);
+    void currentTimeChanged(double time);
+
+private slots:
+    // 连接到底层信号的槽函数以实时更新
+    void onMotorStatusUpdated();
+    void onSimulationTimeout();
+
+private:
+    MotorController* m_motorController;
+    LungFunctionCalculator* m_lungCalculator;
+    
+    QTimer* m_simTimer;
+    double  m_currentTime;
+    double  m_totalSimTime;
+    int     m_currentWaveIndex;
+    qint64  m_simStartTime;
+};
+
+#endif // APPCONTROLLER_H

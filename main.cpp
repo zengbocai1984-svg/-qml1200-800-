@@ -1,20 +1,22 @@
-﻿#include "./MainWindow/MainWindow.h"
-#include "./Common/Common.h"
+﻿#include "./Common/Common.h"
 
-#include <QApplication>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
 #include <QFile>
 #include <QTextCodec>
 #include <QLocale>
 #include <QTranslator>
 #include <QDebug>
 #include <QMetaType>
+#include <QQmlContext>
+#include "Common/AppController.h"
 
 // 在任何应用程序实例化之前设置 OpenGL 共享上下文属性
 #if defined(Q_OS_LINUX) || defined(Q_OS_UNIX)
 // 仅在Linux系统上设置此属性
 static void initAttributes ()
 {
-    QApplication::setAttribute (Qt::AA_ShareOpenGLContexts);
+    QGuiApplication::setAttribute (Qt::AA_ShareOpenGLContexts);
 }
 Q_CONSTRUCTOR_FUNCTION (initAttributes)
 #endif
@@ -23,10 +25,10 @@ int main (int argc, char *argv[])
 {
 // 在Windows上仍然保留这个设置，以保持一致性
 #ifdef Q_OS_WIN
-    QApplication::setAttribute (Qt::AA_ShareOpenGLContexts);
+    QGuiApplication::setAttribute (Qt::AA_ShareOpenGLContexts);
 #endif
 
-    QApplication a (argc, argv);
+    QGuiApplication app (argc, argv);
 
     // 注册自定义类型到Qt元类型系统，以支持信号槽的QueuedConnection
     qRegisterMetaType<Type_Simulate> ("Type_Simulate");
@@ -48,25 +50,20 @@ int main (int argc, char *argv[])
     // 设置日志输出编码
     qSetMessagePattern ("[%{time yyyy-MM-dd hh:mm:ss.zzz}] [%{type}] %{message}");
     qDebug () << "应用程序启动，字符编码设置为UTF-8";
-    // 加载qss样式文件
-    QFile *qssFile = new QFile (":/style_baby_blue.qss");
-    qssFile->open (QFile::ReadOnly);
-    QString qss;
-    qss = qssFile->readAll ();
+    
+    QQmlApplicationEngine engine;
+    
+    // Register AppController to QML Context
+    AppController appCore;
+    engine.rootContext()->setContextProperty("appCore", &appCore);
 
-    // 调试：检查QSS是否包含新添加的样式
-    if (qss.contains ("pushButton_customize_system_debug"))
-    {
-        qDebug () << "✅ QSS已更新：包含pushButton_customize_system_debug样式";
-    }
-    else
-    {
-        qDebug () << "❌ QSS未更新：缺少pushButton_customize_system_debug样式";
-    }
-    qDebug () << "QSS文件大小:" << qss.size () << "字节";
+    const QUrl url(QStringLiteral("qrc:/qml/main.qml"));
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
+                     &app, [url](QObject *obj, const QUrl &objUrl) {
+        if (!obj && url == objUrl)
+            QCoreApplication::exit(-1);
+    }, Qt::QueuedConnection);
+    engine.load(url);
 
-    a.setStyleSheet (qss);
-    MainWindow *w = new MainWindow (nullptr);
-    w->show ();
-    return a.exec ();
+    return app.exec ();
 }

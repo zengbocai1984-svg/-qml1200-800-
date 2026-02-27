@@ -1,0 +1,15 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/main.qml</file>
+        <file>qml/qmldir</file>
+        <file>qml/Theme.qml</file>
+        <file>qml/pages/HomePage.qml</file>
+        <file>qml/pages/ATS24Page.qml</file>
+        <file>qml/pages/ATS24DetailPage.qml</file>
+        <file>qml/pages/ATS26Page.qml</file>
+        <file>qml/pages/C1C13Page.qml</file>
+        <file>qml/pages/CalibrationPage.qml</file>
+        <file>qml/pages/CustomizePage.qml</file>
+        <file>qml/components/NavigationButton.qml</file>
+    </qresource>
+</RCC>
