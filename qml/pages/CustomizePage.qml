@@ -72,19 +72,44 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true; spacing: 12
+                // Cancel Button (Reset to simple)
                 Rectangle {
                     Layout.fillWidth: true; height: 42; radius: 8
                     color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
                     Text { anchors.centerIn: parent; text: "取消"; color: Theme.textMain; font.bold: true; font.pixelSize: 14 }
                     MouseArea { anchors.fill: parent; onClicked: connectDialog.visible = false }
                 }
+                // Connect Button (Keep enhanced animation)
                 Rectangle {
+                    id: connectBtn
                     Layout.fillWidth: true; height: 42; radius: 8
-                    color: Theme.primaryColor
+                    color: "#18A9E6"
+
+                    states: [
+                        State {
+                            name: "pressed"
+                            when: connectMouse.pressed
+                            PropertyChanges { target: connectBtn; scale: 0.92; color: Qt.darker("#18A9E6", 1.3) }
+                        }
+                    ]
+                    transitions: Transition {
+                        NumberAnimation { property: "scale"; duration: 80 }
+                        ColorAnimation { duration: 80 }
+                    }
+
                     Text { anchors.centerIn: parent; text: "连接"; color: "white"; font.bold: true; font.pixelSize: 14 }
                     MouseArea {
+                        id: connectMouse
                         anchors.fill: parent
-                        onClicked: wifiManager.connectToNetwork(connectDialog.targetSsid, passwordInput.text)
+                        onClicked: {
+                            // Delay to ensure animation is visible before connection starts
+                            connectActionTimer.start()
+                        }
+                        Timer {
+                            id: connectActionTimer
+                            interval: 120
+                            onTriggered: wifiManager.connectToNetwork(connectDialog.targetSsid, passwordInput.text)
+                        }
                     }
                 }
             }
@@ -201,8 +226,14 @@ Item {
                                 Text { text: model.signal + "%"; color: Theme.textMuted; font.pixelSize: 12; width: 38 }
                                 Rectangle {
                                     width: model.active ? 60 : 50; height: 28; radius: 6
-                                    color: model.active ? "#FF4D4D" : Theme.primaryColor
-                                    Text { anchors.centerIn: parent; text: model.active ? "断开" : "连接"; color: "white"; font.bold: true; font.pixelSize: 12 }
+                                    color: model.active ? "#FF4D4D" : "#18A9E6"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: model.active ? "断开" : "连接"
+                                        color: "white"
+                                        font.bold: true
+                                        font.pixelSize: 12
+                                    }
                                     MouseArea {
                                         anchors.fill: parent
                                         onClicked: {

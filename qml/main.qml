@@ -318,6 +318,50 @@ Window {
             }
         }
     }
+    // ── Global Keyboard Overlay ─────────────────────────────────────────────
+    property Item activeInput: null
+
+    FullKeyboard {
+        id: globalKeyboard
+        z: 2000
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottomMargin: visible ? 20 : -height - 20
+        visible: activeInput !== null
+        
+        Behavior on anchors.bottomMargin {
+            NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+        }
+
+        onKeyClicked: {
+            if (activeInput) {
+                var pos = activeInput.cursorPosition
+                activeInput.text = activeInput.text.slice(0, pos) + key + activeInput.text.slice(pos)
+                activeInput.cursorPosition = pos + key.length
+            }
+        }
+        onBackspaceClicked: {
+            if (activeInput && activeInput.cursorPosition > 0) {
+                var pos = activeInput.cursorPosition
+                activeInput.text = activeInput.text.slice(0, pos - 1) + activeInput.text.slice(pos)
+                activeInput.cursorPosition = pos - 1
+            }
+        }
+        onDoneClicked: {
+            activeInput = null
+        }
+        onHideClicked: {
+            activeInput = null
+        }
+    }
+
+    // Event listener for global focus
+    onActiveFocusItemChanged: {
+        if (activeFocusItem && (activeFocusItem instanceof TextField || activeFocusItem instanceof TextInput)) {
+            activeInput = activeFocusItem
+        }
+    }
+
     // ── Splash Screen ───────────────────────────────────────────────────────
     Rectangle {
         id: splashScreen
@@ -329,8 +373,8 @@ Window {
         Image {
             id: splashImage
             anchors.fill: parent
-            // 修正路径：移除 Qt.resolvedUrl，直接使用显式绝对路径
-            source: "file:///root/Pulmonary/bin/splash.png"
+            // 修正路径：尝试使用单斜杠 file:/ 方案以提升在某些嵌入式环境下的绝对路径兼容性
+            source: "file:/root/Pulmonary/bin/splash.png"
             fillMode: Image.PreserveAspectCrop
             asynchronous: false // 关闭异步加载，确保由于文件就在本地能立即显示
             onStatusChanged: {

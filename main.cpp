@@ -1,4 +1,6 @@
 ﻿#include "./Common/Common.h"
+#include "./Common/AppController.h"
+#include "./Common/WifiManager.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -9,8 +11,6 @@
 #include <QDebug>
 #include <QMetaType>
 #include <QQmlContext>
-#include "Common/AppController.h"
-#include "Common/WifiManager.h"
 
 // 在任何应用程序实例化之前设置 OpenGL 共享上下文属性
 #if defined(Q_OS_LINUX) || defined(Q_OS_UNIX)
@@ -52,15 +52,15 @@ int main (int argc, char *argv[])
     qSetMessagePattern ("[%{time yyyy-MM-dd hh:mm:ss.zzz}] [%{type}] %{message}");
     qDebug () << "应用程序启动，字符编码设置为UTF-8";
     
+    // 初始化后台逻辑控制器
+    AppController appController;
+    WifiManager wifiManager;
+
     QQmlApplicationEngine engine;
     
-    // Register AppController to QML Context
-    AppController appCore;
-    engine.rootContext()->setContextProperty("appCore", &appCore);
-
-    // Register WifiManager to QML Context
-    WifiManager wifiManager;
-    engine.rootContext()->setContextProperty("wifiManager", &wifiManager);
+    // 注入上下文属性到 QML
+    engine.rootContext ()->setContextProperty ("appCore", &appController);
+    engine.rootContext ()->setContextProperty ("wifiManager", &wifiManager);
 
     const QUrl url(QStringLiteral("qrc:/qml/main.qml"));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
