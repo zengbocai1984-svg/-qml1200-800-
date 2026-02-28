@@ -67,5 +67,6 @@
         <file alias="c12.png">Resources/image/c1_c13/c12.png</file>
         <file alias="c13.png">Resources/image/c1_c13/c13.png</file>
         <file alias="running.gif">Resources/image/running.gif</file>
+        <file alias="splash.png">Resources/splash.png</file>
     </qresource>
 </RCC>

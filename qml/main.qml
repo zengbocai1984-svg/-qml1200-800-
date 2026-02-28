@@ -318,4 +318,40 @@ Window {
             }
         }
     }
+    // ── Splash Screen ───────────────────────────────────────────────────────
+    Rectangle {
+        id: splashScreen
+        anchors.fill: parent
+        color: "#001a33" // 使用深蓝色背景，区别于全黑，方便确认 Splash 是否启动
+        z: 1000
+        visible: opacity > 0
+
+        Image {
+            id: splashImage
+            anchors.fill: parent
+            // 修正路径：移除 Qt.resolvedUrl，直接使用显式绝对路径
+            source: "file:///root/Pulmonary/bin/splash.png"
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: false // 关闭异步加载，确保由于文件就在本地能立即显示
+            onStatusChanged: {
+                if (status === Image.Error) {
+                    console.log("Splash Image Load Error: " + source)
+                    // 如果加载失败，3秒后依然会淡出
+                }
+            }
+        }
+
+        Behavior on opacity {
+            NumberAnimation { duration: 800; easing.type: Easing.InOutQuad }
+        }
+
+        Timer {
+            id: splashTimer
+            interval: 3000
+            running: true
+            onTriggered: {
+                splashScreen.opacity = 0
+            }
+        }
+    }
 }

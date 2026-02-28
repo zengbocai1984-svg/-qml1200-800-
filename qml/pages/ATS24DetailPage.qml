@@ -139,7 +139,7 @@ Item {
                 Repeater {
                     model: ["流速 - 时间", "流速 - 容积", "容积 - 时间"]
                     Rectangle {
-                        Layout.preferredWidth: 100
+                        Layout.preferredWidth: 150
                         Layout.preferredHeight: 32
                         radius: 16
                         color: detailPage.chartMode === index ? Theme.primaryColor : "transparent"
@@ -150,7 +150,7 @@ Item {
                             anchors.centerIn: parent
                             text: modelData
                             color: detailPage.chartMode === index ? "white" : Theme.textMuted
-                            font.pixelSize: 12
+                            font.pixelSize: 20
                             font.bold: detailPage.chartMode === index
                         }
 
@@ -205,28 +205,6 @@ Item {
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        
-                        // Mock Grid
-                        Repeater {
-                            model: 10
-                            Rectangle {
-                                y: parent.height / 10 * index
-                                width: parent.width
-                                height: 1
-                                color: Theme.gridLineColor
-                                visible: index > 0
-                            }
-                        }
-                        Repeater {
-                            model: 20
-                            Rectangle {
-                                x: parent.width / 20 * index
-                                height: parent.height
-                                width: 1
-                                color: Theme.gridLineColor
-                                visible: index > 0
-                            }
-                        }
                         
                         // Real Curve Drawing
                         Canvas {

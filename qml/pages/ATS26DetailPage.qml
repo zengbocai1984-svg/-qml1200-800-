@@ -122,7 +122,7 @@ Item {
                 Repeater {
                     model: ["流速 - 时间", "流速 - 容积", "容积 - 时间"]
                     Rectangle {
-                        Layout.preferredWidth: 100
+                        Layout.preferredWidth: 150
                         Layout.preferredHeight: 32
                         radius: 16
                         color: detailPage.chartMode === index ? Theme.primaryColor : "transparent"
@@ -131,7 +131,7 @@ Item {
                             anchors.centerIn: parent
                             text: modelData
                             color: detailPage.chartMode === index ? "white" : Theme.textMuted
-                            font.pixelSize: 12
+                            font.pixelSize: 16
                         }
                         MouseArea {
                             anchors.fill: parent

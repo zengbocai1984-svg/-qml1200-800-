@@ -150,36 +150,14 @@ Item {
                             font.pixelSize: 10
                         }
 
-                        // Chart area mockup placeholder
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.topMargin: 4
-                            
-                            // Mock Grid
-                            Repeater {
-                                model: 10
-                                Rectangle {
-                                    y: parent.height / 10 * index
-                                    width: parent.width
-                                    height: 1
-                                    color: Theme.gridLineColor
-                                    visible: index > 0
-                                }
-                            }
-                            Repeater {
-                                model: 20
-                                Rectangle {
-                                    x: parent.width / 20 * index
-                                    height: parent.height
-                                    width: 1
-                                    color: Theme.gridLineColor
-                                    visible: index > 0
-                                }
-                            }
-                            
-                            // Real Curve Drawing for Preview
-                            Canvas {
+                            // Chart area mockup placeholder
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.topMargin: 4
+                                
+                                // Real Curve Drawing for Preview
+                                Canvas {
                                 id: cardCanvas
                                 anchors.fill: parent
                                 property var previewData: []
