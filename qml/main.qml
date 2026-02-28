@@ -90,8 +90,7 @@ Window {
                     text: "CALIB"
                     isActive: currentPage === "CalibrationPage"
                     onClicked: {
-                        currentPage = "CalibrationPage"
-                        stackView.replace("qrc:/qml/pages/CalibrationPage.qml")
+                        calibPasswordDialog.open()
                     }
                 }
 
@@ -108,8 +107,6 @@ Window {
                 }
                 
                 Item { Layout.preferredHeight: 20 }
-                Layout.preferredWidth: 100
-
             }
         }
 
@@ -123,7 +120,7 @@ Window {
                 id: stackView
                 anchors.fill: parent
                 initialItem: "qrc:/qml/pages/ATS24Page.qml"
-                
+
                 // Add fade transitions
                 replaceEnter: Transition {
                     PropertyAnimation {
@@ -139,6 +136,141 @@ Window {
                         from: 1
                         to: 0
                         duration: 200
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Password Dialog Overlay ─────────────────────────────────────────────
+    Rectangle {
+        id: calibPasswordDialog
+        anchors.fill: parent
+        color: "#AA000000" // Modal overlay color
+        visible: false
+        z: 999 // Ensure it's on top of everything
+
+        function open() {
+            passwordField.text = ""
+            errorText.visible = false
+            visible = true
+            passwordField.forceActiveFocus()
+        }
+
+        // Catch mouse clicks to prevent interacting with background
+        MouseArea { anchors.fill: parent; onClicked: {} }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 360; height: 260; radius: 16
+            color: Theme.panelColor
+            border.color: Theme.borderDark
+            border.width: 1
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 30
+                spacing: 20
+
+                Text {
+                    text: "安全验证"
+                    color: Theme.primaryColor
+                    font.bold: true
+                    font.pixelSize: 20
+                    Layout.alignment: Qt.AlignHCenter
+                }
+
+                Text {
+                    text: "正在进入校准界面，请输入管理密码"
+                    color: Theme.textMuted
+                    font.pixelSize: 14
+                    Layout.alignment: Qt.AlignHCenter
+                }
+
+                // Password Input Field
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 50
+                    radius: 8
+                    color: Theme.backgroundColor
+                    border.color: errorText.visible ? "#FF4D4D" : Theme.borderDark
+                    border.width: 1
+
+                    TextField {
+                        id: passwordField
+                        anchors.fill: parent
+                        leftPadding: 16
+                        rightPadding: 16
+                        color: Theme.textMain
+                        font.pixelSize: 16
+                        echoMode: TextInput.Password
+                        placeholderText: "请输入 6 位管理密码"
+                        placeholderTextColor: Theme.textMuted
+                        background: Item {} // Remove default styling
+                        onAccepted: loginBtn.checkPassword()
+                    }
+                }
+
+                Text {
+                    id: errorText
+                    text: "密码错误，请确认后再试"
+                    color: "#FF4D4D"
+                    font.pixelSize: 12
+                    visible: false
+                    Layout.alignment: Qt.AlignHCenter
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 16
+
+                    // Cancel Button
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 46
+                        radius: 8
+                        color: Theme.backgroundColor
+                        border.color: Theme.borderDark
+                        Text {
+                            anchors.centerIn: parent
+                            text: "取消"
+                            color: Theme.textMain
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: calibPasswordDialog.visible = false
+                        }
+                    }
+
+                    // Confirm Button
+                    Rectangle {
+                        id: loginBtn
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 46
+                        radius: 8
+                        color: Theme.primaryColor
+
+                        function checkPassword() {
+                            if (passwordField.text === "123456") { // 默认密码
+                                calibPasswordDialog.visible = false
+                                currentPage = "CalibrationPage"
+                                stackView.replace("qrc:/qml/pages/CalibrationPage.qml")
+                            } else {
+                                errorText.visible = true
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "验证"
+                            color: "white"
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: loginBtn.checkPassword()
+                        }
                     }
                 }
             }

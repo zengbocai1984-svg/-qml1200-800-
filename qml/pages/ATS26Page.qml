@@ -53,7 +53,7 @@ Item {
             // THEME TOGGLE
             Rectangle {
                 Layout.preferredHeight: 36
-                Layout.preferredWidth: 100
+                Layout.preferredWidth: 150
                 color: Theme.panelColor
                 border.color: Theme.borderDark
                 radius: 18

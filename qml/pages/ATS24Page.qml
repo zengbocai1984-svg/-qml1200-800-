@@ -54,7 +54,7 @@ Item {
             // THEME TOGGLE BUTTON
             Rectangle {
                 Layout.preferredHeight: 36
-                Layout.preferredWidth: 100
+                Layout.preferredWidth: 150
                 Layout.leftMargin: 20
                 color: Theme.panelColor
                 border.color: Theme.borderDark
@@ -87,21 +87,7 @@ Item {
                 }
             }
 
-            // RUN SIMULATION BUTTON
-            Rectangle {
-                Layout.preferredHeight: 36
-                Layout.preferredWidth: 160
-                Layout.leftMargin: 12
-                color: "transparent"
-                border.color: Theme.borderDark
-                radius: 4
-                RowLayout {
-                    anchors.centerIn: parent
-                    spacing: 8
-                    Text { text: "▶"; color: Theme.primaryColor; font.pixelSize: 12 }
-                    Text { text: "RUN SIMULATION"; color: Theme.primaryColor; font.pixelSize: 12; font.bold: true }
-                }
-            }
+
         }
 
         // GRID OF CHARTS
@@ -120,7 +106,7 @@ Item {
                     Layout.fillHeight: true
                     color: Theme.panelColor
                     radius: Theme.defaultRadius
-                    border.color: index === 0 ? Theme.accentGreen : Theme.borderDark
+                    border.color: Theme.borderDark
                     border.width: 1
 
                     // Added a mouse area for future interaction
@@ -141,13 +127,13 @@ Item {
                             Layout.fillWidth: true
                             Text {
                                 text: "WAVE " + (index < 9 ? "0"+(index+1) : (index+1))
-                                color: index === 0 ? Theme.accentGreen : Theme.textMuted
+                                color: Theme.textMuted
                                 font.pixelSize: 12
                                 font.bold: true
                             }
                             Item { Layout.fillWidth: true }
                             Rectangle {
-                                visible: index === 0
+                                visible: false
                                 width: 4; height: 4; radius: 2
                                 color: Theme.accentGreen
                             }
