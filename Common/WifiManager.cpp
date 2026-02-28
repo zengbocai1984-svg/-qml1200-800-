@@ -100,29 +100,35 @@ void WifiManager::parseStatus(const QString &output)
         }
     }
 
+    // 查询 IP（A133 板子 WiFi 连接在 p2p0 上，wlan0 无 IP，依次尝试）
+    QString newIp;
     if (newConnected) {
-        QProcess ipProc;
-        ipProc.start("nmcli", QStringList() << "-t" << "-f" << "IP4.ADDRESS" << "dev" << "show" << "wlan0");
-        ipProc.waitForFinished(1000);
-        QString ipOut = ipProc.readAllStandardOutput();
-        for (const QString &l : ipOut.split('\n')) {
-            if (l.contains("IP4.ADDRESS")) {
-                QStringList p2 = l.split(':');
-                if (p2.size() >= 2)
-                    m_ipAddress = p2[1].split('/')[0].trimmed();
+        const QStringList ifaces = {"wlan0", "p2p0"};
+        for (const QString &iface : ifaces) {
+            QProcess ipProc;
+            ipProc.start("nmcli", QStringList() << "-g" << "IP4.ADDRESS" << "dev" << "show" << iface);
+            ipProc.waitForFinished(3000);
+            QString ipOut = ipProc.readAllStandardOutput().trimmed();
+            // 格式: "192.168.5.63/24"，取斜杠前的部分
+            if (!ipOut.isEmpty() && ipOut != "--" && ipOut.contains('.')) {
+                newIp = ipOut.split('/')[0].trimmed();
+                break;
             }
         }
-    } else {
-        m_ipAddress.clear();
     }
 
-    if (m_connected != newConnected || m_currentSsid != newSsid || m_signalStrength != newSignal) {
+    // 任何字段变化（包括 IP）都触发 statusChanged
+    if (m_connected != newConnected || m_currentSsid != newSsid
+            || m_signalStrength != newSignal || m_ipAddress != newIp) {
         m_connected      = newConnected;
         m_currentSsid    = newSsid;
         m_signalStrength = newSignal;
+        m_ipAddress      = newIp;
         emit statusChanged();
     }
 }
+
+
 
 void WifiManager::parseNetworks(const QString &output)
 {

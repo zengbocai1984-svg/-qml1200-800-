@@ -146,15 +146,16 @@ Window {
     Rectangle {
         id: calibPasswordDialog
         anchors.fill: parent
-        color: "#AA000000" // Modal overlay color
+        color: "#AA000000"
         visible: false
-        z: 999 // Ensure it's on top of everything
+        z: 999
+
+        property string inputPin: ""
 
         function open() {
-            passwordField.text = ""
+            inputPin = ""
             errorText.visible = false
             visible = true
-            passwordField.forceActiveFocus()
         }
 
         // Catch mouse clicks to prevent interacting with background
@@ -162,16 +163,17 @@ Window {
 
         Rectangle {
             anchors.centerIn: parent
-            width: 360; height: 260; radius: 16
+            width: 380; height: 500; radius: 16
             color: Theme.panelColor
             border.color: Theme.borderDark
             border.width: 1
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 30
-                spacing: 20
+                anchors.margins: 24
+                spacing: 16
 
+                // Title
                 Text {
                     text: "安全验证"
                     color: Theme.primaryColor
@@ -181,95 +183,135 @@ Window {
                 }
 
                 Text {
-                    text: "正在进入校准界面，请输入管理密码"
+                    text: "请输入 6 位管理密码"
                     color: Theme.textMuted
-                    font.pixelSize: 14
+                    font.pixelSize: 13
                     Layout.alignment: Qt.AlignHCenter
                 }
 
-                // Password Input Field
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 50
-                    radius: 8
-                    color: Theme.backgroundColor
-                    border.color: errorText.visible ? "#FF4D4D" : Theme.borderDark
-                    border.width: 1
+                // PIN display dots
+                Row {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 14
 
-                    TextField {
-                        id: passwordField
-                        anchors.fill: parent
-                        leftPadding: 16
-                        rightPadding: 16
-                        color: Theme.textMain
-                        font.pixelSize: 16
-                        echoMode: TextInput.Password
-                        placeholderText: "请输入 6 位管理密码"
-                        placeholderTextColor: Theme.textMuted
-                        background: Item {} // Remove default styling
-                        onAccepted: loginBtn.checkPassword()
+                    Repeater {
+                        model: 6
+                        Rectangle {
+                            width: 18; height: 18; radius: 9
+                            color: index < calibPasswordDialog.inputPin.length
+                                   ? Theme.primaryColor : "transparent"
+                            border.color: Theme.primaryColor
+                            border.width: 2
+                        }
                     }
                 }
 
+                // Error text
                 Text {
                     id: errorText
-                    text: "密码错误，请确认后再试"
+                    text: "密码错误，请重试"
                     color: "#FF4D4D"
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     visible: false
                     Layout.alignment: Qt.AlignHCenter
                 }
 
-                RowLayout {
+                // ── Numpad ────────────────────────────────────────────────
+                GridLayout {
                     Layout.fillWidth: true
-                    spacing: 16
+                    columns: 3
+                    rowSpacing: 10
+                    columnSpacing: 10
 
-                    // Cancel Button
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 46
-                        radius: 8
-                        color: Theme.backgroundColor
-                        border.color: Theme.borderDark
-                        Text {
-                            anchors.centerIn: parent
-                            text: "取消"
-                            color: Theme.textMain
-                            font.bold: true
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: calibPasswordDialog.visible = false
-                        }
-                    }
+                    // Keys: 1-9, then DEL / 0 / OK
+                    Repeater {
+                        model: ["1","2","3","4","5","6","7","8","9","DEL","0","OK"]
 
-                    // Confirm Button
-                    Rectangle {
-                        id: loginBtn
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 46
-                        radius: 8
-                        color: Theme.primaryColor
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 58
+                            radius: 10
+                            color: {
+                                if (modelData === "OK") return Theme.primaryColor
+                                return Theme.backgroundColor
+                            }
+                            border.color: {
+                                if (modelData === "OK") return Theme.primaryColor
+                                return Theme.borderDark
+                            }
+                            border.width: 1
 
-                        function checkPassword() {
-                            if (passwordField.text === "123456") { // 默认密码
-                                calibPasswordDialog.visible = false
-                                currentPage = "CalibrationPage"
-                                stackView.replace("qrc:/qml/pages/CalibrationPage.qml")
-                            } else {
-                                errorText.visible = true
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData
+                                font.pixelSize: modelData === "OK" || modelData === "DEL" ? 15 : 22
+                                font.bold: true
+                                color: {
+                                    if (modelData === "OK") return "white"
+                                    return Theme.textMain
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    errorText.visible = false
+                                    if (modelData === "DEL") {
+                                        // Backspace
+                                        if (calibPasswordDialog.inputPin.length > 0)
+                                            calibPasswordDialog.inputPin =
+                                                calibPasswordDialog.inputPin.slice(0, -1)
+                                    } else if (modelData === "OK") {
+                                        // Confirm
+                                        if (calibPasswordDialog.inputPin === "123456") {
+                                            calibPasswordDialog.visible = false
+                                            currentPage = "CalibrationPage"
+                                            stackView.replace("qrc:/qml/pages/CalibrationPage.qml")
+                                        } else {
+                                            errorText.visible = true
+                                            calibPasswordDialog.inputPin = ""
+                                        }
+                                    } else {
+                                        // Digit
+                                        if (calibPasswordDialog.inputPin.length < 6)
+                                            calibPasswordDialog.inputPin += modelData
+                                        // Auto-confirm when 6 digits entered
+                                        if (calibPasswordDialog.inputPin.length === 6) {
+                                            if (calibPasswordDialog.inputPin === "123456") {
+                                                calibPasswordDialog.visible = false
+                                                currentPage = "CalibrationPage"
+                                                stackView.replace("qrc:/qml/pages/CalibrationPage.qml")
+                                            } else {
+                                                errorText.visible = true
+                                                calibPasswordDialog.inputPin = ""
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
+                    }
+                }
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: "验证"
-                            color: "white"
-                            font.bold: true
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: loginBtn.checkPassword()
+                // Cancel button
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 44
+                    radius: 8
+                    color: Theme.backgroundColor
+                    border.color: Theme.borderDark
+                    Text {
+                        anchors.centerIn: parent
+                        text: "取消"
+                        color: Theme.textMain
+                        font.bold: true
+                        font.pixelSize: 14
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            calibPasswordDialog.inputPin = ""
+                            calibPasswordDialog.visible = false
                         }
                     }
                 }

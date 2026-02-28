@@ -292,7 +292,7 @@ Item {
                             Layout.fillHeight: true
                             radius: 8
                             color: "transparent"
-                            border.color: Theme.borderDark
+                            border.color: Theme.textMuted
                             border.width: 2
                             
                             MouseArea {
@@ -319,7 +319,7 @@ Item {
                             Layout.fillHeight: true
                             radius: 8
                             color: "transparent"
-                            border.color: Theme.borderDark
+                            border.color: Theme.textMuted
                             border.width: 2
                             
                             MouseArea {

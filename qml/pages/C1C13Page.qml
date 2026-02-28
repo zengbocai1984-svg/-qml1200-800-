@@ -41,7 +41,7 @@ Item {
             }
 
             Text {
-                text: "C1-C13 (ISO 26782-2009)"
+                text: "C1-C13"
                 font.pixelSize: Theme.fontSizeTitle
                 font.family: Theme.fontFamily
                 color: Theme.textMuted
@@ -70,14 +70,14 @@ Item {
                         Layout.fillHeight: true
                         radius: 14
                         color: !Theme.isDarkMode ? Theme.primaryColor : "transparent"
-                        Text { anchors.centerIn: parent; text: "☀"; color: !Theme.isDarkMode ? "white" : Theme.textMuted; font.pixelSize: 16 }
+                        Text { anchors.centerIn: parent; text: "亮"; color: !Theme.isDarkMode ? "white" : Theme.textMuted; font.pixelSize: 16 }
                     }
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: 14
                         color: Theme.isDarkMode ? Theme.accentGreen : "transparent"
-                        Text { anchors.centerIn: parent; text: "🌙"; color: Theme.isDarkMode ? Theme.sidebarColor : Theme.textMuted; font.pixelSize: 14 }
+                        Text { anchors.centerIn: parent; text: "暗"; color: Theme.isDarkMode ? Theme.sidebarColor : Theme.textMuted; font.pixelSize: 14 }
                     }
                 }
             }
@@ -120,7 +120,7 @@ Item {
                             Layout.fillWidth: true
                             Text {
                                 text: "CURVE " + (index < 9 ? "0"+(index+1) : (index+1))
-                                color: Theme.textMuted
+                                color: Theme.isDarkMode ? "#B3E600" : Theme.textMuted
                                 font.pixelSize: 12
                                 font.bold: true
                             }
