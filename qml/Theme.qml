@@ -3,7 +3,7 @@ import QtQuick 2.15
 pragma Singleton
 
 QtObject {
-    property bool isDarkMode: true
+    property bool isDarkMode: false
 
     // Dynamic colors based on theme
     property color backgroundColor: isDarkMode ? "#13161C" : "#F4F6F9"
