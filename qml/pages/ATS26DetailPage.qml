@@ -9,7 +9,7 @@ Item {
     height: 800
 
     property int waveIndex: 0
-    property string waveTitle: "WAVE " + (waveIndex < 9 ? "0"+(waveIndex+1) : (waveIndex+1))
+    property string waveTitle: "CURVE " + (waveIndex < 9 ? "0"+(waveIndex+1) : (waveIndex+1))
     property int chartMode: 0 // 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time
 
     property var curveData: []
@@ -163,19 +163,107 @@ Item {
                         id: canvas
                         anchors.fill: parent
                         onPaint: {
-                            var ctx = getContext("2d")
-                            ctx.clearRect(0, 0, width, height)
-                            if (!curveData || curveData.length < 2) return
+                            var ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            if (!curveData || curveData.length < 2) return;
+
+                            var rangeX = maxX - minX || 1;
+                            var rangeY = maxY - minY || 1;
+
+                            function getNiceStep(range, ticks) {
+                                var roughStep = range / ticks;
+                                var power = Math.floor(Math.log(roughStep) / Math.LN10);
+                                var norm = roughStep / Math.pow(10, power);
+                                var snap = (norm <= 1.5) ? 1 : (norm <= 3 ? 2 : (norm <= 7 ? 5 : 10));
+                                return snap * Math.pow(10, power);
+                            }
+
+                            var stepX = getNiceStep(rangeX, 10);
+                            var stepY = getNiceStep(rangeY, 10);
+
+                            var startTickX = Math.ceil(minX / stepX) * stepX;
+                            var startTickY = Math.ceil(minY / stepY) * stepY;
+
+                            var originX = (0 - minX) * width / rangeX;
+                            var originY = (maxY - 0) * height / rangeY;
+
+                            // 1. Draw grid
+                            ctx.beginPath();
+                            ctx.strokeStyle = "#4D4DFF";
+                            ctx.globalAlpha = 0.5;
+                            var hasLineDash = (typeof ctx.setLineDash === "function");
+                            if (hasLineDash) ctx.setLineDash([2, 4]);
+                            ctx.lineWidth = 1;
                             
-                            ctx.strokeStyle = Theme.primaryColor
-                            ctx.lineWidth = 3
-                            ctx.beginPath()
+                            for (var tx = startTickX; tx <= maxX; tx += stepX) {
+                                var pxTick = (tx - minX) * width / rangeX;
+                                ctx.moveTo(pxTick, 0);
+                                ctx.lineTo(pxTick, height);
+                            }
+                            for (var ty = startTickY; ty <= maxY; ty += stepY) {
+                                var pyTick = (maxY - ty) * height / rangeY;
+                                ctx.moveTo(0, pyTick);
+                                ctx.lineTo(width, pyTick);
+                            }
+                            ctx.stroke();
+                            if (hasLineDash) ctx.setLineDash([]);
+                            ctx.globalAlpha = 1.0;
+
+                            // 2. Draw Axes
+                            ctx.beginPath();
+                            ctx.strokeStyle = Theme.textMain;
+                            ctx.lineWidth = 1;
+                            var drawOrigY = originY >= 0 && originY <= height ? originY : (height - 20);
+                            var drawOrigX = originX >= 0 && originX <= width ? originX : 20;
                             
-                            var rangeX = (maxX - minX) || 1
-                            var rangeY = (maxY - minY) || 1
+                            if (originY >= 0 && originY <= height) {
+                                ctx.moveTo(0, originY);
+                                ctx.lineTo(width, originY);
+                            }
+                            if (originX >= 0 && originX <= width) {
+                                ctx.moveTo(originX, 0);
+                                ctx.lineTo(originX, height);
+                            }
+                            ctx.stroke();
+
+                            // 3. Draw Ticks and Labels
+                            ctx.font = "12px sans-serif";
+                            ctx.fillStyle = Theme.textMain;
+                            ctx.strokeStyle = Theme.textMain;
+                            ctx.beginPath();
+                            
+                            ctx.textAlign = "center";
+                            ctx.textBaseline = "top";
+                            for (var tx2 = startTickX; tx2 <= maxX; tx2 += stepX) {
+                                var pxTick2 = (tx2 - minX) * width / rangeX;
+                                ctx.moveTo(pxTick2, drawOrigY - 4);
+                                ctx.lineTo(pxTick2, drawOrigY + 4);
+                                if (Math.abs(tx2) > 0.001) {
+                                    ctx.fillText(Number(tx2.toFixed(2)).toString(), pxTick2, drawOrigY + 8);
+                                }
+                            }
+                            
+                            ctx.textAlign = "right";
+                            ctx.textBaseline = "middle";
+                            for (var ty2 = startTickY; ty2 <= maxY; ty2 += stepY) {
+                                var pyTick2 = (maxY - ty2) * height / rangeY;
+                                ctx.moveTo(drawOrigX - 4, pyTick2);
+                                ctx.lineTo(drawOrigX + 4, pyTick2);
+                                if (Math.abs(ty2) > 0.001) {
+                                    ctx.fillText(Number(ty2.toFixed(2)).toString(), drawOrigX - 8, pyTick2);
+                                } else {
+                                    ctx.fillText("0", drawOrigX - 8, drawOrigY + 12);
+                                }
+                            }
+                            ctx.stroke();
+
+                            // 4. Draw the Curve
+                            ctx.strokeStyle = Theme.primaryColor;
+                            ctx.lineWidth = 3;
+                            ctx.beginPath();
                             
                             for (var i = 0; i < curveData.length; i++) {
-                                var px = (curveData[i].x - minX) * width / rangeX
+                                var px = (curveData[i].x - minX) * width / rangeX;
                                 var py = (maxY - curveData[i].y) * height / rangeY
                                 if (i === 0) ctx.moveTo(px, py)
                                 else ctx.lineTo(px, py)

@@ -115,10 +115,18 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Text {
-                                    text: "CURVE " + (index < 9 ? "0"+(index+1) : (index+1))
+                                    text: "CURVE"
                                     color: Theme.isDarkMode ? "#B3E600" : Theme.textMuted
                                     font.pixelSize: 12
                                     font.bold: true
+                                    Layout.alignment: Qt.AlignBaseline
+                                }
+                                Text {
+                                    text: (index < 9 ? "0"+(index+1) : (index+1))
+                                    color: Theme.primaryColor
+                                    font.pixelSize: 16
+                                    font.bold: true
+                                    Layout.alignment: Qt.AlignBaseline
                                 }
                                 Item { Layout.fillWidth: true }
                             }

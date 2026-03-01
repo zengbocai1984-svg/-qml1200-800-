@@ -9,7 +9,7 @@ Item {
     height: 800
 
     property int waveIndex: 0
-    property string waveTitle: "WAVE " + (waveIndex < 9 ? "0"+(waveIndex+1) : (waveIndex+1))
+    property string waveTitle: "CURVE " + (waveIndex < 9 ? "0"+(waveIndex+1) : (waveIndex+1))
     property int chartMode: 0 // 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time
 
     property var curveData: []
