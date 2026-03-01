@@ -5,7 +5,7 @@ import ".."
 
 Item {
     id: calibrationPage
-    width: 1200 - Theme.sidebarWidth
+    width: 1280 - Theme.sidebarWidth
     height: 800
 
     property var params: ({
@@ -181,7 +181,7 @@ Item {
 
         // RIGHT COLUMN: Controls & Logs
         ColumnLayout {
-            Layout.preferredWidth: 320
+            Layout.preferredWidth: 350
             Layout.fillHeight: true
             spacing: 24
 

@@ -7,14 +7,14 @@ import "pages"
 
 Window {
     id: mainWindow
-    width: 1200
+    width: 1280
     height: 800
     visible: true
     title: qsTr("Pulmonary Simulator")
 
-    maximumWidth: 1200
+    maximumWidth: 1280
     maximumHeight: 800
-    minimumWidth: 1200
+    minimumWidth: 1280
     minimumHeight: 800
 
     property string currentPage: "ATS24Page"

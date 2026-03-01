@@ -5,7 +5,7 @@ import ".."
 
 Item {
     id: detailPage
-    width: 1200 - Theme.sidebarWidth
+    width: 1280 - Theme.sidebarWidth
     height: 800
 
     property int waveIndex: 0

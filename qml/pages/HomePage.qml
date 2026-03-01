@@ -4,7 +4,7 @@ import ".."
 
 Item {
     id: page
-    width: 1000  // total 1200 - sidebar 200
+    width: 1000  // total 1280 - sidebar 200
     height: 800
 
     Rectangle {
