@@ -6,58 +6,49 @@ import ".."
 Button {
     id: control
     property bool isActive: false
-    property string iconText: "•"
+    property string iconSource: ""
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 80
-    Layout.leftMargin: 8
-    Layout.rightMargin: 8
-    Layout.topMargin: 4
-    Layout.bottomMargin: 4
+    Layout.preferredHeight: 110
+    Layout.leftMargin: 0
+    Layout.rightMargin: 0
+    Layout.topMargin: 1
+    Layout.bottomMargin: 1
 
-    // Remove default button padding so contentItem fills the full area
     padding: 0
 
     contentItem: Item {
-        // No implicitWidth/Height binding to control to avoid binding loops
+        anchors.fill: parent
         clip: true
-
         Column {
             anchors.centerIn: parent
-            spacing: 4
+            spacing: 2
 
-            Text {
+            Image {
+                width: 54
+                height: 54
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: control.iconText
-                font.pixelSize: 24
-                color: control.isActive ? Theme.primaryColor : Theme.textMuted
-                horizontalAlignment: Text.AlignHCenter
+                source: control.iconSource
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                // In linuxfb, we use opacity to show "inactive" state
+                opacity: control.isActive ? 1.0 : 0.7
             }
+
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: control.text
-                font.pixelSize: Theme.fontSizeSmall
+                font.pixelSize: Theme.fontSizeLarge
                 font.family: Theme.fontFamily
                 font.bold: true
-                color: control.isActive ? Theme.primaryColor : Theme.textMuted
+                color: control.isActive ? Theme.textDark : Theme.textMuted
                 horizontalAlignment: Text.AlignHCenter
             }
         }
     }
 
     background: Rectangle {
-        color: control.isActive ? "#1518A9E6" : "transparent"
-        border.color: control.isActive ? Theme.primaryColor : "transparent"
-        border.width: 2
-        radius: Theme.defaultRadius
-
-        // left accent bar when active
-        Rectangle {
-            visible: control.isActive
-            width: 3; height: parent.height * 0.8
-            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-            color: Theme.primaryColor
-            radius: 2
-        }
+        color: control.isActive ? Theme.primaryColor : "transparent"
+        radius: 0 
     }
 }

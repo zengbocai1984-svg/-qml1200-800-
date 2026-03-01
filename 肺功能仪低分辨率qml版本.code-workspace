@@ -4,5 +4,13 @@
 			"path": "."
 		}
 	],
-	"settings": {}
+	"settings": {
+		"makefile.launchConfigurations": [
+			{
+				"cwd": "/home/zengbocai/Pulmonary_1200x800",
+				"binaryPath": "/home/zengbocai/Pulmonary_1200x800/Pulmonary",
+				"binaryArgs": []
+			}
+		]
+	}
 }

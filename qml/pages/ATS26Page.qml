@@ -94,119 +94,123 @@ Item {
             Repeater {
                 model: 26
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    color: Theme.panelColor
-                    radius: Theme.defaultRadius
-                    border.color: Theme.borderDark
-                    border.width: 1
-
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: {
-                            page.StackView.view.push("qrc:/qml/pages/ATS26DetailPage.qml", { "waveIndex": index })
-                        }
-                    }
-                    
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 4
+                    Rectangle {
+                        id: cardBG
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        color: gridMouseArea.pressed ? Qt.darker(Theme.panelColor, 1.05) : Theme.panelColor
+                        radius: Theme.defaultRadius
+                        border.color: gridMouseArea.pressed ? Theme.primaryColor : Theme.borderDark
+                        border.width: 1
                         
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text {
-                                text: "WAVE " + (index < 9 ? "0"+(index+1) : (index+1))
-                                color: Theme.isDarkMode ? "#B3E600" : Theme.textMuted
-                                font.pixelSize: 12
-                                font.bold: true
-                            }
-                            Item { Layout.fillWidth: true }
-                        }
-                        
-                        Text {
-                            text: "Flow (L/s)"
-                            color: Theme.textMuted
-                            font.pixelSize: 10
-                        }
+                        scale: gridMouseArea.pressed ? 0.98 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
 
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.topMargin: 4
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 4
                             
-                            // Real Curve Drawing for Preview
-                            Canvas {
-                                id: cardCanvas
-                                anchors.fill: parent
-                                property var previewData: []
-                                property double minX: 0
-                                property double maxX: 12
-                                property double minY: -3
-                                property double maxY: 12
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: "WAVE " + (index < 9 ? "0"+(index+1) : (index+1))
+                                    color: Theme.isDarkMode ? "#B3E600" : Theme.textMuted
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
+                            
+                            Text {
+                                text: "Flow (L/s)"
+                                color: Theme.textMuted
+                                font.pixelSize: 10
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.topMargin: 4
                                 
-                                Component.onCompleted: {
-                                    if (appCore) {
-                                        var data = appCore.getATS26PreviewData(index, 0); 
-                                        if (data && data.length > 0) {
-                                            var vMinX = 999999, vMaxX = -999999;
-                                            var vMinY = 999999, vMaxY = -999999;
-                                            for(var i=0; i<data.length; i++) {
-                                                if(data[i].x < vMinX) vMinX = data[i].x;
-                                                if(data[i].x > vMaxX) vMaxX = data[i].x;
-                                                if(data[i].y < vMinY) vMinY = data[i].y;
-                                                if(data[i].y > vMaxY) vMaxY = data[i].y;
+                                // Real Curve Drawing for Preview
+                                Canvas {
+                                    id: cardCanvas
+                                    anchors.fill: parent
+                                    property var previewData: []
+                                    property double minX: 0
+                                    property double maxX: 12
+                                    property double minY: -3
+                                    property double maxY: 12
+                                    
+                                    Component.onCompleted: {
+                                        if (appCore) {
+                                            var data = appCore.getATS26PreviewData(index, 0); 
+                                            if (data && data.length > 0) {
+                                                var vMinX = 999999, vMaxX = -999999;
+                                                var vMinY = 999999, vMaxY = -999999;
+                                                for(var i=0; i<data.length; i++) {
+                                                    if(data[i].x < vMinX) vMinX = data[i].x;
+                                                    if(data[i].x > vMaxX) vMaxX = data[i].x;
+                                                    if(data[i].y < vMinY) vMinY = data[i].y;
+                                                    if(data[i].y > vMaxY) vMaxY = data[i].y;
+                                                }
+                                                minX = vMinX;
+                                                maxX = vMaxX > 0 ? vMaxX : 12;
+                                                minY = vMinY - 0.5;
+                                                maxY = vMaxY + 0.5;
+                                                previewData = data;
+                                                requestPaint();
                                             }
-                                            minX = vMinX;
-                                            maxX = vMaxX > 0 ? vMaxX : 12;
-                                            minY = vMinY - 0.5;
-                                            maxY = vMaxY + 0.5;
-                                            previewData = data;
-                                            requestPaint();
+                                        }
+                                    }
+
+                                    onPaint: {
+                                        var ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        if (!previewData || previewData.length < 2) return;
+
+                                        ctx.strokeStyle = Theme.primaryColor;
+                                        ctx.lineWidth = 1.2;
+                                        ctx.beginPath();
+                                        
+                                        var margin = 2;
+                                        var drawW = width - 2 * margin;
+                                        var drawH = height - 2 * margin;
+                                        var rangeX = (maxX - minX) || 1;
+                                        var rangeY = (maxY - minY) || 1;
+
+                                        for (var i = 0; i < previewData.length; i++) {
+                                            var px = margin + (previewData[i].x - minX) * drawW / rangeX;
+                                            var py = height - margin - (previewData[i].y - minY) * drawH / rangeY;
+                                            if (i === 0) ctx.moveTo(px, py);
+                                            else ctx.lineTo(px, py);
+                                        }
+                                        ctx.stroke();
+
+                                        // Zero line
+                                        if (minY < 0 && maxY > 0) {
+                                            var zeroY = height - margin - (0 - minY) * drawH / rangeY;
+                                            ctx.beginPath();
+                                            ctx.strokeStyle = Theme.gridLineColor;
+                                            ctx.lineWidth = 0.5;
+                                            ctx.moveTo(margin, zeroY);
+                                            ctx.lineTo(width - margin, zeroY);
+                                            ctx.stroke();
                                         }
                                     }
                                 }
-
-                                onPaint: {
-                                    var ctx = getContext("2d");
-                                    ctx.clearRect(0, 0, width, height);
-                                    if (!previewData || previewData.length < 2) return;
-
-                                    ctx.strokeStyle = Theme.primaryColor;
-                                    ctx.lineWidth = 1.2;
-                                    ctx.beginPath();
-                                    
-                                    var margin = 2;
-                                    var drawW = width - 2 * margin;
-                                    var drawH = height - 2 * margin;
-                                    var rangeX = (maxX - minX) || 1;
-                                    var rangeY = (maxY - minY) || 1;
-
-                                    for (var i = 0; i < previewData.length; i++) {
-                                        var px = margin + (previewData[i].x - minX) * drawW / rangeX;
-                                        var py = height - margin - (previewData[i].y - minY) * drawH / rangeY;
-                                        if (i === 0) ctx.moveTo(px, py);
-                                        else ctx.lineTo(px, py);
-                                    }
-                                    ctx.stroke();
-
-                                    // Zero line
-                                    if (minY < 0 && maxY > 0) {
-                                        var zeroY = height - margin - (0 - minY) * drawH / rangeY;
-                                        ctx.beginPath();
-                                        ctx.strokeStyle = Theme.gridLineColor;
-                                        ctx.lineWidth = 0.5;
-                                        ctx.moveTo(margin, zeroY);
-                                        ctx.lineTo(width - margin, zeroY);
-                                        ctx.stroke();
-                                    }
-                                }
+                            }
+                        }
+                        
+                        MouseArea {
+                            id: gridMouseArea
+                            anchors.fill: parent
+                            onClicked: {
+                                stackView.push("qrc:/qml/pages/ATS26DetailPage.qml", { "waveIndex": index })
                             }
                         }
                     }
-                }
             }
         }
 

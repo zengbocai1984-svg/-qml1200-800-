@@ -280,52 +280,75 @@ Item {
                         // 前进
                         Rectangle {
                             width: (parent.width - 24) / 4; height: 46; radius: 8
-                            color: "#2DCE89"; border.color: "#2DCE89"; border.width: 1
+                            scale: forwardMA.pressed ? 0.92 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            color: forwardMA.pressed ? Qt.darker("#2DCE89", 1.2) : "#2DCE89"
+                            border.color: "#2DCE89"; border.width: 1
                             Column { anchors.centerIn: parent; spacing: 2
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: "◀"; color: "white"; font.pixelSize: 14; font.bold: true }
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: "前进"; color: "white"; font.pixelSize: 11; font.bold: true }
                             }
                             MouseArea { 
+                                id: forwardMA
                                 anchors.fill: parent
-                                onPressed: { parent.scale = 0.96; appCore.motorForward(motorSpeed) }
-                                onReleased: { parent.scale = 1.0; appCore.stopMotor() }
-                                onCanceled: { parent.scale = 1.0; appCore.stopMotor() }
+                                onPressed: { appCore.motorForward(motorSpeed) }
+                                onReleased: { appCore.stopMotor() }
+                                onCanceled: { appCore.stopMotor() }
                             }
                         }
                         // 停止
                         Rectangle {
                             width: (parent.width - 24) / 4; height: 46; radius: 8
-                            color: "#FF4D4D"; border.color: "#FF4D4D"; border.width: 1
+                            scale: stopMA.pressed ? 0.92 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            color: stopMA.pressed ? Qt.darker("#FF4D4D", 1.2) : "#FF4D4D"
+                            border.color: "#FF4D4D"; border.width: 1
                             Column { anchors.centerIn: parent; spacing: 2
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: "■"; color: "white"; font.pixelSize: 14; font.bold: true }
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: "停止"; color: "white"; font.pixelSize: 11; font.bold: true }
                             }
-                            MouseArea { anchors.fill: parent; onClicked: appCore.stopMotor(); onPressed: parent.scale = 0.96; onReleased: parent.scale = 1.0 }
+                            MouseArea { 
+                                id: stopMA
+                                anchors.fill: parent
+                                onClicked: appCore.stopMotor()
+                            }
                         }
                         // 后退
                         Rectangle {
                             width: (parent.width - 24) / 4; height: 46; radius: 8
-                            color: "#FF9F43"; border.color: "#FF9F43"; border.width: 1
+                            scale: backMA.pressed ? 0.92 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            color: backMA.pressed ? Qt.darker("#FF9F43", 1.2) : "#FF9F43"
+                            border.color: "#FF9F43"; border.width: 1
                             Column { anchors.centerIn: parent; spacing: 2
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: "▶"; color: "white"; font.pixelSize: 14; font.bold: true }
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: "后退"; color: "white"; font.pixelSize: 11; font.bold: true }
                             }
                             MouseArea { 
+                                id: backMA
                                 anchors.fill: parent
-                                onPressed: { parent.scale = 0.96; appCore.motorBackward(motorSpeed) }
-                                onReleased: { parent.scale = 1.0; appCore.stopMotor() }
-                                onCanceled: { parent.scale = 1.0; appCore.stopMotor() }
+                                onPressed: { appCore.motorBackward(motorSpeed) }
+                                onReleased: { appCore.stopMotor() }
+                                onCanceled: { appCore.stopMotor() }
                             }
                         }
                         // 复位
                         Rectangle {
                             width: (parent.width - 24) / 4; height: 46; radius: 8
-                            color: Theme.backgroundColor; border.color: Theme.primaryColor; border.width: 1
+                            scale: resetMA.pressed ? 0.92 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            
+                            color: resetMA.pressed ? Theme.primaryColor : Theme.backgroundColor
+                            border.color: Theme.primaryColor; border.width: 1
                             Column { anchors.centerIn: parent; spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "⟳"; color: Theme.primaryColor; font.pixelSize: 16; font.bold: true }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "复位"; color: Theme.primaryColor; font.pixelSize: 11; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "⟳"; color: resetMA.pressed ? "white" : Theme.primaryColor; font.pixelSize: 16; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "复位"; color: resetMA.pressed ? "white" : Theme.primaryColor; font.pixelSize: 11; font.bold: true }
                             }
-                            MouseArea { anchors.fill: parent; onClicked: appCore.motorReset(); onPressed: parent.scale = 0.96; onReleased: parent.scale = 1.0 }
+                            MouseArea { 
+                                id: resetMA
+                                anchors.fill: parent
+                                onClicked: appCore.motorReset()
+                            }
                         }
                     }
 
@@ -343,21 +366,29 @@ Item {
                             spacing: 10
                             Rectangle {
                                 width: (parent.width - 10) / 2; height: 46; radius: 8
-                                color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
+                                scale: middleMA.pressed ? 0.92 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 150 } }
+                                
+                                color: middleMA.pressed ? Theme.primaryColor : Theme.backgroundColor
+                                border.color: Theme.borderDark; border.width: 1
                                 Row { anchors.centerIn: parent; spacing: 6
-                                    Text { text: "🎯"; font.pixelSize: 14; color: Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
-                                    Text { text: "移至中间"; color: Theme.textMain; font.bold: true; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: "🎯"; font.pixelSize: 14; color: middleMA.pressed ? "white" : Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: "移至中间"; color: middleMA.pressed ? "white" : Theme.textMain; font.bold: true; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
                                 }
-                                MouseArea { anchors.fill: parent; onClicked: appCore.moveToMiddle(); onPressed: parent.scale = 0.96; onReleased: parent.scale = 1.0 }
+                                MouseArea { id: middleMA; anchors.fill: parent; onClicked: appCore.moveToMiddle() }
                             }
                             Rectangle {
                                 width: (parent.width - 10) / 2; height: 46; radius: 8
-                                color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
+                                scale: testRunMA.pressed ? 0.92 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 150 } }
+                                
+                                color: testRunMA.pressed ? Theme.primaryColor : Theme.backgroundColor
+                                border.color: Theme.borderDark; border.width: 1
                                 Row { anchors.centerIn: parent; spacing: 6
-                                    Text { text: "⚡"; font.pixelSize: 14; color: Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
-                                    Text { text: "测试运行"; color: Theme.textMain; font.bold: true; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: "⚡"; font.pixelSize: 14; color: testRunMA.pressed ? "white" : Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: "测试运行"; color: testRunMA.pressed ? "white" : Theme.textMain; font.bold: true; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
                                 }
-                                MouseArea { anchors.fill: parent; onClicked: appCore.testRun(); onPressed: parent.scale = 0.96; onReleased: parent.scale = 1.0 }
+                                MouseArea { id: testRunMA; anchors.fill: parent; onClicked: appCore.testRun() }
                             }
                         }
                     }

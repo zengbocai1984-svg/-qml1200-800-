@@ -67,6 +67,12 @@
         <file alias="c12.png">Resources/image/c1_c13/c12.png</file>
         <file alias="c13.png">Resources/image/c1_c13/c13.png</file>
         <file alias="running.gif">Resources/image/running.gif</file>
+        <file alias="nav_ats24.png">Resources/image/nav/ats24.png</file>
+        <file alias="nav_ats26.png">Resources/image/nav/ats26.png</file>
+        <file alias="nav_c1_c13.png">Resources/image/nav/c1_c13.png</file>
+        <file alias="nav_calib.png">Resources/image/nav/calib.png</file>
+        <file alias="nav_settings.png">Resources/image/nav/settings.png</file>
+        <file alias="logo1.png">Resources/logo1.png</file>
         <file alias="splash.png">Resources/splash.png</file>
     </qresource>
 </RCC>

@@ -37,7 +37,8 @@ SOURCES += \
     Common/AppController.cpp \
     Common/WifiManager.cpp
 
-RESOURCES += qml.qrc
+RESOURCES += qml.qrc \
+             Resources.qrc
 target.path = /root/Pulmonary/bin
 scripts.files = run_pulmonary.sh
 scripts.path = /root/Pulmonary/bin

@@ -31,32 +31,28 @@ Window {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: Theme.defaultMargin
-                spacing: Theme.defaultMargin
+                // Remove horizontal margins so buttons fill the sidebar width
+                anchors.leftMargin: 0; anchors.rightMargin: 0
+                anchors.topMargin: Theme.defaultMargin; anchors.bottomMargin: Theme.defaultMargin
+                spacing: 8
 
                 // Logo/Title Area
                 Item {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 120
+                    Layout.preferredHeight: 100
                     Layout.alignment: Qt.AlignTop | Qt.AlignHCenter
 
-                    Rectangle {
+                    Image {
                         anchors.centerIn: parent
-                        width: 60; height: 60
-                        color: Theme.primaryColor
-                        radius: 12
-                        Text {
-                            anchors.centerIn: parent
-                            text: "~"
-                            color: "white"
-                            font.pixelSize: 32
-                            font.bold: true
-                        }
+                        width: 100; height: 100
+                        source: "qrc:/logo1.png"
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
                     }
                 }
 
                 NavigationButton {
-                    iconText: "≋"
+                    iconSource: "qrc:/nav_ats24.png"
                     text: "ATS-24"
                     isActive: currentPage === "ATS24Page"
                     onClicked: {
@@ -66,7 +62,7 @@ Window {
                 }
 
                 NavigationButton {
-                    iconText: "≈"
+                    iconSource: "qrc:/nav_ats26.png"
                     text: "ATS-26"
                     isActive: currentPage === "ATS26Page"
                     onClicked: {
@@ -76,7 +72,7 @@ Window {
                 }
 
                 NavigationButton {
-                    iconText: "∿"
+                    iconSource: "qrc:/nav_c1_c13.png"
                     text: "C1-C13"
                     isActive: currentPage === "C1C13Page"
                     onClicked: {
@@ -86,7 +82,7 @@ Window {
                 }
 
                 NavigationButton {
-                    iconText: "⎚"
+                    iconSource: "qrc:/nav_calib.png"
                     text: "CALIB"
                     isActive: currentPage === "CalibrationPage"
                     onClicked: {
@@ -97,7 +93,7 @@ Window {
                 Item { Layout.fillHeight: true } // Spacer
 
                 NavigationButton {
-                    iconText: "⚙"
+                    iconSource: "qrc:/nav_settings.png"
                     text: "SETTINGS"
                     isActive: currentPage === "CustomizePage"
                     onClicked: {
@@ -228,15 +224,22 @@ Window {
                         model: ["1","2","3","4","5","6","7","8","9","DEL","0","OK"]
 
                         Rectangle {
+                            id: keyRect
                             Layout.fillWidth: true
                             Layout.preferredHeight: 58
                             radius: 10
+                            
+                            // More noticeable scale for embedded board
+                            scale: gridMouseArea.pressed ? 0.92 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+
                             color: {
+                                if (gridMouseArea.pressed) return Theme.primaryColor
                                 if (modelData === "OK") return Theme.primaryColor
                                 return Theme.backgroundColor
                             }
                             border.color: {
-                                if (modelData === "OK") return Theme.primaryColor
+                                if (gridMouseArea.pressed || modelData === "OK") return Theme.primaryColor
                                 return Theme.borderDark
                             }
                             border.width: 1
@@ -246,13 +249,11 @@ Window {
                                 text: modelData
                                 font.pixelSize: modelData === "OK" || modelData === "DEL" ? 15 : 22
                                 font.bold: true
-                                color: {
-                                    if (modelData === "OK") return "white"
-                                    return Theme.textMain
-                                }
+                                color: (gridMouseArea.pressed || modelData === "OK") ? "white" : Theme.textMain
                             }
 
                             MouseArea {
+                                id: gridMouseArea
                                 anchors.fill: parent
                                 onClicked: {
                                     errorText.visible = false
@@ -298,16 +299,21 @@ Window {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 44
                     radius: 8
-                    color: Theme.backgroundColor
-                    border.color: Theme.borderDark
+                    
+                    scale: cancelMouseArea.pressed ? 0.92 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 150 } }
+                    
+                    color: cancelMouseArea.pressed ? Theme.primaryColor : Theme.backgroundColor
+                    border.color: cancelMouseArea.pressed ? Theme.primaryColor : Theme.borderDark
                     Text {
                         anchors.centerIn: parent
                         text: "取消"
-                        color: Theme.textMain
+                        color: cancelMouseArea.pressed ? "white" : Theme.textMain
                         font.bold: true
                         font.pixelSize: 14
                     }
                     MouseArea {
+                        id: cancelMouseArea
                         anchors.fill: parent
                         onClicked: {
                             calibPasswordDialog.inputPin = ""
@@ -362,40 +368,5 @@ Window {
         }
     }
 
-    // ── Splash Screen ───────────────────────────────────────────────────────
-    Rectangle {
-        id: splashScreen
-        anchors.fill: parent
-        color: "#001a33" // 使用深蓝色背景，区别于全黑，方便确认 Splash 是否启动
-        z: 1000
-        visible: opacity > 0
 
-        Image {
-            id: splashImage
-            anchors.fill: parent
-            // 修正路径：尝试使用单斜杠 file:/ 方案以提升在某些嵌入式环境下的绝对路径兼容性
-            source: "file:/root/Pulmonary/bin/splash.png"
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: false // 关闭异步加载，确保由于文件就在本地能立即显示
-            onStatusChanged: {
-                if (status === Image.Error) {
-                    console.log("Splash Image Load Error: " + source)
-                    // 如果加载失败，3秒后依然会淡出
-                }
-            }
-        }
-
-        Behavior on opacity {
-            NumberAnimation { duration: 800; easing.type: Easing.InOutQuad }
-        }
-
-        Timer {
-            id: splashTimer
-            interval: 3000
-            running: true
-            onTriggered: {
-                splashScreen.opacity = 0
-            }
-        }
-    }
 }

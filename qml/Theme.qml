@@ -19,14 +19,15 @@ QtObject {
     property color textDark: isDarkMode ? "#13161C" : "#FFFFFF"
 
     // Fonts (constant)
-    readonly property string fontFamily: "Inter, Roboto, sans-serif"
-    readonly property int fontSizeSmall: 10
-    readonly property int fontSizeNormal: 12
-    readonly property int fontSizeLarge: 14
-    readonly property int fontSizeTitle: 18
+    readonly property string fontFamily: "Source Han Sans CN, WenQuanYi Zen Hei, Inter, Roboto, sans-serif"
+    readonly property int fontSizeSmall: 14
+    readonly property int fontSizeNormal: 16
+    readonly property int fontSizeLarge: 22
+    readonly property int fontSizeTitle: 28
+    readonly property int fontSizeIcon: 24
 
     // Sizes (constant)
-    readonly property int sidebarWidth: 100
+    readonly property int sidebarWidth: 160
     readonly property int defaultMargin: 16
     readonly property int defaultRadius: 8
 }

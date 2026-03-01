@@ -192,9 +192,16 @@ Item {
                         Layout.preferredWidth: 160
                         Layout.fillHeight: true
                         radius: 8
-                        color: isRunning ? Theme.accentGreen : Theme.primaryColor
+                        scale: startMouseArea.pressed ? 0.92 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 150 } }
                         
+                        color: {
+                            var baseColor = isRunning ? Theme.accentGreen : Theme.primaryColor
+                            return startMouseArea.pressed ? Qt.darker(baseColor, 1.25) : baseColor
+                        }
+
                         MouseArea {
+                            id: startMouseArea
                             anchors.fill: parent
                             onClicked: {
                                 if(appCore) appCore.startMotor(13, waveIndex + 1)
@@ -218,15 +225,30 @@ Item {
                             }
                         }
                     }
+
                     RowLayout {
                         spacing: 16
+                        // STOP
                         Rectangle {
                             Layout.preferredWidth: 140
                             Layout.fillHeight: true
                             radius: 8
-                            color: "transparent"
-                            border.color: Theme.textMuted
+                            
+                            scale: stopMouseArea.pressed ? 0.92 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            
+                            color: stopMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
+                            border.color: stopMouseArea.pressed ? Theme.primaryColor : Theme.textMuted
                             border.width: 2
+                            
+                            MouseArea {
+                                id: stopMouseArea
+                                anchors.fill: parent
+                                onClicked: {
+                                    if(appCore) appCore.stopMotor()
+                                    isRunning = false
+                                }
+                            }
                             Text {
                                 anchors.centerIn: parent
                                 text: "■ 停止"
@@ -234,34 +256,34 @@ Item {
                                 font.bold: true
                                 font.pixelSize: 18
                             }
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: {
-                                    if(appCore) appCore.stopMotor()
-                                    isRunning = false
-                                }
-                            }
                         }
+                        // RESET
                         Rectangle {
                             Layout.preferredWidth: 140
                             Layout.fillHeight: true
                             radius: 8
-                            color: "transparent"
-                            border.color: Theme.textMuted
+                            
+                            scale: resetMouseArea.pressed ? 0.92 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            
+                            color: resetMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
+                            border.color: resetMouseArea.pressed ? Theme.primaryColor : Theme.textMuted
                             border.width: 2
+                            
+                            MouseArea {
+                                id: resetMouseArea
+                                anchors.fill: parent
+                                onClicked: {
+                                    isRunning = false
+                                    if(appCore) appCore.requestCalibration()
+                                }
+                            }
                             Text {
                                 anchors.centerIn: parent
                                 text: "↺ 复位"
                                 color: Theme.textMain
                                 font.bold: true
                                 font.pixelSize: 18
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: {
-                                    isRunning = false
-                                    if(appCore) appCore.requestCalibration()
-                                }
                             }
                         }
                     }

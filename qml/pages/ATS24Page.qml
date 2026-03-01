@@ -101,54 +101,49 @@ Item {
             Repeater {
                 model: 24
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    color: Theme.panelColor
-                    radius: Theme.defaultRadius
-                    border.color: Theme.borderDark
-                    border.width: 1
+                    Rectangle {
+                        id: cardBG
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        color: gridMouseArea.pressed ? Qt.darker(Theme.panelColor, 1.05) : Theme.panelColor
+                        radius: Theme.defaultRadius
+                        border.color: gridMouseArea.pressed ? Theme.primaryColor : Theme.borderDark
+                        border.width: 1
+                        
+                        scale: gridMouseArea.pressed ? 0.98 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 100 } }
 
-                    // Added a mouse area for future interaction
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: {
-                            page.StackView.view.push("qrc:/qml/pages/ATS24DetailPage.qml", { "waveIndex": index })
-                        }
-                    }
-                    
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 4
-                        
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text {
-                                text: "WAVE " + (index < 9 ? "0"+(index+1) : (index+1))
-                                color: Theme.isDarkMode ? "#B3E600" : Theme.textMuted
-                                font.pixelSize: 12
-                                font.bold: true
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 4
+                            
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: "WAVE " + (index < 9 ? "0"+(index+1) : (index+1))
+                                    color: Theme.isDarkMode ? "#B3E600" : Theme.textMuted
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                }
+                                Item { Layout.fillWidth: true }
+                                Rectangle {
+                                    visible: false
+                                    width: 4; height: 4; radius: 2
+                                    color: Theme.accentGreen
+                                }
+                                Text {
+                                    text: "•••"
+                                    color: Theme.textMuted
+                                    font.pixelSize: 14
+                                }
                             }
-                            Item { Layout.fillWidth: true }
-                            Rectangle {
-                                visible: false
-                                width: 4; height: 4; radius: 2
-                                color: Theme.accentGreen
-                            }
+                            
                             Text {
-                                text: "•••"
+                                text: "Flow (L/s)"
                                 color: Theme.textMuted
-                                font.pixelSize: 14
+                                font.pixelSize: 10
                             }
-                        }
-                        
-                        Text {
-                            text: "Flow (L/s)"
-                            color: Theme.textMuted
-                            font.pixelSize: 10
-                        }
 
                             // Chart area mockup placeholder
                             Item {
@@ -158,84 +153,93 @@ Item {
                                 
                                 // Real Curve Drawing for Preview
                                 Canvas {
-                                id: cardCanvas
-                                anchors.fill: parent
-                                property var previewData: []
-                                property double minX: 0
-                                property double maxX: 30
-                                property double minY: -5
-                                property double maxY: 10
-                                
-                                // Fetch data once when component is ready or index is set
-                                Component.onCompleted: {
-                                    if (appCore) {
-                                        // Use 1.0s density for thumbnails (very lightweight)
-                                        // Mode 0: Flow-Time
-                                        var data = appCore.getATS24PreviewData(index, 0); 
-                                        if (data && data.length > 0) {
-                                            var vMinX = 999999, vMaxX = -999999;
-                                            var vMinY = 999999, vMaxY = -999999;
-                                            
-                                            for(var i=0; i<data.length; i++) {
-                                                if(data[i].x < vMinX) vMinX = data[i].x;
-                                                if(data[i].x > vMaxX) vMaxX = data[i].x;
-                                                if(data[i].y < vMinY) vMinY = data[i].y;
-                                                if(data[i].y > vMaxY) vMaxY = data[i].y;
+                                    id: cardCanvas
+                                    anchors.fill: parent
+                                    property var previewData: []
+                                    property double minX: 0
+                                    property double maxX: 30
+                                    property double minY: -5
+                                    property double maxY: 10
+                                    
+                                    // Fetch data once when component is ready or index is set
+                                    Component.onCompleted: {
+                                        if (appCore) {
+                                            // Use 1.0s density for thumbnails (very lightweight)
+                                            // Mode 0: Flow-Time
+                                            var data = appCore.getATS24PreviewData(index, 0); 
+                                            if (data && data.length > 0) {
+                                                var vMinX = 999999, vMaxX = -999999;
+                                                var vMinY = 999999, vMaxY = -999999;
+                                                
+                                                for(var i=0; i<data.length; i++) {
+                                                    if(data[i].x < vMinX) vMinX = data[i].x;
+                                                    if(data[i].x > vMaxX) vMaxX = data[i].x;
+                                                    if(data[i].y < vMinY) vMinY = data[i].y;
+                                                    if(data[i].y > vMaxY) vMaxY = data[i].y;
+                                                }
+                                                
+                                                minX = vMinX;
+                                                maxX = vMaxX > 0 ? vMaxX : 30;
+                                                minY = vMinY;
+                                                maxY = vMaxY > 0 ? vMaxY : 10;
+                                                previewData = data;
+                                                requestPaint();
                                             }
-                                            
-                                            minX = vMinX;
-                                            maxX = vMaxX > 0 ? vMaxX : 30;
-                                            minY = vMinY;
-                                            maxY = vMaxY > 0 ? vMaxY : 10;
-                                            previewData = data;
-                                            requestPaint();
                                         }
                                     }
-                                }
 
-                                onPaint: {
-                                    var ctx = getContext("2d");
-                                    ctx.clearRect(0, 0, width, height);
-                                    if (!previewData || previewData.length < 2) return;
+                                    onPaint: {
+                                        var ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        if (!previewData || previewData.length < 2) return;
 
-                                    ctx.strokeStyle = Theme.primaryColor;
-                                    ctx.lineWidth = 1.2;
-                                    ctx.beginPath();
-                                    
-                                    var margin = 4;
-                                    var drawW = width - 2 * margin;
-                                    var drawH = height - 2 * margin;
-                                    
-                                    var rangeX = (maxX - minX) || 1;
-                                    var rangeY = (maxY - minY) || 1;
-
-                                    for (var i = 0; i < previewData.length; i++) {
-                                        var px = margin + (previewData[i].x - minX) * drawW / rangeX;
-                                        // Standard mapping: maxY is at top (margin), minY is at bottom (height-margin)
-                                        var py = height - margin - (previewData[i].y - minY) * drawH / rangeY;
-                                        
-                                        if (i === 0) ctx.moveTo(px, py);
-                                        else ctx.lineTo(px, py);
-                                    }
-                                    ctx.stroke();
-                                    
-                                    // Optional: Draw zero line if visible in range
-                                    if (minY < 0 && maxY > 0) {
-                                        var zeroY = height - margin - (0 - minY) * drawH / rangeY;
+                                        ctx.strokeStyle = Theme.primaryColor;
+                                        ctx.lineWidth = 1.2;
                                         ctx.beginPath();
-                                        ctx.strokeStyle = Theme.gridLineColor;
-                                        ctx.lineWidth = 0.5;
-                                        ctx.setLineDash([2, 2]);
-                                        ctx.moveTo(margin, zeroY);
-                                        ctx.lineTo(width - margin, zeroY);
+                                        
+                                        var margin = 4;
+                                        var drawW = width - 2 * margin;
+                                        var drawH = height - 2 * margin;
+                                        
+                                        var rangeX = (maxX - minX) || 1;
+                                        var rangeY = (maxY - minY) || 1;
+
+                                        for (var i = 0; i < previewData.length; i++) {
+                                            var px = margin + (previewData[i].x - minX) * drawW / rangeX;
+                                            // Standard mapping: maxY is at top (margin), minY is at bottom (height-margin)
+                                            var py = height - margin - (previewData[i].y - minY) * drawH / rangeY;
+                                            
+                                            if (i === 0) ctx.moveTo(px, py);
+                                            else ctx.lineTo(px, py);
+                                        }
                                         ctx.stroke();
-                                        ctx.setLineDash([]);
+                                        
+                                        // Optional: Draw zero line if visible in range
+                                        if (minY < 0 && maxY > 0) {
+                                            var zeroY = height - margin - (0 - minY) * drawH / rangeY;
+                                            ctx.beginPath();
+                                            ctx.strokeStyle = Theme.gridLineColor;
+                                            ctx.lineWidth = 0.5;
+                                            ctx.setLineDash([2, 2]);
+                                            ctx.moveTo(margin, zeroY);
+                                            ctx.lineTo(width - margin, zeroY);
+                                            ctx.stroke();
+                                            ctx.setLineDash([]);
+                                        }
                                     }
                                 }
                             }
                         }
+
+                        // MouseArea at the end to be on top
+                        MouseArea {
+                            id: gridMouseArea
+                            anchors.fill: parent
+                            onClicked: {
+                                stackView.push("qrc:/qml/pages/ATS24DetailPage.qml", { "waveIndex": index })
+                            }
+                        }
                     }
-                }
             }
         }
 
