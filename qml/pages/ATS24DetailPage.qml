@@ -32,10 +32,14 @@ Item {
         curveData = data;
         curveParams = appCore.getATS24CurveParams(waveIndex);
         
-        // Calculate dynamic scale
-        var vMinX = 999999, vMaxX = -999999;
-        var vMinY = 999999, vMaxY = -999999;
+        var vMinX = 0, vMaxX = 0;
+        var vMinY = 0, vMaxY = 0;
         
+        if (curveData.length > 0) {
+            vMinX = curveData[0].x; vMaxX = curveData[0].x;
+            vMinY = curveData[0].y; vMaxY = curveData[0].y;
+        }
+
         for (var i = 0; i < curveData.length; i++) {
             var pt = curveData[i];
             if (pt.x < vMinX) vMinX = pt.x;
@@ -44,17 +48,25 @@ Item {
             if (pt.y > vMaxY) vMaxY = pt.y;
         }
         
-        // Ensure progress time is included in X range if running
-        if (isRunning && currentTime > vMaxX) vMaxX = currentTime;
+        if (isRunning && chartMode !== 1 && currentTime > vMaxX) vMaxX = currentTime;
 
-        // Add 10% padding
-        var padX = (vMaxX - vMinX) * 0.1 || 1;
-        var padY = (vMaxY - vMinY) * 0.1 || 1;
+        var padX = Math.max((vMaxX - vMinX) * 0.1, 0.5);
+        var padY = Math.max((vMaxY - vMinY) * 0.1, 0.5);
         
-        minX = vMinX - padX;
-        maxX = vMaxX + padX;
-        minY = vMinY - padY;
-        maxY = vMaxY + padY;
+        if (chartMode === 1) { // Flow-Volume
+            var maxAbsX = Math.max(Math.abs(vMinX), Math.abs(vMaxX));
+            if (maxAbsX < 0.1) maxAbsX = 5.0; // fallback
+            minX = -maxAbsX - padX;
+            maxX = maxAbsX + padX;
+            
+            minY = Math.min(vMinY, 0) - padY;
+            maxY = Math.max(vMaxY, 0) + padY;
+        } else {
+            minX = 0;
+            maxX = vMaxX + padX;
+            minY = Math.min(vMinY, 0) - padY;
+            maxY = Math.max(vMaxY, 0) + padY;
+        }
         
         canvas.requestPaint();
     }
@@ -215,20 +227,104 @@ Item {
                                 ctx.clearRect(0, 0, width, height);
                                 if (!curveData || curveData.length < 2) return;
 
-                                ctx.strokeStyle = Theme.primaryColor;
-                                ctx.lineWidth = 3;
-                                ctx.beginPath();
+                                var rangeX = maxX - minX || 1;
+                                var rangeY = maxY - minY || 1;
 
-                                var rangeX = maxX - minX;
-                                var rangeY = maxY - minY;
-                                if (rangeX <= 0) rangeX = 1;
-                                if (rangeY <= 0) rangeY = 1;
+                                function getNiceStep(range, ticks) {
+                                    var roughStep = range / ticks;
+                                    var power = Math.floor(Math.log(roughStep) / Math.LN10);
+                                    var norm = roughStep / Math.pow(10, power);
+                                    var snap = (norm <= 1.5) ? 1 : (norm <= 3 ? 2 : (norm <= 7 ? 5 : 10));
+                                    return snap * Math.pow(10, power);
+                                }
+
+                                var stepX = getNiceStep(rangeX, 10);
+                                var stepY = getNiceStep(rangeY, 10);
+
+                                var startTickX = Math.ceil(minX / stepX) * stepX;
+                                var startTickY = Math.ceil(minY / stepY) * stepY;
+
+                                var originX = (0 - minX) * width / rangeX;
+                                var originY = (maxY - 0) * height / rangeY;
+
+                                // 1. Draw grid
+                                ctx.beginPath();
+                                ctx.strokeStyle = "#4D4DFF";
+                                ctx.globalAlpha = 0.5;
+                                var hasLineDash = (typeof ctx.setLineDash === "function");
+                                if (hasLineDash) ctx.setLineDash([2, 4]);
+                                ctx.lineWidth = 1;
+                                
+                                for (var tx = startTickX; tx <= maxX; tx += stepX) {
+                                    var pxTick = (tx - minX) * width / rangeX;
+                                    ctx.moveTo(pxTick, 0);
+                                    ctx.lineTo(pxTick, height);
+                                }
+                                for (var ty = startTickY; ty <= maxY; ty += stepY) {
+                                    var pyTick = (maxY - ty) * height / rangeY;
+                                    ctx.moveTo(0, pyTick);
+                                    ctx.lineTo(width, pyTick);
+                                }
+                                ctx.stroke();
+                                if (hasLineDash) ctx.setLineDash([]);
+                                ctx.globalAlpha = 1.0;
+
+                                // 2. Draw Axes
+                                ctx.beginPath();
+                                ctx.strokeStyle = Theme.textMain;
+                                ctx.lineWidth = 1;
+                                var drawOrigY = originY >= 0 && originY <= height ? originY : (height - 20);
+                                var drawOrigX = originX >= 0 && originX <= width ? originX : 20;
+                                
+                                if (originY >= 0 && originY <= height) {
+                                    ctx.moveTo(0, originY);
+                                    ctx.lineTo(width, originY);
+                                }
+                                if (originX >= 0 && originX <= width) {
+                                    ctx.moveTo(originX, 0);
+                                    ctx.lineTo(originX, height);
+                                }
+                                ctx.stroke();
+
+                                // 3. Draw Ticks and Labels
+                                ctx.font = "12px sans-serif";
+                                ctx.fillStyle = Theme.textMain;
+                                ctx.strokeStyle = Theme.textMain;
+                                ctx.beginPath();
+                                
+                                ctx.textAlign = "center";
+                                ctx.textBaseline = "top";
+                                for (var tx2 = startTickX; tx2 <= maxX; tx2 += stepX) {
+                                    var pxTick2 = (tx2 - minX) * width / rangeX;
+                                    ctx.moveTo(pxTick2, drawOrigY - 4);
+                                    ctx.lineTo(pxTick2, drawOrigY + 4);
+                                    if (Math.abs(tx2) > 0.001) {
+                                        ctx.fillText(Number(tx2.toFixed(2)).toString(), pxTick2, drawOrigY + 8);
+                                    }
+                                }
+                                
+                                ctx.textAlign = "right";
+                                ctx.textBaseline = "middle";
+                                for (var ty2 = startTickY; ty2 <= maxY; ty2 += stepY) {
+                                    var pyTick2 = (maxY - ty2) * height / rangeY;
+                                    ctx.moveTo(drawOrigX - 4, pyTick2);
+                                    ctx.lineTo(drawOrigX + 4, pyTick2);
+                                    if (Math.abs(ty2) > 0.001) {
+                                        ctx.fillText(Number(ty2.toFixed(2)).toString(), drawOrigX - 8, pyTick2);
+                                    } else {
+                                        ctx.fillText("0", drawOrigX - 8, drawOrigY + 12);
+                                    }
+                                }
+                                ctx.stroke();
+
+                                // 4. Draw the Curve
+                                ctx.strokeStyle = Theme.primaryColor;
+                                ctx.lineWidth = 1.5;
+                                ctx.beginPath();
 
                                 for (var i = 0; i < curveData.length; i++) {
                                     var pt = curveData[i];
-                                    // Map X: [minX, maxX] -> [0, width]
                                     var px = (pt.x - minX) * width / rangeX;
-                                    // Map Y: [minY, maxY] -> [height, 0] (Canvas Y is down)
                                     var py = (maxY - pt.y) * height / rangeY;
                                     
                                     if (i === 0) ctx.moveTo(px, py);
@@ -236,21 +332,17 @@ Item {
                                 }
                                 ctx.stroke();
                                 
-                                // Draw real-time cursor
-                                if (isRunning || currentTime > 0) {
+                                // Real-time cursor
+                                if (detailPage.chartMode !== 1 && (isRunning || currentTime > 0)) {
                                     var curX = (currentTime - minX) * width / rangeX;
                                     ctx.beginPath();
                                     ctx.strokeStyle = Theme.accentGreen;
                                     ctx.lineWidth = 1;
-                                    ctx.setLineDash([5, 5]);
+                                    if (hasLineDash) ctx.setLineDash([5, 5]);
                                     ctx.moveTo(curX, 0);
                                     ctx.lineTo(curX, height);
                                     ctx.stroke();
-                                    ctx.setLineDash([]);
-                                    
-                                    // Draw current point dot
-                                    // We need to find the flow/volume at currentTime
-                                    // For now, just show the vertical line
+                                    if (hasLineDash) ctx.setLineDash([]);
                                 }
                             }
                         }
@@ -299,64 +391,77 @@ Item {
 
                     Item { Layout.fillWidth: true } // spacer 1
 
-                    // CENTER: START
-                    Rectangle {
-                        Layout.preferredWidth: 160
-                        Layout.fillHeight: true
-                        radius: 8
-                        scale: startMouseArea.pressed ? 0.92 : 1.0
-                        Behavior on scale { NumberAnimation { duration: 150 } }
-                        
-                        color: {
-                            var baseColor = isRunning ? Theme.accentGreen : Theme.primaryColor
-                            return startMouseArea.pressed ? Qt.darker(baseColor, 1.25) : baseColor
-                        }
+                    Item { Layout.fillWidth: true } // Push buttons to the right
 
-                        MouseArea {
-                            id: startMouseArea
-                            anchors.fill: parent
-                            onClicked: {
-                                if (appCore) {
-                                    appCore.startMotor(24, waveIndex + 1);
-                                    isRunning = true;
+                    // ACTIONS AREA: START, STOP, RESET
+                    RowLayout {
+                        spacing: 20
+                        Layout.alignment: Qt.AlignVCenter
+
+                        // START
+                        Rectangle {
+                            id: startBtn
+                            Layout.preferredWidth: 140
+                            Layout.fillHeight: true
+                            radius: height / 2
+                            scale: startMouseArea.pressed ? 0.94 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                            
+                            color: isRunning ? Theme.accentGreen : Theme.primaryColor
+                            opacity: startMouseArea.pressed ? 0.85 : 1.0
+                            
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: "white"
+                                opacity: 0.1
+                                visible: !isRunning
+                            }
+
+                            MouseArea {
+                                id: startMouseArea
+                                anchors.fill: parent
+                                onClicked: {
+                                    if (appCore) {
+                                        appCore.startMotor(24, waveIndex + 1);
+                                        isRunning = true;
+                                    }
+                                }
+                            }
+                            
+                            RowLayout {
+                                anchors.centerIn: parent
+                                spacing: 10
+                                Canvas {
+                                    Layout.preferredWidth: 18; Layout.preferredHeight: 18
+                                    onPaint: {
+                                        var ctx = getContext("2d"); ctx.reset();
+                                        ctx.fillStyle = isRunning ? Theme.textDark : "white";
+                                        if (isRunning) { ctx.arc(9, 9, 6, 0, Math.PI * 2); ctx.fill(); } 
+                                        else { ctx.beginPath(); ctx.moveTo(4, 3); ctx.lineTo(15, 9); ctx.lineTo(4, 15); ctx.closePath(); ctx.fill(); }
+                                    }
+                                    Connections { target: startBtn; function onColorChanged() { startBtn.children[2].children[0].requestPaint() } }
+                                }
+                                Text { 
+                                    text: isRunning ? "运行中" : "开始"
+                                    color: isRunning ? Theme.textDark : "white"
+                                    font.bold: true; font.pixelSize: 18; font.family: Theme.fontFamily
                                 }
                             }
                         }
-                        
-                        RowLayout {
-                            anchors.centerIn: parent
-                            spacing: 12
-                            Text { 
-                                text: isRunning ? "●" : "▶"
-                                color: isRunning ? Theme.textDark : "white"
-                                font.pixelSize: 18 
-                            }
-                            Text { 
-                                text: isRunning ? "运行中" : "开始"
-                                color: isRunning ? Theme.textDark : "white"
-                                font.bold: true
-                                font.pixelSize: Theme.fontSizeLarge 
-                            }
-                        }
-                    }
-
-                    Item { Layout.fillWidth: true } // spacer 2
-
-                    // RIGHT: BUTTONS (STOP, RESET)
-                    RowLayout {
-                        spacing: 16
 
                         // STOP
                         Rectangle {
+                            id: stopBtn
                             Layout.preferredWidth: 140
                             Layout.fillHeight: true
-                            radius: 8
-                            scale: stopMouseArea.pressed ? 0.92 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            radius: height / 2
+                            scale: stopMouseArea.pressed ? 0.94 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
                             
-                            color: stopMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
-                            border.color: stopMouseArea.pressed ? Theme.primaryColor : Theme.textMuted
-                            border.width: 2
+                            color: stopMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                            border.color: isRunning ? "#FF4D4F" : Theme.textMuted
+                            border.width: 1.5
                             
                             MouseArea {
                                 id: stopMouseArea
@@ -371,9 +476,13 @@ Item {
 
                             RowLayout {
                                 anchors.centerIn: parent
-                                spacing: 12
-                                Text { text: "■"; color: Theme.textMain; font.pixelSize: 18 }
-                                Text { text: "停止"; color: Theme.textMain; font.bold: true; font.pixelSize: Theme.fontSizeLarge }
+                                spacing: 10
+                                Rectangle { width: 14; height: 14; radius: 2; color: isRunning ? "#FF4D4F" : Theme.textMuted }
+                                Text { 
+                                    text: "停止"
+                                    color: isRunning ? "#FF4D4F" : Theme.textMuted
+                                    font.bold: true; font.pixelSize: 18; font.family: Theme.fontFamily 
+                                }
                             }
                         }
 
@@ -381,28 +490,41 @@ Item {
                         Rectangle {
                             Layout.preferredWidth: 140
                             Layout.fillHeight: true
-                            radius: 8
-                            scale: resetMouseArea.pressed ? 0.92 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            radius: height / 2
+                            scale: resetMouseArea.pressed ? 0.94 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
                             
-                            color: resetMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
-                            border.color: resetMouseArea.pressed ? Theme.primaryColor : Theme.textMuted
-                            border.width: 2
+                            color: resetMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                            border.color: Theme.textMuted
+                            border.width: 1.5
                             
                             MouseArea {
                                 id: resetMouseArea
                                 anchors.fill: parent
                                 onClicked: {
                                     isRunning = false;
-                                    if (appCore) appCore.requestCalibration(); // Using as Reset
+                                    if (appCore) appCore.requestCalibration();
                                 }
                             }
 
                             RowLayout {
                                 anchors.centerIn: parent
-                                spacing: 12
-                                Text { text: "↺"; color: Theme.textMain; font.pixelSize: 18 }
-                                Text { text: "复位"; color: Theme.textMain; font.bold: true; font.pixelSize: Theme.fontSizeLarge }
+                                spacing: 10
+                                Canvas {
+                                    width: 18; height: 18
+                                    onPaint: {
+                                        var ctx = getContext("2d"); ctx.reset();
+                                        ctx.strokeStyle = Theme.textMuted; ctx.lineWidth = 2;
+                                        ctx.beginPath(); ctx.arc(9, 9, 6, -Math.PI/2, Math.PI); ctx.stroke();
+                                        ctx.fillStyle = Theme.textMuted; ctx.beginPath();
+                                        ctx.moveTo(9, 0); ctx.lineTo(13, 3); ctx.lineTo(9, 6); ctx.fill();
+                                    }
+                                }
+                                Text { 
+                                    text: "复位"
+                                    color: Theme.textMuted
+                                    font.bold: true; font.pixelSize: 18; font.family: Theme.fontFamily 
+                                }
                             }
                         }
                     }

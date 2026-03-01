@@ -41,7 +41,7 @@ Button {
                 font.pixelSize: Theme.fontSizeLarge
                 font.family: Theme.fontFamily
                 font.bold: true
-                color: control.isActive ? Theme.textDark : Theme.textMuted
+                color: control.isActive ? "white" : Theme.textMuted
                 horizontalAlignment: Text.AlignHCenter
             }
         }

@@ -64,20 +64,20 @@ Item {
             // MOTOR STATUS CARD
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 160
+                Layout.preferredHeight: 220
                 color: Theme.panelColor
                 radius: Theme.defaultRadius
                 border.color: Theme.borderDark
 
                 ColumnLayout {
                     anchors.fill: parent; anchors.margins: 20
-                    spacing: 10
+                    spacing: 16
                     Text { text: "电机实时状态"; color: Theme.primaryColor; font.bold: true; font.pixelSize: 16 }
 
                     // Row 1: position + speed stacked vertically
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 8
+                        spacing: 12
                         RowLayout {
                             Layout.fillWidth: true
                             Text { text: "当前绝对位置"; color: Theme.textMuted; font.pixelSize: 12; Layout.fillWidth: true }
@@ -102,10 +102,10 @@ Item {
                     // Row 2: limit switch (full width)
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 12
+                        spacing: 16
                         Text { text: "限位开关"; color: Theme.textMuted; font.pixelSize: 12; Layout.alignment: Qt.AlignVCenter }
                         Rectangle {
-                            Layout.fillWidth: true; height: 26; radius: 13
+                            Layout.fillWidth: true; height: 32; radius: 16
                             color: (motorStatus.posLimit || motorStatus.negLimit) ? "#FF4D4D" : "#2DCE89"
                             Text {
                                 anchors.centerIn: parent
@@ -181,7 +181,7 @@ Item {
 
         // RIGHT COLUMN: Controls & Logs
         ColumnLayout {
-            Layout.preferredWidth: 380
+            Layout.preferredWidth: 320
             Layout.fillHeight: true
             spacing: 24
 
@@ -341,7 +341,7 @@ Item {
                             color: resetMA.pressed ? Theme.primaryColor : Theme.backgroundColor
                             border.color: Theme.primaryColor; border.width: 1
                             Column { anchors.centerIn: parent; spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "⟳"; color: resetMA.pressed ? "white" : Theme.primaryColor; font.pixelSize: 16; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "↻"; color: resetMA.pressed ? "white" : Theme.primaryColor; font.pixelSize: 16; font.bold: true }
                                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: "复位"; color: resetMA.pressed ? "white" : Theme.primaryColor; font.pixelSize: 11; font.bold: true }
                             }
                             MouseArea { 
@@ -445,7 +445,7 @@ Item {
         signal edited(var newVal)
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 70
+        Layout.preferredHeight: 100
         color: Theme.panelColor
         radius: 12
         border.color: Theme.borderDark
@@ -458,33 +458,30 @@ Item {
             Text { 
                 text: label
                 color: Theme.textMuted
-                font.pixelSize: 11
+                font.pixelSize: 13
                 font.weight: Font.Medium
             }
-            RowLayout {
-                Layout.fillWidth: true
-                Text { 
-                    text: value
-                    color: Theme.primaryColor
-                    font.bold: true
-                    font.pixelSize: 18
-                    Layout.fillWidth: true 
-                }
-                Rectangle {
-                    visible: unit !== ""
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: contentText.width + 12
-                    color: Theme.backgroundColor
-                    radius: 4
-                    Text {
-                        id: contentText
-                        anchors.centerIn: parent
-                        text: unit
-                        color: Theme.textMuted
-                        font.pixelSize: 10
-                    }
+            Text { 
+                text: value
+                color: Theme.primaryColor
+                font.bold: true
+                font.pixelSize: 24
+            }
+            Rectangle {
+                visible: unit !== ""
+                Layout.preferredHeight: 22
+                Layout.preferredWidth: contentText.width + 12
+                color: Theme.backgroundColor
+                radius: 4
+                Text {
+                    id: contentText
+                    anchors.centerIn: parent
+                    text: unit
+                    color: Theme.textMuted
+                    font.pixelSize: 11
                 }
             }
+            Item { Layout.fillHeight: true }
         }
 
         MouseArea {

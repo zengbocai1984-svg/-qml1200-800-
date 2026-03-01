@@ -162,7 +162,7 @@ QVariantList AppController::getATS24PreviewData(int waveIndex, int mode)
 
     // mode: 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time
     if (mode == 0) {
-        data = ATS24CurveGenerator::generateFlowTimeData(params, 0.05); // Use 0.05s for preview density
+        data = ATS24CurveGenerator::generateFlowTimeData(params, 0.05); // High density for smooth charts
     } else if (mode == 1) {
         data = ATS24CurveGenerator::generateFlowVolumeData(params, 0.05);
     } else {

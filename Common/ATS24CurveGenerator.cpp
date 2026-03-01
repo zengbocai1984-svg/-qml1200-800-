@@ -2218,57 +2218,57 @@ double ATS24CurveGenerator::calculateFlow (double t, const ATS24CurveParams &par
     // 标准时序：11.1s峰值，12.28s恢复到0，12.38s达到PEF
     // ---------------------------------------------------------
     else if (params.curveNumber >= 8 && params.curveNumber <= 24) {
-        // 1. 潮气呼吸 (0 - 11.0s)
-        if (t <= 11.0) {
+        // 1. 潮气呼吸 (0 - 9.24s)
+        if (t <= 9.24) {
              return 0.5 * std::sin(3.1415926535 * t);
         }
         
-        // 2. 深吸气上升段 (11.0s - 11.1s)
-        if (t <= 11.1) {
-            double progress = (t - 11.0) / 0.1;
+        // 2. 深吸气上升段 (9.24s - 9.34s)
+        if (t <= 9.34) {
+            double progress = (t - 9.24) / 0.1;
             if (progress < 0) progress = 0;
             if (progress > 1) progress = 1;
             return -1.5 * std::sin(3.1415926535 * 0.5 * progress);
         }
         
-        // 3. 深吸气恢复段 (11.1s - 12.28s)
-        if (t <= 12.28) {
-            double progress = (t - 11.1) / (12.28 - 11.1);
+        // 3. 深吸气恢复段 (9.34s - 10.52s)
+        if (t <= 10.52) {
+            double progress = (t - 9.34) / (10.52 - 9.34);
             if (progress < 0) progress = 0;
             if (progress > 1) progress = 1;
             return -1.5 * std::cos(3.1415926535 * 0.5 * progress);
         }
         
-        // 4. 过渡段 (12.28s - 12.38s)
-        if (t < 12.38) {
-            double progress = (t - 12.28) / (12.38 - 12.28);
-            // 使用各曲线的PEF值
+        // 4. 过渡段 (10.52s - 10.62s)
+        if (t < 10.62) {
+            double progress = (t - 10.52) / (10.62 - 10.52);
+            // 使用各曲线的PEF值，确保在10.62s达到峰值
             return params.FEFmax * std::sin(3.1415926535 * 0.5 * progress);
         }
         
-        // 5. 爆发呼气 (12.38s onwards)
-        // 根据曲线编号设置时间平移
-        double table_pef_time = 1.7;  // 默认表格PEF位置
+        // 5. 爆发呼气 (10.62s onwards)
+        // 根据曲线编号设置时间平移，确保与标准数据表中的PEF位置对齐
+        double table_pef_time = 1.7;  
         switch (params.curveNumber) {
-            case 8: table_pef_time = 1.7; break;   // PEF at 1.7s
-            case 9: table_pef_time = 1.6; break;   // PEF at 1.6s
-            case 10: table_pef_time = 1.6; break;  // PEF at 1.6s
-            case 11: table_pef_time = 1.6; break;  // PEF at 1.6s
-            case 12: table_pef_time = 1.6; break;  // PEF at 1.6s
-            case 13: table_pef_time = 1.6; break;  // PEF at 1.6s
-            case 14: table_pef_time = 1.6; break;  // PEF at 1.6s
-            case 15: table_pef_time = 1.6; break;  // PEF at 1.6s (12.12 L/s)
-            case 16: table_pef_time = 1.6; break;  // PEF at 1.6s
-            case 17: table_pef_time = 1.6; break;  // PEF at 1.6s
-            case 18: table_pef_time = 1.6; break;  // PEF at 1.6s
-            case 19: table_pef_time = 1.7; break;  // PEF at 1.7s
-            case 20: table_pef_time = 1.6; break;  // PEF at 1.6s
-            case 21: table_pef_time = 1.6; break;  // PEF at 1.6s
-            case 22: table_pef_time = 1.7; break;  // PEF at 1.7s
-            case 23: table_pef_time = 1.8; break;  // PEF at 1.8s
-            case 24: table_pef_time = 1.6; break;  // PEF at 1.6s
+            case 8:  table_pef_time = 1.7; break;   // PEF at 1.7s
+            case 9:  table_pef_time = 1.75; break;  // PEF at 1.75s (修正自1.6)
+            case 10: table_pef_time = 1.8; break;   // PEF at 1.8s (修正自1.6)
+            case 11: table_pef_time = 1.7; break;   // PEF at 1.7s (修正自1.6)
+            case 12: table_pef_time = 1.7; break;   // PEF at 1.7s (修正自1.6)
+            case 13: table_pef_time = 1.7; break;   // PEF at 1.7s (修正自1.6)
+            case 14: table_pef_time = 1.8; break;   // PEF at 1.8s (修正自1.6)
+            case 15: table_pef_time = 1.6; break;   // PEF at 1.6s
+            case 16: table_pef_time = 1.6; break;   // PEF at 1.6s
+            case 17: table_pef_time = 1.6; break;   // PEF at 1.6s
+            case 18: table_pef_time = 1.6; break;   // PEF at 1.6s
+            case 19: table_pef_time = 1.7; break;   // PEF at 1.7s
+            case 20: table_pef_time = 1.6; break;   // PEF at 1.6s
+            case 21: table_pef_time = 1.6; break;   // PEF at 1.6s
+            case 22: table_pef_time = 1.7; break;   // PEF at 1.7s
+            case 23: table_pef_time = 1.8; break;   // PEF at 1.8s
+            case 24: table_pef_time = 1.6; break;   // PEF at 1.6s
         }
-        double time_shift = 12.38 - table_pef_time;
+        double time_shift = 10.62 - table_pef_time;
         t -= time_shift;
     }
     // 根据曲线编号选择对应的数据表

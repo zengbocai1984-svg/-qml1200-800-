@@ -246,64 +246,78 @@ Item {
 
                     Item { Layout.fillWidth: true } // spacer 1
 
-                    // CENTER: START
-                    Rectangle {
-                        Layout.preferredWidth: 160
-                        Layout.fillHeight: true
-                        radius: 8
-                        scale: startMouseArea.pressed ? 0.92 : 1.0
-                        Behavior on scale { NumberAnimation { duration: 150 } }
-                        
-                        color: {
-                            var baseColor = isRunning ? Theme.accentGreen : Theme.primaryColor
-                            return startMouseArea.pressed ? Qt.darker(baseColor, 1.25) : baseColor
-                        }
+                    Item { Layout.fillWidth: true } // spacer 1
+                    Item { Layout.fillWidth: true } // Push buttons to the right
 
-                        MouseArea {
-                            id: startMouseArea
-                            anchors.fill: parent
-                            onClicked: {
-                                if (appCore) {
-                                    appCore.startMotor(26, waveIndex + 1);
-                                    isRunning = true;
+                    // ACTIONS AREA: START, STOP, RESET
+                    RowLayout {
+                        spacing: 20
+                        Layout.alignment: Qt.AlignVCenter
+
+                        // START
+                        Rectangle {
+                            id: startBtn
+                            Layout.preferredWidth: 140
+                            Layout.fillHeight: true
+                            radius: height / 2
+                            scale: startMouseArea.pressed ? 0.94 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                            
+                            color: isRunning ? Theme.accentGreen : Theme.primaryColor
+                            opacity: startMouseArea.pressed ? 0.85 : 1.0
+                            
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: "white"
+                                opacity: 0.1
+                                visible: !isRunning
+                            }
+
+                            MouseArea {
+                                id: startMouseArea
+                                anchors.fill: parent
+                                onClicked: {
+                                    if (appCore) {
+                                        appCore.startMotor(26, waveIndex + 1);
+                                        isRunning = true;
+                                    }
+                                }
+                            }
+                            
+                            RowLayout {
+                                anchors.centerIn: parent
+                                spacing: 10
+                                Canvas {
+                                    Layout.preferredWidth: 18; Layout.preferredHeight: 18
+                                    onPaint: {
+                                        var ctx = getContext("2d"); ctx.reset();
+                                        ctx.fillStyle = isRunning ? Theme.textDark : "white";
+                                        if (isRunning) { ctx.arc(9, 9, 6, 0, Math.PI * 2); ctx.fill(); } 
+                                        else { ctx.beginPath(); ctx.moveTo(4, 3); ctx.lineTo(15, 9); ctx.lineTo(4, 15); ctx.closePath(); ctx.fill(); }
+                                    }
+                                    Connections { target: startBtn; function onColorChanged() { startBtn.children[2].children[0].requestPaint() } }
+                                }
+                                Text { 
+                                    text: isRunning ? "运行中" : "开始"
+                                    color: isRunning ? Theme.textDark : "white"
+                                    font.bold: true; font.pixelSize: 18; font.family: Theme.fontFamily
                                 }
                             }
                         }
-                        
-                        RowLayout {
-                            anchors.centerIn: parent
-                            spacing: 12
-                            Text { 
-                                text: isRunning ? "●" : "▶"
-                                color: isRunning ? Theme.textDark : "white"
-                                font.pixelSize: 18 
-                            }
-                            Text { 
-                                text: isRunning ? "运行中" : "开始"
-                                color: isRunning ? Theme.textDark : "white"
-                                font.bold: true
-                                font.pixelSize: Theme.fontSizeLarge 
-                            }
-                        }
-                    }
-
-                    Item { Layout.fillWidth: true } // spacer 2
-
-                    // RIGHT: BUTTONS (STOP, RESET)
-                    RowLayout {
-                        spacing: 16
 
                         // STOP
                         Rectangle {
+                            id: stopBtn
                             Layout.preferredWidth: 140
                             Layout.fillHeight: true
-                            radius: 8
-                            scale: stopMouseArea.pressed ? 0.92 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            radius: height / 2
+                            scale: stopMouseArea.pressed ? 0.94 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
                             
-                            color: stopMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
-                            border.color: stopMouseArea.pressed ? Theme.primaryColor : Theme.textMuted
-                            border.width: 2
+                            color: stopMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                            border.color: isRunning ? "#FF4D4F" : Theme.textMuted
+                            border.width: 1.5
                             
                             MouseArea {
                                 id: stopMouseArea
@@ -318,9 +332,13 @@ Item {
 
                             RowLayout {
                                 anchors.centerIn: parent
-                                spacing: 12
-                                Text { text: "■"; color: Theme.textMain; font.pixelSize: 18 }
-                                Text { text: "停止"; color: Theme.textMain; font.bold: true; font.pixelSize: Theme.fontSizeLarge }
+                                spacing: 10
+                                Rectangle { width: 14; height: 14; radius: 2; color: isRunning ? "#FF4D4F" : Theme.textMuted }
+                                Text { 
+                                    text: "停止"
+                                    color: isRunning ? "#FF4D4F" : Theme.textMuted
+                                    font.bold: true; font.pixelSize: 18; font.family: Theme.fontFamily 
+                                }
                             }
                         }
 
@@ -328,28 +346,41 @@ Item {
                         Rectangle {
                             Layout.preferredWidth: 140
                             Layout.fillHeight: true
-                            radius: 8
-                            scale: resetMouseArea.pressed ? 0.92 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            radius: height / 2
+                            scale: resetMouseArea.pressed ? 0.94 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
                             
-                            color: resetMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
-                            border.color: resetMouseArea.pressed ? Theme.primaryColor : Theme.textMuted
-                            border.width: 2
+                            color: resetMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                            border.color: Theme.textMuted
+                            border.width: 1.5
                             
                             MouseArea {
                                 id: resetMouseArea
                                 anchors.fill: parent
                                 onClicked: {
-                                    isRunning = false
-                                    if (appCore) appCore.requestCalibration()
+                                    isRunning = false;
+                                    if (appCore) appCore.requestCalibration();
                                 }
                             }
 
                             RowLayout {
                                 anchors.centerIn: parent
-                                spacing: 12
-                                Text { text: "↺"; color: Theme.textMain; font.pixelSize: 18 }
-                                Text { text: "复位"; color: Theme.textMain; font.bold: true; font.pixelSize: Theme.fontSizeLarge }
+                                spacing: 10
+                                Canvas {
+                                    width: 18; height: 18
+                                    onPaint: {
+                                        var ctx = getContext("2d"); ctx.reset();
+                                        ctx.strokeStyle = Theme.textMuted; ctx.lineWidth = 2;
+                                        ctx.beginPath(); ctx.arc(9, 9, 6, -Math.PI/2, Math.PI); ctx.stroke();
+                                        ctx.fillStyle = Theme.textMuted; ctx.beginPath();
+                                        ctx.moveTo(9, 0); ctx.lineTo(13, 3); ctx.lineTo(9, 6); ctx.fill();
+                                    }
+                                }
+                                Text { 
+                                    text: "复位"
+                                    color: Theme.textMuted
+                                    font.bold: true; font.pixelSize: 18; font.family: Theme.fontFamily 
+                                }
                             }
                         }
                     }
