@@ -109,74 +109,54 @@ C1C13CurveParams C1C13CurveGenerator::getCurveParams (int curveNumber)
         params.endType      = END_SMOOTH;
         break;
 
-    case 9: // C9: 呼气量4.5L, 时间常数0.80s, 缓慢起始，突然结束
-        params.FVC          = 4.502;
-        params.FEV1         = 3.345;
-        params.FEV1Percent  = 100.0 * params.FEV1 / params.FVC; // 74.3%
-        params.PEF          = 5.667;
-        params.FEF2575      = 2.7;
-        params.timeConstant = 0.80;
-        params.totalTime    = 6.543; // ISO标准FET (Forced Expiratory Time)
-        params.startType    = START_SLOW;
-        params.endType      = END_ABRUPT;
-        params.peakPosition = 0.22;
-        params.asymmetry    = 0.6;
-        break;
-
-    case 10: // C10: 呼气量3.5L, 时间常数0.60s, 快速起始，平滑结束
-        params.FVC          = 3.512;
-        params.FEV1         = 2.789;
-        params.FEV1Percent  = 100.0 * params.FEV1 / params.FVC; // 79.4%
-        params.PEF          = 5.123;
-        params.FEF2575      = 3.0;
-        params.timeConstant = 0.60;
-        params.totalTime    = 4.321; // ISO标准FET (Forced Expiratory Time)
+    case 9: // C9: 快速达峰 + 标准衰减 (PEF 2.651, 7.0s)
+        params.FVC          = 2.226;
+        params.FEV1         = 1.555;
+        params.FEV1Percent  = 69.8;
+        params.PEF          = 2.651;
+        params.totalTime    = 7.000;
         params.startType    = START_RAPID;
         params.endType      = END_SMOOTH;
-        params.peakPosition = 0.14;
-        params.asymmetry    = 0.7;
         break;
 
-    case 11: // C11: 呼气量2.5L, 时间常数0.40s, 缓慢起始，延长结束
-        params.FVC          = 2.503;
-        params.FEV1         = 2.012;
-        params.FEV1Percent  = 100.0 * params.FEV1 / params.FVC; // 80.3%
-        params.PEF          = 4.456;
-        params.FEF2575      = 3.3;
-        params.timeConstant = 0.40;
-        params.totalTime    = 8.234; // ISO标准FET (Forced Expiratory Time)
+    case 10: // C10: 极快达峰 + 中等衰减 (PEF 7.905, 4.321s)
+        params.FVC          = 5.040;
+        params.FEV1         = 3.880;
+        params.FEV1Percent  = 77.0;
+        params.PEF          = 7.905;
+        params.totalTime    = 4.321;
+        params.startType    = START_RAPID;
+        params.endType      = END_SMOOTH;
+        break;
+
+    case 11: // C11: 缓慢起始 + 快速衰减 (PEF 7.939, 6.0s)
+        params.FVC          = 5.536;
+        params.FEV1         = 4.500;
+        params.FEV1Percent  = 81.3;
+        params.PEF          = 7.939;
+        params.totalTime    = 6.000;
         params.startType    = START_SLOW;
-        params.endType      = END_PROLONGED;
-        params.peakPosition = 0.28;
-        params.asymmetry    = 1.3;
+        params.endType      = END_SMOOTH;
         break;
 
-    case 12: // C12: 呼气量1.5L, 时间常数0.25s, 差起始，突然结束
-        params.FVC          = 1.501;
-        params.FEV1         = 1.334;
-        params.FEV1Percent  = 100.0 * params.FEV1 / params.FVC; // 88.9%
-        params.PEF          = 3.789;
-        params.FEF2575      = 3.8;
-        params.timeConstant = 0.25;
-        params.totalTime    = 1.567; // ISO标准FET (Forced Expiratory Time)
-        params.startType    = START_POOR;
+    case 12: // C12: 慢速起始 + 标准衰减 (PEF 2.985, 6.0s)
+        params.FVC          = 2.502;
+        params.FEV1         = 1.750;
+        params.FEV1Percent  = 69.9;
+        params.PEF          = 2.985;
+        params.totalTime    = 6.000;
+        params.startType    = START_RAPID;
+        params.endType      = END_SMOOTH;
+        break;
+
+    case 13: // C13: 梯形截断波 (PEF 1.597, 2.310s)
+        params.FVC          = 2.466;
+        params.FEV1         = 1.100;
+        params.FEV1Percent  = 44.6;
+        params.PEF          = 1.597;
+        params.totalTime    = 2.310;
+        params.startType    = START_RAPID;
         params.endType      = END_ABRUPT;
-        params.peakPosition = 0.35;
-        params.asymmetry    = 0.3;
-        break;
-
-    case 13: // C13: 呼气量0.5L, 时间常数0.15s, 差起始，延长结束
-        params.FVC          = 0.501;
-        params.FEV1         = 0.445;
-        params.FEV1Percent  = 100.0 * params.FEV1 / params.FVC; // 88.8%
-        params.PEF          = 2.890;
-        params.FEF2575      = 4.0;
-        params.timeConstant = 0.15;
-        params.totalTime    = 2.890; // ISO标准FET (Forced Expiratory Time)
-        params.startType    = START_POOR;
-        params.endType      = END_PROLONGED;
-        params.peakPosition = 0.40;
-        params.asymmetry    = 1.8;
         break;
 
     default:
@@ -188,8 +168,8 @@ C1C13CurveParams C1C13CurveGenerator::getCurveParams (int curveNumber)
 
 double C1C13CurveGenerator::getExpirationStartTime (const C1C13CurveParams &params)
 {
-    // C1-C8: 从 t=0 直接开始用力呼气，无潮汐呼吸前段
-    if (params.curveNumber >= 1 && params.curveNumber <= 8)
+    // C1-C13: 从 t=0 直接开始用力呼气，无潮汐呼吸前段
+    if (params.curveNumber >= 1 && params.curveNumber <= 13)
         return 0.0;
     // 呼气开始时间，根据起始类型调整
     switch (params.startType)
@@ -501,6 +481,130 @@ double C1C13CurveGenerator::calculateFlow (double t, const C1C13CurveParams &par
         // 指数衰减阶段 (tPeak -> tEnd)
         return std::max(A_decay * std::exp(-k_decay * t), 0.0);
     }
+    // ── C9 专用精确曲线（快速达峰 + 标准衰减）────────────────────────────
+    if (params.curveNumber == 9)
+    {
+        const double PEF      = 2.651;   // 峰值时刻量得为 2.651 (截图显示)
+        const double tPeak    = 0.08;    // 峰值时刻在 0.08s
+        const double tEnd     = 7.000;   // 总呼气时间
+        // A=2.930, k=1.25 (TC=0.8s)
+        const double A_decay  = 2.930;
+        const double k_decay  = 1.25;
+
+        if (t <= 0.0) return 0.0;
+        if (t >= tEnd) return 0.0;
+
+        // 上升阶段 (0 -> tPeak): 三次缓入
+        if (t < tPeak)
+        {
+            double u = t / tPeak;
+            return PEF * (3*u*u - 2*u*u*u);
+        }
+
+        // 指数衰减阶段 (tPeak -> tEnd)
+        return std::max(A_decay * std::exp(-k_decay * t), 0.0);
+    }
+    // ── C10 专用精确曲线（极快起始 + 中等衰减）────────────────────────────
+    if (params.curveNumber == 10)
+    {
+        const double PEF      = 7.905;   // 峰值时刻量得为 7.905 (截图显示)
+        const double tPeak    = 0.08;    // 峰值时刻在 0.08s
+        const double tEnd     = 4.321;   // 总呼气时间
+        // A=9.034, k=1.667 (TC=0.6s)
+        const double A_decay  = 9.034;
+        const double k_decay  = 1.667;
+
+        if (t <= 0.0) return 0.0;
+        if (t >= tEnd) return 0.0;
+
+        // 上升阶段 (0 -> tPeak): 三次缓入
+        if (t < tPeak)
+        {
+            double u = t / tPeak;
+            return PEF * (3*u*u - 2*u*u*u);
+        }
+
+        // 指数衰减阶段 (tPeak -> tEnd)
+        return std::max(A_decay * std::exp(-k_decay * t), 0.0);
+    }
+    // ── C11 专用精确曲线（慢速达峰 + 快速衰减）────────────────────────────
+    if (params.curveNumber == 11)
+    {
+        const double PEF      = 7.939;   // 峰值时刻量得为 7.939 (截图显示)
+        const double tPeak    = 0.595;   // 峰值时刻在 0.595s
+        const double tEnd     = 6.000;   // 总呼气时间
+        // A=35.138, k=2.5 (TC=0.4s)
+        const double A_decay  = 35.138;
+        const double k_decay  = 2.5;
+
+        if (t <= 0.0) return 0.0;
+        if (t >= tEnd) return 0.0;
+
+        // 上升阶段 (0 -> tPeak): 三次缓入
+        if (t < tPeak)
+        {
+            double u = t / tPeak;
+            return PEF * (3*u*u - 2*u*u*u);
+        }
+
+        // 指数衰减阶段 (tPeak -> tEnd)
+        return std::max(A_decay * std::exp(-k_decay * t), 0.0);
+    }
+    // ── C12 专用精确曲线（慢速起始 + 标准衰减）────────────────────────────
+    if (params.curveNumber == 12)
+    {
+        const double PEF      = 2.985;   // 峰值时刻量得为 2.985 (截图显示)
+        const double tPeak    = 0.21;    // 峰值时刻在 0.21s
+        const double tEnd     = 6.000;   // 总呼气时间
+        // A=3.881, k=1.25 (TC=0.8s)
+        const double A_decay  = 3.881;
+        const double k_decay  = 1.25;
+
+        if (t <= 0.0) return 0.0;
+        if (t >= tEnd) return 0.0;
+
+        // 上升阶段 (0 -> tPeak): 三次缓入
+        if (t < tPeak)
+        {
+            double u = t / tPeak;
+            return PEF * (3*u*u - 2*u*u*u);
+        }
+
+        // 指数衰减阶段 (tPeak -> tEnd)
+        return std::max(A_decay * std::exp(-k_decay * t), 0.0);
+    }
+    // ── C13 专用精确曲线（梯形截断波）────────────────────────────────────
+    if (params.curveNumber == 13)
+    {
+        const double PEF      = 1.597;   // 峰值时刻在 0.205s
+        const double tPeak    = 0.205;   // 峰值时刻
+        const double tStep    = 2.190;   // 阶跃起始时刻
+        const double tEnd     = 2.310;   // 彻底截断时间
+        const double flowStep = 0.670;   // 截断点流量
+
+        if (t <= 0.0) return 0.0;
+        if (t >= tEnd) return 0.0;
+
+        // 阶段一：快速升至 PEF (0 -> 0.205s)
+        if (t < tPeak)
+        {
+            double u = t / tPeak;
+            return PEF * (3*u*u - 2*u*u*u);
+        }
+
+        // 阶段二：线性缓缓衰减 (0.205 -> 2.19s)
+        if (t < tStep)
+        {
+            double u = (t - tPeak) / (tStep - tPeak);
+            return PEF - u * (PEF - flowStep);
+        }
+
+        // 阶段三：阶跃急降 (2.19 -> 2.31s)
+        {
+            double progress = (t - tStep) / (tEnd - tStep);
+            return flowStep * (1.0 - progress * progress);
+        }
+    }
     // ─────────────────────────────────────────────────────────────────────
 
     double expirationStart = getExpirationStartTime (params);
@@ -790,6 +894,159 @@ double C1C13CurveGenerator::calculateVolume (double t, const C1C13CurveParams &p
 
         if (t <= tPeak) return riseVol8(t);
         return vRise8 + decayVol8(t);
+    }
+    // ─────────────────────────────────────────────────────────────────────
+
+    // ── C9 解析积分（精确）────────────────────────────────────────────────
+    if (params.curveNumber == 9)
+    {
+        if (t <= 0.0) return 0.0;
+        const double PEF   = 2.651;
+        const double tPeak = 0.08;
+        const double tEnd  = 7.000;
+        const double A     = 2.930;
+        const double k     = 1.25;
+
+        // 上升段解析积分
+        auto riseVol9 = [&](double tv) -> double {
+            double tr = std::min(tv, tPeak);
+            return PEF * (tr*tr*tr / (tPeak*tPeak) - tr*tr*tr*tr / (2*tPeak*tPeak*tPeak));
+        };
+        double vRise9 = riseVol9(tPeak);
+
+        // 衰减段解析积分
+        auto decayVol9 = [&](double tv) -> double {
+            double td = std::min(tv, tEnd);
+            return A / k * (std::exp(-k * tPeak) - std::exp(-k * td));
+        };
+
+        if (t <= tPeak) return riseVol9(t);
+        return vRise9 + decayVol9(t);
+    }
+    // ─────────────────────────────────────────────────────────────────────
+
+    // ── C10 解析积分（精确）───────────────────────────────────────────────
+    if (params.curveNumber == 10)
+    {
+        if (t <= 0.0) return 0.0;
+        const double PEF   = 7.905;
+        const double tPeak = 0.08;
+        const double tEnd  = 4.321;
+        const double A     = 9.034;
+        const double k     = 1.667;
+
+        // 上升段解析积分
+        auto riseVol10 = [&](double tv) -> double {
+            double tr = std::min(tv, tPeak);
+            return PEF * (tr*tr*tr / (tPeak*tPeak) - tr*tr*tr*tr / (2*tPeak*tPeak*tPeak));
+        };
+        double vRise10 = riseVol10(tPeak);
+
+        // 衰减段解析积分
+        auto decayVol10 = [&](double tv) -> double {
+            double td = std::min(tv, tEnd);
+            return A / k * (std::exp(-k * tPeak) - std::exp(-k * td));
+        };
+
+        if (t <= tPeak) return riseVol10(t);
+        return vRise10 + decayVol10(t);
+    }
+    // ─────────────────────────────────────────────────────────────────────
+
+    // ── C11 解析积分（精确）───────────────────────────────────────────────
+    if (params.curveNumber == 11)
+    {
+        if (t <= 0.0) return 0.0;
+        const double PEF   = 7.939;
+        const double tPeak = 0.595;
+        const double tEnd  = 6.000;
+        const double A     = 35.138;
+        const double k     = 2.5;
+
+        // 上升段解析积分
+        auto riseVol11 = [&](double tv) -> double {
+            double tr = std::min(tv, tPeak);
+            return PEF * (tr*tr*tr / (tPeak*tPeak) - tr*tr*tr*tr / (2*tPeak*tPeak*tPeak));
+        };
+        double vRise11 = riseVol11(tPeak);
+
+        // 衰减段解析积分
+        auto decayVol11 = [&](double tv) -> double {
+            double td = std::min(tv, tEnd);
+            return A / k * (std::exp(-k * tPeak) - std::exp(-k * td));
+        };
+
+        if (t <= tPeak) return riseVol11(t);
+        return vRise11 + decayVol11(t);
+    }
+    // ─────────────────────────────────────────────────────────────────────
+
+    // ── C12 解析积分（精确）───────────────────────────────────────────────
+    if (params.curveNumber == 12)
+    {
+        if (t <= 0.0) return 0.0;
+        const double PEF   = 2.985;
+        const double tPeak = 0.21;
+        const double tEnd  = 6.000;
+        const double A     = 3.881;
+        const double k     = 1.25;
+
+        // 上升段解析积分
+        auto riseVol12 = [&](double tv) -> double {
+            double tr = std::min(tv, tPeak);
+            return PEF * (tr*tr*tr / (tPeak*tPeak) - tr*tr*tr*tr / (2*tPeak*tPeak*tPeak));
+        };
+        double vRise12 = riseVol12(tPeak);
+
+        // 衰减段解析积分
+        auto decayVol12 = [&](double tv) -> double {
+            double td = std::min(tv, tEnd);
+            return A / k * (std::exp(-k * tPeak) - std::exp(-k * td));
+        };
+
+        if (t <= tPeak) return riseVol12(t);
+        return vRise12 + decayVol12(t);
+    }
+    // ─────────────────────────────────────────────────────────────────────
+
+    // ── C13 解析积分（精确）───────────────────────────────────────────────
+    if (params.curveNumber == 13)
+    {
+        if (t <= 0.0) return 0.0;
+        const double PEF      = 1.597;
+        const double tPeak    = 0.205;
+        const double tStep    = 2.190;
+        const double tEnd     = 2.310;
+        const double flowStep = 0.670;
+
+        // 1. 上升段积分
+        auto riseVol13 = [&](double tv) -> double {
+            double tr = std::min(tv, tPeak);
+            return PEF * (tr*tr*tr / (tPeak*tPeak) - tr*tr*tr*tr / (2*tPeak*tPeak*tPeak));
+        };
+        double vRise13 = riseVol13(tPeak);
+
+        // 2. 线性衰减积分
+        auto linearVol13 = [&](double tv) -> double {
+            double td = std::min(tv, tStep);
+            double deltaT = td - tPeak;
+            double h = tStep - tPeak;
+            return PEF * deltaT - 0.5 * (PEF - flowStep) * deltaT * deltaT / h;
+        };
+        double vLinear13 = linearVol13(tStep);
+
+        // 3. 阶跃阶段积分
+        auto stepVol13 = [&](double tv) -> double {
+            if (tv <= tStep) return 0.0;
+            double ts = std::min(tv, tEnd);
+            double h = tEnd - tStep;
+            double p = (ts - tStep) / h;
+            return flowStep * (ts - tStep) * (1.0 - p * p / 3.0);
+        };
+
+        if (t <= tPeak) return riseVol13(t);
+        if (t <= tStep) return vRise13 + linearVol13(t);
+        return vRise13 + vLinear13 + stepVol13(t);
     }
     // ─────────────────────────────────────────────────────────────────────
 
