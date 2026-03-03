@@ -1,9 +1,9 @@
 #!/bin/bash
-IP="192.168.9.70"
+IP="192.168.0.241"
 PASS="szbaijie"
 USER="root"
-# Check both potential build paths, adjust as necessary if structure differs
-BUILD_PATH="../build-Pulmonary-helperboard_a133-Debug/Pulmonary"
+# Using the recently compiled binary in build-arm
+BUILD_PATH="./build-arm/Pulmonary"
 
 if [ ! -f "$BUILD_PATH" ]; then
     echo "Build artifact not found at $BUILD_PATH"

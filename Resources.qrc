@@ -74,5 +74,7 @@
         <file alias="nav_settings.png">Resources/image/nav/settings.png</file>
         <file alias="logo1.png">Resources/logo1.png</file>
         <file alias="splash.png">Resources/splash.png</file>
+        <file alias="lungs_icon.png">Resources/lungs_icon.png</file>
+        <file alias="erweima.png">Resources/erweima.png</file>
     </qresource>
 </RCC>

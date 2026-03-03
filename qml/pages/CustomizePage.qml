@@ -138,12 +138,29 @@ Item {
                 Item { Layout.fillWidth: true }
                 // current connection status chip
                 Rectangle {
-                    width: 140; height: 30; radius: 15
+                    width: 150; height: 32; radius: 16
                     color: wifiManager.connected ? "#2DCE89" : Theme.borderDark
-                    Row {
-                        anchors.centerIn: parent; spacing: 6
-                        Text { text: wifiManager.connected ? "📶" : "📵"; font.pixelSize: 14 }
-                        Text { text: wifiManager.connected ? wifiManager.currentSsid : "未连接"; color: "white"; font.bold: true; font.pixelSize: 12 }
+                    RowLayout {
+                        anchors.centerIn: parent; spacing: 8
+                        // WiFi Icon (Drawing)
+                        Item {
+                            width: 18; height: 14
+                            Row {
+                                anchors.fill: parent; spacing: 2
+                                Rectangle { width: 3; height: 4; radius: 1; color: "white"; anchors.bottom: parent.bottom; opacity: wifiManager.connected ? 1.0 : 0.4 }
+                                Rectangle { width: 3; height: 7; radius: 1; color: "white"; anchors.bottom: parent.bottom; opacity: wifiManager.connected ? 1.0 : 0.4 }
+                                Rectangle { width: 3; height: 10; radius: 1; color: "white"; anchors.bottom: parent.bottom; opacity: wifiManager.connected ? 1.0 : 0.4 }
+                                Rectangle { width: 3; height: 14; radius: 1; color: "white"; anchors.bottom: parent.bottom; opacity: wifiManager.connected ? 1.0 : 0.4 }
+                            }
+                            // Crossed Circle if disconnected
+                            Rectangle {
+                                anchors.centerIn: parent; visible: !wifiManager.connected
+                                width: 14; height: 14; radius: 7; color: "transparent"
+                                border.color: "#FF4D4D"; border.width: 2
+                                Rectangle { anchors.centerIn: parent; width: 12; height: 2; color: "#FF4D4D"; rotation: 45 }
+                            }
+                        }
+                        Text { text: wifiManager.connected ? wifiManager.currentSsid : "未连接"; color: "white"; font.bold: true; font.pixelSize: 13 }
                     }
                 }
             }
@@ -194,11 +211,23 @@ Item {
                         Text { text: "可用网络"; color: Theme.textMuted; font.pixelSize: 13; font.weight: Font.Medium }
                         Item { Layout.fillWidth: true }
                         Rectangle {
-                            width: 90; height: 32; radius: 8
+                            width: 100; height: 32; radius: 8
                             color: Theme.primaryColor
-                            Row { anchors.centerIn: parent; spacing: 6
-                                Text { text: wifiManager.scanning ? "⏳" : "🔍"; font.pixelSize: 13 }
-                                Text { text: wifiManager.scanning ? "扫描中..." : "扫描"; color: "white"; font.bold: true; font.pixelSize: 12 }
+                            Row { anchors.centerIn: parent; spacing: 8
+                                // Scan/Wait Icon
+                                Item {
+                                    width: 14; height: 14
+                                    visible: !wifiManager.scanning
+                                    Rectangle { width: 10; height: 10; radius: 5; border.color: "white"; border.width: 1.5; color: "transparent" }
+                                    Rectangle { width: 6; height: 1.5; color: "white"; rotation: 45; x: 8; y: 8 }
+                                }
+                                Rectangle {
+                                    width: 12; height: 12; radius: 6; color: "transparent"
+                                    border.color: "white"; border.width: 2
+                                    visible: wifiManager.scanning
+                                    RotationAnimation on rotation { from: 0; to: 360; duration: 1000; loops: Animation.Infinite; running: wifiManager.scanning }
+                                }
+                                Text { text: wifiManager.scanning ? "刷新中..." : "扫描"; color: "white"; font.bold: true; font.pixelSize: 12 }
                             }
                             MouseArea { anchors.fill: parent; enabled: !wifiManager.scanning; onClicked: wifiManager.scan() }
                         }
@@ -216,13 +245,21 @@ Item {
                             RowLayout {
                                 anchors { fill: parent; margins: 12 }
                                 // Signal bars icon
-                                Text {
-                                    text: model.signal > 70 ? "▓▓▓▓" : model.signal > 40 ? "▓▓▓░" : "▓▓░░"
-                                    color: model.signal > 70 ? "#2DCE89" : model.signal > 40 ? "#FF9F43" : "#FF4D4D"
-                                    font.pixelSize: 12
+                                Row {
+                                    spacing: 2; width: 22; height: 13
+                                    Rectangle { width: 3; height: 4; radius: 1; anchors.bottom: parent.bottom; color: model.signal > 0 ? (model.signal > 40 ? "#2DCE89" : "#FF9F43") : Theme.borderDark }
+                                    Rectangle { width: 3; height: 7; radius: 1; anchors.bottom: parent.bottom; color: model.signal > 30 ? (model.signal > 40 ? "#2DCE89" : "#FF9F43") : Theme.borderDark }
+                                    Rectangle { width: 3; height: 10; radius: 1; anchors.bottom: parent.bottom; color: model.signal > 60 ? "#2DCE89" : Theme.borderDark }
+                                    Rectangle { width: 3; height: 13; radius: 1; anchors.bottom: parent.bottom; color: model.signal > 85 ? "#2DCE89" : Theme.borderDark }
                                 }
                                 Text { text: model.ssid; color: Theme.textMain; font.bold: model.active; font.pixelSize: 14; Layout.fillWidth: true }
-                                Text { text: model.secure ? "🔒" : "🔓"; font.pixelSize: 13 }
+                                // Lock Icon
+                                Item {
+                                    width: 14; height: 14
+                                    visible: model.secure
+                                    Rectangle { y: 6; width: 12; height: 8; radius: 1; color: Theme.textMuted }
+                                    Rectangle { x: 3; width: 6; height: 7; radius: 3; color: "transparent"; border.color: Theme.textMuted; border.width: 1.5 }
+                                }
                                 Text { text: model.signal + "%"; color: Theme.textMuted; font.pixelSize: 12; width: 38 }
                                 Rectangle {
                                     width: model.active ? 60 : 50; height: 28; radius: 6
@@ -282,19 +319,23 @@ Item {
                         Rectangle {
                             width: 64; height: 64; radius: 16
                             color: Theme.primaryColor
-                            Text { anchors.centerIn: parent; text: "🫁"; font.pixelSize: 32 }
+                            Image {
+                                anchors.centerIn: parent
+                                width: 44; height: 44
+                                source: "qrc:/lungs_icon.png"
+                                fillMode: Image.PreserveAspectFit
+                            }
                         }
                         ColumnLayout {
                             spacing: 4
-                            Text { text: "肺功能模拟仪"; color: Theme.textMain; font.bold: true; font.pixelSize: 22 }
-                            Text { text: "Pulmonary Simulator"; color: Theme.textMuted; font.pixelSize: 13 }
+                            Text { text: "标准呼吸模拟器"; color: Theme.textMain; font.bold: true; font.pixelSize: 22 }
+                            Text { text: "Standard Breathing Simulator"; color: Theme.textMuted; font.pixelSize: 14 }
                         }
                         Item { Layout.fillWidth: true }
-                        Rectangle {
-                            width: 80; height: 34; radius: 8
-                            color: "#2618A9E6"
-                            border.color: Theme.primaryColor; border.width: 1
-                            Text { anchors.centerIn: parent; text: "v1.0.0"; color: Theme.primaryColor; font.bold: true; font.pixelSize: 16 }
+                        Image {
+                            width: 80; height: 80
+                            source: "qrc:/erweima.png"
+                            fillMode: Image.PreserveAspectFit
                         }
                     }
 
@@ -303,9 +344,9 @@ Item {
                     // Info rows
                     Repeater {
                         model: [
-                            { label: "软件版本",  value: "v2.0.1 " },
+                            { label: "软件版本",  value: "v2.0.3 " },
                             { label: "公司名称",  value: "四川淯源仪器有限公司" },
-                            { label: "联系电话",  value: "17002812306 17381804496" }
+                            { label: "联系电话",  value: "17002812306/17381804496" }
                         ]
                         RowLayout {
                             Layout.fillWidth: true

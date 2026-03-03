@@ -1,43 +1,36 @@
-# C++ objects and libs
-*.slo
-*.lo
+# Qt/C++ builds
+build*/
 *.o
+*.obj
 *.a
-*.la
-*.lai
+*.lib
 *.so
 *.so.*
 *.dll
-*.dylib
-
-# Qt-es
-/.qmake.cache
-/.qmake.stash
-*.pro.user
-*.pro.user.*
-*.qconfig
-*.qmodules
-*.qmove
-*.qto
-.qmake.conf
-.qmake.stash
-Makefile*
-build/
-*.Debug
-*.Release
-object_script.*
-
-# Qt-generated sources
-moc_*.cpp
-ui_*.h
-qrc_*.cpp
-
-# QtCreator
-*.autosave
-
-# VS Code
-.vscode/
-
-# Executables
-Pulmonary
 *.exe
+moc_*
+ui_*
+qrc_*
+Makefile*
+*.log
+*.txt
+
+# Build artifacts and logs
+*.log
+*.txt
+*.txt.*
+compile_full*
+debug_out.txt
+makefile_check.txt
+find_binary.txt
+
+# Docker toolchain (Crucial to ignore)
+docker/toolchain.tar.gz
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# User specific scripts (optional, but keeping them untracked is safer)
+# deploy_*.sh
+# build-arm/

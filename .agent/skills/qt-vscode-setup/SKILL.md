@@ -70,7 +70,54 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 }
 ```
 
-## 3. 调试配置 (.vscode/launch.json)
+## 3. 任务配置 (.vscode/tasks.json)
+
+为了实现一键编译（支持本地 Windows 和 ARM Docker），建议配置如下任务：
+
+```json
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Windows: Configure",
+            "type": "shell",
+            "command": "C:\\Qt\\Tools\\CMake_64\\bin\\cmake.exe",
+            "args": [
+                "-S", "${workspaceFolder}", "-B", "${workspaceFolder}/build",
+                "-G", "MinGW Makefiles",
+                "-DCMAKE_BUILD_TYPE=Debug",
+                "-DCMAKE_PREFIX_PATH=C:/Qt/5.15.2/mingw81_32",
+                "-DCMAKE_C_COMPILER=C:/Qt/Tools/mingw810_32/bin/gcc.exe",
+                "-DCMAKE_CXX_COMPILER=C:/Qt/Tools/mingw810_32/bin/g++.exe",
+                " -DCMAKE_MAKE_PROGRAM=C:/Qt/Tools/mingw810_32/bin/mingw32-make.exe"
+            ],
+            "options": {
+                "env": { "PATH": "C:\\Qt\\Tools\\mingw810_32\\bin;${env:PATH}" }
+            }
+        },
+        {
+            "label": "Windows: Build (Local MinGW)",
+            "type": "shell",
+            "command": "C:\\Qt\\Tools\\CMake_64\\bin\\cmake.exe",
+            "args": [ "--build", "${workspaceFolder}/build", "-j", "10" ],
+            "options": {
+                "env": { "PATH": "C:\\Qt\\Tools\\mingw810_32\\bin;C:\\Qt\\5.15.2\\mingw81_32\\bin;${env:PATH}" }
+            },
+            "group": { "kind": "build", "isDefault": true },
+            "dependsOn": [ "Windows: Configure" ]
+        },
+        {
+            "label": "ARM: Build (Docker A133)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [ "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/build-arm.ps1" ],
+            "group": { "kind": "build", "isDefault": false }
+        }
+    ]
+}
+```
+
+## 4. 调试配置 (.vscode/launch.json)
 
 确保 `F5` 调试时能够找到 Qt 运行所需的 DLL：
 
