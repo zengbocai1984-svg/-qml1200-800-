@@ -15,7 +15,7 @@ Item {
     property var curveData: []
     property var curveParams: ({FVC: 0, FEV1: 0, PEF: 0, FEF2575: 0})
     property double minX: 0
-    property double maxX: 12
+    property double maxX: 18
     property double minY: -5
     property double maxY: 15
     property bool isRunning: false

@@ -58,9 +58,7 @@ void AppController::startMotor(int type, int param)
     m_currentTime = 0.0;
     
     if (type == 26) {
-        ATS26CurveGenerator gen;
-        CurveParamsATS26 params = gen.getCurveParams(param);
-        m_totalSimTime = 12.0; // ATS-26 is normalized to ~12s
+        m_totalSimTime = 18.0; // ATS-26 延长到 18s 以包含 11s 潮汐呼吸
     } else if (type == 13) {
         C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
         m_totalSimTime = C1C13CurveGenerator::getExpirationStartTime(params) + params.totalTime;
@@ -194,11 +192,11 @@ QVariantList AppController::getATS26PreviewData(int waveIndex, int mode)
 
     // mode: 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time
     if (mode == 0) {
-        data = gen.generateFlowTimeData(waveIndex + 1, 0.0, 12.0, 0.05);
+        data = gen.generateFlowTimeData(waveIndex + 1, 0.0, 18.0, 0.05);
     } else if (mode == 1) {
-        data = gen.generateFlowVolumeData(waveIndex + 1, 0.0, 12.0, 0.05);
+        data = gen.generateFlowVolumeData(waveIndex + 1, 0.0, 18.0, 0.05);
     } else {
-        data = gen.generateVolumeTimeData(waveIndex + 1, 0.0, 12.0, 0.05);
+        data = gen.generateVolumeTimeData(waveIndex + 1, 0.0, 18.0, 0.05);
     }
 
     for (const auto& point : data) {

@@ -336,31 +336,25 @@ double ATS26CurveGenerator::calculateFlow (int curveNumber, double time)
     double                     decay       = params.decay;
 
     // 波形时间参数
-    const double EXP_START = 6.0; // 呼气开始时间
+    const double EXP_START = 12.0; // 呼气开始时间（增加潮汐呼吸时长）
     double       peakTime  = EXP_START + riseTimeSec;
 
-    // ========== 1. 前段波浪线 (0 - 5.0s) ==========
+    // ========== 1. 前段波浪线 (0 - 11.0s) ==========
     // 模拟正常呼吸的潮气量波动
-    if (time < 5.0)
+    // 周期 2.0s: sin(2π×11/2) = sin(11π) = 0，11s 时恰好回到零点，无需 fade 逻辑
+    if (time < 11.0)
     {
-        double period    = 1.2;  // 周期1.2秒
-        double amplitude = 0.35; // 振幅±0.35 L/s
+        double period    = 2.0;  // 周期 2.0 秒
+        double amplitude = 0.5;  // 振幅 ±0.5 L/s
         double wave      = amplitude * sin (2 * M_PI * time / period);
-
-        // 在接近5.0s时平滑过渡到负值（准备深吸气）
-        if (time > 4.0)
-        {
-            double fade = (time - 4.0) / 1.0;
-            wave        = wave * (1 - fade) - 0.3 * fade;
-        }
         return wave;
     }
 
-    // ========== 2. 深吸气段 (5.0 - 6.0s) ==========
+    // ========== 2. 深吸气段 (11.0 - 12.0s) ==========
     // 模拟用力吸气到肺总量 - 使用平滑的正弦函数
-    if (time >= 5.0 && time < EXP_START)
+    if (time >= 11.0 && time < EXP_START)
     {
-        double tNorm    = (time - 5.0) / 1.0; // 归一化到 [0, 1]
+        double tNorm    = (time - 11.0) / 1.0; // 归一化到 [0, 1]
         double sineWave = sin (M_PI * tNorm);
 
         // 深度调制: 最大深度 2.5 L/s 的负向偏移
@@ -450,14 +444,14 @@ double ATS26CurveGenerator::calculateVolumeFromFlow (int curveNumber, double sta
 
 double ATS26CurveGenerator::getExpirationStartTime (int curveNumber, double timeStep)
 {
-    // 呼气起始点固定在6.0秒
-    return 6.0;
+    // 呼气起始点移动到12.0秒，以包含约11秒的潮汐呼吸
+    return 12.0;
 }
 
 double ATS26CurveGenerator::calculateFVC (int curveNumber, double timeStep)
 {
     double expirationStart = getExpirationStartTime (curveNumber, timeStep);
-    return calculateVolumeFromFlow (curveNumber, expirationStart, 12.0, timeStep);
+    return calculateVolumeFromFlow (curveNumber, expirationStart, 18.0, timeStep);
 }
 
 double ATS26CurveGenerator::calculateFEV1 (int curveNumber, double timeStep)
@@ -616,18 +610,18 @@ std::pair<std::pair<double, double>, std::pair<double, double>> ATS26CurveGenera
     CurveParamsATS26 params = getCurveParams (curveNumber);
 
     double minTime = 0.0;
-    double maxTime = 12.0;
-    double minFlow = -3.5;             // 深吸气段最低约-2.8
-    double maxFlow = params.PEF * 1.1; // 留10%余量
+    double maxTime = 18.0; // 增加显示时长
+    double minFlow = -3.5;
+    double maxFlow = params.PEF * 1.1;
 
     return std::make_pair (std::make_pair (minTime, maxTime), std::make_pair (minFlow, maxFlow));
 }
 
 std::pair<std::pair<double, double>, std::pair<double, double>> ATS26CurveGenerator::getAutoScaleRange (int curveNumber, double marginPercent)
 {
-    auto data = generateFlowTimeData (curveNumber, 0.0, 12.0, 0.01);
+    auto data = generateFlowTimeData (curveNumber, 0.0, 18.0, 0.01);
 
-    double minX = 0.0, maxX = 12.0;
+    double minX = 0.0, maxX = 18.0;
     double minY = 0.0, maxY = 0.0;
 
     for (const auto &point : data)
