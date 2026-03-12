@@ -1,0 +1,100 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "ARM: Build (Docker A133)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/build-arm.ps1"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            },
+            "problemMatcher": [],
+            "detail": "使用 Docker 容器交叉编译 Pulmonary ARM64 版本"
+        },
+        {
+            "label": "ARM: Clean & Build (Docker)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                "$env:CLEAN_BUILD=1; .\\build-arm.ps1"
+            ],
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "Windows: Build (Local MinGW)",
+            "type": "shell",
+            "command": "C:\\Qt\\Tools\\CMake_64\\bin\\cmake.exe",
+            "args": [
+                "--build",
+                "${workspaceFolder}/build",
+                "--config",
+                "Debug",
+                "--target",
+                "all",
+                "-j",
+                "10"
+            ],
+            "options": {
+                "env": {
+                    "PATH": "C:\\Qt\\Tools\\mingw810_32\\bin;C:\\Qt\\5.15.2\\mingw81_32\\bin;${env:PATH}"
+                }
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "dependsOn": [
+                "Windows: Configure"
+            ],
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "detail": "使用本地 Qt 5.15.2 MinGW 32-bit 构建 Windows 调试版本"
+        },
+        {
+            "label": "Windows: Configure",
+            "type": "shell",
+            "command": "C:\\Qt\\Tools\\CMake_64\\bin\\cmake.exe",
+            "args": [
+                "-S",
+                "${workspaceFolder}",
+                "-B",
+                "${workspaceFolder}/build",
+                "-G",
+                "MinGW Makefiles",
+                "-DCMAKE_BUILD_TYPE=Debug",
+                "-DCMAKE_PREFIX_PATH=C:\\Qt\\5.15.2\\mingw81_32",
+                "-DCMAKE_C_COMPILER=C:\\Qt\\Tools\\mingw810_32\\bin\\gcc.exe",
+                "-DCMAKE_CXX_COMPILER=C:\\Qt\\Tools\\mingw810_32\\bin\\g++.exe",
+                "-DCMAKE_MAKE_PROGRAM=C:\\Qt\\Tools\\mingw810_32\\bin\\mingw32-make.exe"
+            ],
+            "options": {
+                "env": {
+                    "PATH": "C:\\Qt\\Tools\\mingw810_32\\bin;C:\\Qt\\Tools\\CMake_64\\bin;${env:PATH}"
+                }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Windows: Run Pulmonary",
+            "type": "process",
+            "command": "${workspaceFolder}/build/Pulmonary.exe",
+            "dependsOn": [
+                "Windows: Build (Local MinGW)"
+            ],
+            "group": "test",
+            "problemMatcher": []
+        }
+    ]
+}

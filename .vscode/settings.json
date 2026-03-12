@@ -1,0 +1,11 @@
+{
+    "cmake.buildDirectory": "${workspaceFolder}/build",
+    "cmake.generator": "MinGW Makefiles",
+    "cmake.configureOnOpen": true,
+    "cmake.cmakePath": "C:\\Qt\\Tools\\CMake_64\\bin\\cmake.exe",
+    "cmake.configureSettings": {
+        "CMAKE_PREFIX_PATH": "C:/Qt/5.15.2/mingw81_32",
+        "CMAKE_C_COMPILER": "C:/Qt/Tools/mingw810_32/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "C:/Qt/Tools/mingw810_32/bin/g++.exe"
+    }
+}

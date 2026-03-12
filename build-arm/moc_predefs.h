@@ -247,9 +247,7 @@
 #define __FLT_DENORM_MIN__ 1.40129846432481707092372958328991613e-45F
 #define __INT8_MAX__ 0x7f
 #define __UINT_FAST32_TYPE__ long unsigned int
-#define _GTHREAD_USE_RECURSIVE_MUTEX_INIT_FUNC 1
 #define __CHAR32_TYPE__ unsigned int
-#define _GTHREAD_USE_MUTEX_INIT_FUNC 1
 #define __FLT_MAX__ 3.40282346638528859811704183484516925e+38F
 #define __FP_FAST_FMA 1
 #define __cpp_constexpr 200704
@@ -272,7 +270,6 @@
 #define __PTRDIFF_TYPE__ long int
 #define __ATOMIC_SEQ_CST 5
 #define __UINT32_TYPE__ unsigned int
-#define __STDC_LIMIT_MACROS 1
 #define __UINTPTR_TYPE__ long unsigned int
 #define __DEC64_SUBNORMAL_MIN__ 0.000000000000001E-383DD
 #define __DEC128_MANT_DIG__ 34

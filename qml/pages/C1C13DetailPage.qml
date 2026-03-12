@@ -9,11 +9,16 @@ Item {
     height: 800
 
     property int waveIndex: 0
-    property string waveTitle: "CURVE " + (waveIndex < 9 ? "0"+(waveIndex+1) : (waveIndex+1))
+    property string waveTitle: "CURVE " + (waveIndex < 9 ? "0" + (waveIndex + 1) : (waveIndex + 1))
     property int chartMode: 0 // 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time
 
     property var curveData: []
-    property var curveParams: ({FVC: 0, FEV1: 0, PEF: 0, FEF2575: 0})
+    property var curveParams: ({
+            FVC: 0,
+            FEV1: 0,
+            PEF: 0,
+            FEF2575: 0
+        })
     property double minX: 0
     property double maxX: 15
     property double minY: -5
@@ -22,43 +27,54 @@ Item {
     property double currentTime: appCore ? appCore.currentTime : 0
 
     onCurrentTimeChanged: {
-        if (isRunning) canvas.requestPaint()
+        if (isRunning)
+            canvas.requestPaint();
     }
 
     function updateCurveData() {
-        if (!appCore) return
-        var data = appCore.getC1C13PreviewData(waveIndex, chartMode)
-        if (!data || data.length === 0) return
-        curveData = data
-        curveParams = appCore.getC1C13CurveParams(waveIndex)
-        
+        if (!appCore)
+            return;
+        var data = appCore.getC1C13PreviewData(waveIndex, chartMode);
+        if (!data || data.length === 0)
+            return;
+        curveData = data;
+        curveParams = appCore.getC1C13CurveParams(waveIndex);
+
         var vMinX = 0, vMaxX = 0;
         var vMinY = 0, vMaxY = 0;
-        
+
         if (curveData.length > 0) {
-            vMinX = curveData[0].x; vMaxX = curveData[0].x;
-            vMinY = curveData[0].y; vMaxY = curveData[0].y;
+            vMinX = curveData[0].x;
+            vMaxX = curveData[0].x;
+            vMinY = curveData[0].y;
+            vMaxY = curveData[0].y;
         }
 
         for (var i = 0; i < curveData.length; i++) {
-            var pt = curveData[i]
-            if (pt.x < vMinX) vMinX = pt.x
-            if (pt.x > vMaxX) vMaxX = pt.x
-            if (pt.y < vMinY) vMinY = pt.y
-            if (pt.y > vMaxY) vMaxY = pt.y
+            var pt = curveData[i];
+            if (pt.x < vMinX)
+                vMinX = pt.x;
+            if (pt.x > vMaxX)
+                vMaxX = pt.x;
+            if (pt.y < vMinY)
+                vMinY = pt.y;
+            if (pt.y > vMaxY)
+                vMaxY = pt.y;
         }
-        
-        if (isRunning && chartMode !== 1 && currentTime > vMaxX) vMaxX = currentTime
+
+        if (isRunning && chartMode !== 1 && currentTime > vMaxX)
+            vMaxX = currentTime;
 
         var padX = Math.max((vMaxX - vMinX) * 0.1, 0.5);
         var padY = Math.max((vMaxY - vMinY) * 0.1, 0.5);
-        
+
         if (chartMode === 1) { // Flow-Volume
             var maxAbsX = Math.max(Math.abs(vMinX), Math.abs(vMaxX));
-            if (maxAbsX < 0.1) maxAbsX = 5.0; // fallback
+            if (maxAbsX < 0.1)
+                maxAbsX = 5.0; // fallback
             minX = -maxAbsX - padX;
             maxX = maxAbsX + padX;
-            
+
             minY = Math.min(vMinY, 0) - padY;
             maxY = Math.max(vMaxY, 0) + padY;
         } else {
@@ -67,8 +83,8 @@ Item {
             minY = Math.min(vMinY, 0) - padY;
             maxY = Math.max(vMaxY, 0) + padY;
         }
-        
-        canvas.requestPaint()
+
+        canvas.requestPaint();
     }
 
     onChartModeChanged: updateCurveData()
@@ -77,7 +93,7 @@ Item {
     Connections {
         target: appCore
         function onSimulationFinished() {
-            isRunning = false
+            isRunning = false;
         }
     }
 
@@ -98,11 +114,21 @@ Item {
             spacing: 20
 
             Rectangle {
-                width: 48; height: 48; radius: 24
+                width: 48
+                height: 48
+                radius: 24
                 color: Theme.panelColor
                 border.color: Theme.borderDark
-                Text { anchors.centerIn: parent; text: "◀"; color: Theme.textMuted; font.pixelSize: 20 }
-                MouseArea { anchors.fill: parent; onClicked: detailPage.StackView.view.pop() }
+                Text {
+                    anchors.centerIn: parent
+                    text: "◀"
+                    color: Theme.textMuted
+                    font.pixelSize: 20
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: detailPage.StackView.view.pop()
+                }
             }
 
             Text {
@@ -120,21 +146,34 @@ Item {
                 color: Theme.primaryColor
             }
 
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
 
             RowLayout {
                 spacing: 4
                 Repeater {
                     model: ["流速 - 时间", "流速 - 容积", "容积 - 时间"]
                     Rectangle {
-                        Layout.preferredWidth: 100; Layout.preferredHeight: 32; radius: 16
+                        Layout.preferredWidth: 150
+                        Layout.preferredHeight: 32
+                        radius: 16
                         color: detailPage.chartMode === index ? Theme.primaryColor : "transparent"
                         border.color: detailPage.chartMode === index ? Theme.primaryColor : Theme.borderDark
+                        border.width: 1
+
                         Text {
-                            anchors.centerIn: parent; text: modelData
-                            color: detailPage.chartMode === index ? "white" : Theme.textMuted; font.pixelSize: 12
+                            anchors.centerIn: parent
+                            text: modelData
+                            color: detailPage.chartMode === index ? "white" : Theme.textMuted
+                            font.pixelSize: 20
+                            font.bold: detailPage.chartMode === index
                         }
-                        MouseArea { anchors.fill: parent; onClicked: detailPage.chartMode = index }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: detailPage.chartMode = index
+                        }
                     }
                 }
             }
@@ -147,17 +186,22 @@ Item {
 
             // CHART AREA
             Rectangle {
-                Layout.fillWidth: true; Layout.fillHeight: true
-                color: Theme.panelColor; radius: Theme.defaultRadius; border.color: Theme.borderDark
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: Theme.panelColor
+                radius: Theme.defaultRadius
+                border.color: Theme.borderDark
                 Item {
-                    anchors.fill: parent; anchors.margins: 20
+                    anchors.fill: parent
+                    anchors.margins: 20
                     Canvas {
                         id: canvas
                         anchors.fill: parent
                         onPaint: {
                             var ctx = getContext("2d");
                             ctx.clearRect(0, 0, width, height);
-                            if (!curveData || curveData.length < 2) return;
+                            if (!curveData || curveData.length < 2)
+                                return;
 
                             var rangeX = maxX - minX || 1;
                             var rangeY = maxY - minY || 1;
@@ -184,9 +228,10 @@ Item {
                             ctx.strokeStyle = "#4D4DFF";
                             ctx.globalAlpha = 0.5;
                             var hasLineDash = (typeof ctx.setLineDash === "function");
-                            if (hasLineDash) ctx.setLineDash([2, 4]);
+                            if (hasLineDash)
+                                ctx.setLineDash([2, 4]);
                             ctx.lineWidth = 1;
-                            
+
                             for (var tx = startTickX; tx <= maxX; tx += stepX) {
                                 var pxTick = (tx - minX) * width / rangeX;
                                 ctx.moveTo(pxTick, 0);
@@ -198,7 +243,8 @@ Item {
                                 ctx.lineTo(width, pyTick);
                             }
                             ctx.stroke();
-                            if (hasLineDash) ctx.setLineDash([]);
+                            if (hasLineDash)
+                                ctx.setLineDash([]);
                             ctx.globalAlpha = 1.0;
 
                             // 2. Draw Axes
@@ -207,7 +253,7 @@ Item {
                             ctx.lineWidth = 1;
                             var drawOrigY = originY >= 0 && originY <= height ? originY : (height - 20);
                             var drawOrigX = originX >= 0 && originX <= width ? originX : 20;
-                            
+
                             if (originY >= 0 && originY <= height) {
                                 ctx.moveTo(0, originY);
                                 ctx.lineTo(width, originY);
@@ -223,7 +269,7 @@ Item {
                             ctx.fillStyle = Theme.textMain;
                             ctx.strokeStyle = Theme.textMain;
                             ctx.beginPath();
-                            
+
                             ctx.textAlign = "center";
                             ctx.textBaseline = "top";
                             for (var tx2 = startTickX; tx2 <= maxX; tx2 += stepX) {
@@ -234,7 +280,7 @@ Item {
                                     ctx.fillText(Number(tx2.toFixed(2)).toString(), pxTick2, drawOrigY + 8);
                                 }
                             }
-                            
+
                             ctx.textAlign = "right";
                             ctx.textBaseline = "middle";
                             for (var ty2 = startTickY; ty2 <= maxY; ty2 += stepY) {
@@ -258,23 +304,27 @@ Item {
                                 var pt = curveData[i];
                                 var px = (pt.x - minX) * width / rangeX;
                                 var py = (maxY - pt.y) * height / rangeY;
-                                
-                                if (i === 0) ctx.moveTo(px, py);
-                                else ctx.lineTo(px, py);
+
+                                if (i === 0)
+                                    ctx.moveTo(px, py);
+                                else
+                                    ctx.lineTo(px, py);
                             }
                             ctx.stroke();
-                            
+
                             // Real-time cursor
                             if (detailPage.chartMode !== 1 && (isRunning || currentTime > 0)) {
                                 var curX = (currentTime - minX) * width / rangeX;
                                 ctx.beginPath();
                                 ctx.strokeStyle = Theme.accentGreen;
                                 ctx.lineWidth = 1;
-                                if (hasLineDash) ctx.setLineDash([5, 5]);
+                                if (hasLineDash)
+                                    ctx.setLineDash([5, 5]);
                                 ctx.moveTo(curX, 0);
                                 ctx.lineTo(curX, height);
                                 ctx.stroke();
-                                if (hasLineDash) ctx.setLineDash([]);
+                                if (hasLineDash)
+                                    ctx.setLineDash([]);
                             }
                         }
                     }
@@ -283,29 +333,60 @@ Item {
 
             // UNIFIED CONTROL BAR
             Rectangle {
-                Layout.fillWidth: true; Layout.preferredHeight: 120
-                color: Theme.panelColor; radius: Theme.defaultRadius; border.color: Theme.borderDark
+                Layout.fillWidth: true
+                Layout.preferredHeight: 120
+                color: Theme.panelColor
+                radius: Theme.defaultRadius
+                border.color: Theme.borderDark
                 RowLayout {
-                    anchors.fill: parent; anchors.margins: 24; spacing: 24
+                    anchors.fill: parent
+                    anchors.margins: 24
+                    spacing: 24
                     RowLayout {
                         spacing: 48
                         ColumnLayout {
                             spacing: 8
-                            Text { text: "FVC (L)"; color: Theme.textMuted }
-                            Text { text: curveParams.FVC.toFixed(2); font.bold: true; font.pixelSize: 24; color: Theme.textMain }
+                            Text {
+                                text: "FVC (L)"
+                                color: Theme.textMuted
+                            }
+                            Text {
+                                text: curveParams.FVC.toFixed(2)
+                                font.bold: true
+                                font.pixelSize: 24
+                                color: Theme.textMain
+                            }
                         }
                         ColumnLayout {
                             spacing: 8
-                            Text { text: "PEF (L/s)"; color: Theme.textMuted }
-                            Text { text: curveParams.PEF.toFixed(2); font.bold: true; font.pixelSize: 24; color: Theme.textMain }
+                            Text {
+                                text: "PEF (L/s)"
+                                color: Theme.textMuted
+                            }
+                            Text {
+                                text: curveParams.PEF.toFixed(2)
+                                font.bold: true
+                                font.pixelSize: 24
+                                color: Theme.textMain
+                            }
                         }
                         ColumnLayout {
                             spacing: 8
-                            Text { text: "FEV1 (L)"; color: Theme.textMuted }
-                            Text { text: curveParams.FEV1.toFixed(2); font.bold: true; font.pixelSize: 24; color: Theme.textMain }
+                            Text {
+                                text: "FEV1 (L)"
+                                color: Theme.textMuted
+                            }
+                            Text {
+                                text: curveParams.FEV1.toFixed(2)
+                                font.bold: true
+                                font.pixelSize: 24
+                                color: Theme.textMain
+                            }
                         }
                     }
-                    Item { Layout.fillWidth: true } // Push buttons to the right
+                    Item {
+                        Layout.fillWidth: true
+                    } // Push buttons to the right
 
                     // ACTIONS AREA: START, STOP, RESET
                     RowLayout {
@@ -319,11 +400,16 @@ Item {
                             Layout.fillHeight: true
                             radius: height / 2
                             scale: startMouseArea.pressed ? 0.94 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
-                            
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: 150
+                                    easing.type: Easing.OutBack
+                                }
+                            }
+
                             color: isRunning ? Theme.accentGreen : Theme.primaryColor
                             opacity: startMouseArea.pressed ? 0.85 : 1.0
-                            
+
                             Rectangle {
                                 anchors.fill: parent
                                 radius: parent.radius
@@ -336,8 +422,9 @@ Item {
                                 id: startMouseArea
                                 anchors.fill: parent
                                 onClicked: {
-                                    if(appCore) appCore.startMotor(13, waveIndex + 1)
-                                    isRunning = true
+                                    if (appCore)
+                                        appCore.startMotor(13, waveIndex + 1);
+                                    isRunning = true;
                                 }
                             }
 
@@ -345,19 +432,37 @@ Item {
                                 anchors.centerIn: parent
                                 spacing: 10
                                 Canvas {
-                                    Layout.preferredWidth: 18; Layout.preferredHeight: 18
+                                    Layout.preferredWidth: 18
+                                    Layout.preferredHeight: 18
                                     onPaint: {
-                                        var ctx = getContext("2d"); ctx.reset();
+                                        var ctx = getContext("2d");
+                                        ctx.reset();
                                         ctx.fillStyle = isRunning ? Theme.textDark : "white";
-                                        if (isRunning) { ctx.arc(9, 9, 6, 0, Math.PI * 2); ctx.fill(); } 
-                                        else { ctx.beginPath(); ctx.moveTo(4, 3); ctx.lineTo(15, 9); ctx.lineTo(4, 15); ctx.closePath(); ctx.fill(); }
+                                        if (isRunning) {
+                                            ctx.arc(9, 9, 6, 0, Math.PI * 2);
+                                            ctx.fill();
+                                        } else {
+                                            ctx.beginPath();
+                                            ctx.moveTo(4, 3);
+                                            ctx.lineTo(15, 9);
+                                            ctx.lineTo(4, 15);
+                                            ctx.closePath();
+                                            ctx.fill();
+                                        }
                                     }
-                                    Connections { target: startBtn; function onColorChanged() { startBtn.children[2].children[0].requestPaint() } }
+                                    Connections {
+                                        target: startBtn
+                                        function onColorChanged() {
+                                            startBtn.children[2].children[0].requestPaint();
+                                        }
+                                    }
                                 }
-                                Text { 
+                                Text {
                                     text: isRunning ? "运行中" : "开始"
                                     color: isRunning ? Theme.textDark : "white"
-                                    font.bold: true; font.pixelSize: 18; font.family: Theme.fontFamily
+                                    font.bold: true
+                                    font.pixelSize: 18
+                                    font.family: Theme.fontFamily
                                 }
                             }
                         }
@@ -369,23 +474,34 @@ Item {
                             Layout.fillHeight: true
                             radius: height / 2
                             scale: stopMouseArea.pressed ? 0.94 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: 150
+                                    easing.type: Easing.OutBack
+                                }
+                            }
                             color: stopMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
                             border.color: isRunning ? "#FF4D4F" : Theme.textMuted
                             border.width: 1.5
-                            
+
                             MouseArea {
                                 id: stopMouseArea
                                 anchors.fill: parent
                                 onClicked: {
-                                    if(appCore) appCore.stopMotor()
-                                    isRunning = false
+                                    if (appCore)
+                                        appCore.stopMotor();
+                                    isRunning = false;
                                 }
                             }
                             RowLayout {
                                 anchors.centerIn: parent
                                 spacing: 10
-                                Rectangle { width: 14; height: 14; radius: 2; color: isRunning ? "#FF4D4F" : Theme.textMuted }
+                                Rectangle {
+                                    width: 14
+                                    height: 14
+                                    radius: 2
+                                    color: isRunning ? "#FF4D4F" : Theme.textMuted
+                                }
                                 Text {
                                     text: "停止"
                                     color: isRunning ? "#FF4D4F" : Theme.textMuted
@@ -401,30 +517,45 @@ Item {
                             Layout.fillHeight: true
                             radius: height / 2
                             scale: resetMouseArea.pressed ? 0.94 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: 150
+                                    easing.type: Easing.OutBack
+                                }
+                            }
                             color: resetMouseArea.pressed ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
                             border.color: Theme.textMuted
                             border.width: 1.5
-                            
+
                             MouseArea {
                                 id: resetMouseArea
                                 anchors.fill: parent
                                 onClicked: {
-                                    isRunning = false
-                                    if(appCore) appCore.requestCalibration()
+                                    isRunning = false;
+                                    if (appCore)
+                                        appCore.requestCalibration();
                                 }
                             }
                             RowLayout {
                                 anchors.centerIn: parent
                                 spacing: 10
                                 Canvas {
-                                    width: 18; height: 18
+                                    width: 18
+                                    height: 18
                                     onPaint: {
-                                        var ctx = getContext("2d"); ctx.reset();
-                                        ctx.strokeStyle = Theme.textMuted; ctx.lineWidth = 2;
-                                        ctx.beginPath(); ctx.arc(9, 9, 6, -Math.PI/2, Math.PI); ctx.stroke();
-                                        ctx.fillStyle = Theme.textMuted; ctx.beginPath();
-                                        ctx.moveTo(9, 0); ctx.lineTo(13, 3); ctx.lineTo(9, 6); ctx.fill();
+                                        var ctx = getContext("2d");
+                                        ctx.reset();
+                                        ctx.strokeStyle = Theme.textMuted;
+                                        ctx.lineWidth = 2;
+                                        ctx.beginPath();
+                                        ctx.arc(9, 9, 6, -Math.PI / 2, Math.PI);
+                                        ctx.stroke();
+                                        ctx.fillStyle = Theme.textMuted;
+                                        ctx.beginPath();
+                                        ctx.moveTo(9, 0);
+                                        ctx.lineTo(13, 3);
+                                        ctx.lineTo(9, 6);
+                                        ctx.fill();
                                     }
                                 }
                                 Text {

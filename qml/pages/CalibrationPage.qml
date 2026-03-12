@@ -181,7 +181,7 @@ Item {
 
         // RIGHT COLUMN: Controls & Logs
         ColumnLayout {
-            Layout.preferredWidth: 350
+            Layout.preferredWidth: 230
             Layout.fillHeight: true
             spacing: 24
 
@@ -279,14 +279,14 @@ Item {
                         spacing: 8
                         // 前进
                         Rectangle {
-                            width: (parent.width - 24) / 4; height: 46; radius: 8
+                            width: (parent.width - 24) / 4; height: 64; radius: 8
                             scale: forwardMA.pressed ? 0.92 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150 } }
                             color: forwardMA.pressed ? Qt.darker("#2DCE89", 1.2) : "#2DCE89"
                             border.color: "#2DCE89"; border.width: 1
-                            Column { anchors.centerIn: parent; spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "◀"; color: "white"; font.pixelSize: 14; font.bold: true }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "前进"; color: "white"; font.pixelSize: 11; font.bold: true }
+                            Column { anchors.centerIn: parent; spacing: 4
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "◀"; color: "white"; font.pixelSize: 24; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "前进"; color: "white"; font.pixelSize: 14; font.bold: true }
                             }
                             MouseArea { 
                                 id: forwardMA
@@ -298,14 +298,14 @@ Item {
                         }
                         // 停止
                         Rectangle {
-                            width: (parent.width - 24) / 4; height: 46; radius: 8
+                            width: (parent.width - 24) / 4; height: 64; radius: 8
                             scale: stopMA.pressed ? 0.92 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150 } }
                             color: stopMA.pressed ? Qt.darker("#FF4D4D", 1.2) : "#FF4D4D"
                             border.color: "#FF4D4D"; border.width: 1
-                            Column { anchors.centerIn: parent; spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "■"; color: "white"; font.pixelSize: 14; font.bold: true }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "停止"; color: "white"; font.pixelSize: 11; font.bold: true }
+                            Column { anchors.centerIn: parent; spacing: 4
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "■"; color: "white"; font.pixelSize: 24; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "停止"; color: "white"; font.pixelSize: 14; font.bold: true }
                             }
                             MouseArea { 
                                 id: stopMA
@@ -315,14 +315,14 @@ Item {
                         }
                         // 后退
                         Rectangle {
-                            width: (parent.width - 24) / 4; height: 46; radius: 8
+                            width: (parent.width - 24) / 4; height: 64; radius: 8
                             scale: backMA.pressed ? 0.92 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150 } }
                             color: backMA.pressed ? Qt.darker("#FF9F43", 1.2) : "#FF9F43"
                             border.color: "#FF9F43"; border.width: 1
-                            Column { anchors.centerIn: parent; spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "▶"; color: "white"; font.pixelSize: 14; font.bold: true }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "后退"; color: "white"; font.pixelSize: 11; font.bold: true }
+                            Column { anchors.centerIn: parent; spacing: 4
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "▶"; color: "white"; font.pixelSize: 24; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "后退"; color: "white"; font.pixelSize: 14; font.bold: true }
                             }
                             MouseArea { 
                                 id: backMA
@@ -334,15 +334,15 @@ Item {
                         }
                         // 复位
                         Rectangle {
-                            width: (parent.width - 24) / 4; height: 46; radius: 8
+                            width: (parent.width - 24) / 4; height: 64; radius: 8
                             scale: resetMA.pressed ? 0.92 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150 } }
                             
                             color: resetMA.pressed ? Theme.primaryColor : Theme.backgroundColor
                             border.color: Theme.primaryColor; border.width: 1
-                            Column { anchors.centerIn: parent; spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "↻"; color: resetMA.pressed ? "white" : Theme.primaryColor; font.pixelSize: 16; font.bold: true }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "复位"; color: resetMA.pressed ? "white" : Theme.primaryColor; font.pixelSize: 11; font.bold: true }
+                            Column { anchors.centerIn: parent; spacing: 4
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "↻"; color: resetMA.pressed ? "white" : Theme.primaryColor; font.pixelSize: 26; font.bold: true }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "复位"; color: resetMA.pressed ? "white" : Theme.primaryColor; font.pixelSize: 14; font.bold: true }
                             }
                             MouseArea { 
                                 id: resetMA
@@ -365,28 +365,28 @@ Item {
                             width: parent.width
                             spacing: 10
                             Rectangle {
-                                width: (parent.width - 10) / 2; height: 46; radius: 8
+                                width: (parent.width - 10) / 2; height: 64; radius: 8
                                 scale: middleMA.pressed ? 0.92 : 1.0
                                 Behavior on scale { NumberAnimation { duration: 150 } }
                                 
                                 color: middleMA.pressed ? Theme.primaryColor : Theme.backgroundColor
                                 border.color: Theme.borderDark; border.width: 1
-                                Row { anchors.centerIn: parent; spacing: 6
-                                    Text { text: "🎯"; font.pixelSize: 14; color: middleMA.pressed ? "white" : Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
-                                    Text { text: "移至中间"; color: middleMA.pressed ? "white" : Theme.textMain; font.bold: true; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                                Row { anchors.centerIn: parent; spacing: 8
+                                    Text { text: "🎯"; font.pixelSize: 24; color: middleMA.pressed ? "white" : Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: "移至中间"; color: middleMA.pressed ? "white" : Theme.textMain; font.bold: true; font.pixelSize: 16; anchors.verticalCenter: parent.verticalCenter }
                                 }
                                 MouseArea { id: middleMA; anchors.fill: parent; onClicked: appCore.moveToMiddle() }
                             }
                             Rectangle {
-                                width: (parent.width - 10) / 2; height: 46; radius: 8
+                                width: (parent.width - 10) / 2; height: 64; radius: 8
                                 scale: testRunMA.pressed ? 0.92 : 1.0
                                 Behavior on scale { NumberAnimation { duration: 150 } }
                                 
                                 color: testRunMA.pressed ? Theme.primaryColor : Theme.backgroundColor
                                 border.color: Theme.borderDark; border.width: 1
-                                Row { anchors.centerIn: parent; spacing: 6
-                                    Text { text: "⚡"; font.pixelSize: 14; color: testRunMA.pressed ? "white" : Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
-                                    Text { text: "测试运行"; color: testRunMA.pressed ? "white" : Theme.textMain; font.bold: true; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                                Row { anchors.centerIn: parent; spacing: 8
+                                    Text { text: "⚡"; font.pixelSize: 24; color: testRunMA.pressed ? "white" : Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: "测试运行"; color: testRunMA.pressed ? "white" : Theme.textMain; font.bold: true; font.pixelSize: 16; anchors.verticalCenter: parent.verticalCenter }
                                 }
                                 MouseArea { id: testRunMA; anchors.fill: parent; onClicked: appCore.testRun() }
                             }
@@ -397,29 +397,28 @@ Item {
 
                     // Save button
                     Rectangle {
-                        Layout.fillWidth: true; height: 46; radius: 8
+                        Layout.fillWidth: true; height: 64; radius: 8
                         color: Theme.primaryColor; border.color: Theme.primaryColor; border.width: 1
-                        Row { anchors.centerIn: parent; spacing: 6
-                            Text { text: "💾"; font.pixelSize: 14; color: "white"; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: "保存配置"; color: "white"; font.bold: true; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                        Row { anchors.centerIn: parent; spacing: 8
+                            Text { text: "💾"; font.pixelSize: 24; color: "white"; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: "保存配置"; color: "white"; font.bold: true; font.pixelSize: 16; anchors.verticalCenter: parent.verticalCenter }
                         }
                         MouseArea { anchors.fill: parent; onClicked: appCore.saveCalibrationParams(params); onPressed: parent.scale = 0.97; onReleased: parent.scale = 1.0 }
                     }
 
-                    // Reload / Reset buttons row
                     Row {
                         Layout.fillWidth: true
                         spacing: 10
                         Rectangle {
-                            width: (parent.width - 10) / 2; height: 46; radius: 8
+                            width: (parent.width - 10) / 2; height: 64; radius: 8
                             color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
-                            Text { anchors.centerIn: parent; text: "重载配置"; color: Theme.textMain; font.bold: true; font.pixelSize: 13 }
+                            Text { anchors.centerIn: parent; text: "重载配置"; color: Theme.textMain; font.bold: true; font.pixelSize: 16 }
                             MouseArea { anchors.fill: parent; onClicked: params = appCore.getCalibrationParams(); onPressed: parent.scale = 0.97; onReleased: parent.scale = 1.0 }
                         }
                         Rectangle {
-                            width: (parent.width - 10) / 2; height: 46; radius: 8
+                            width: (parent.width - 10) / 2; height: 64; radius: 8
                             color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
-                            Text { anchors.centerIn: parent; text: "恢复默认"; color: Theme.textMain; font.bold: true; font.pixelSize: 13 }
+                            Text { anchors.centerIn: parent; text: "恢复默认"; color: Theme.textMain; font.bold: true; font.pixelSize: 16 }
                             MouseArea { 
                                 anchors.fill: parent 
                                 onClicked: {

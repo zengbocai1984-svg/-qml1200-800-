@@ -127,12 +127,16 @@ Item {
                         radius: 16
                         color: detailPage.chartMode === index ? Theme.primaryColor : "transparent"
                         border.color: detailPage.chartMode === index ? Theme.primaryColor : Theme.borderDark
+                        border.width: 1
+
                         Text {
                             anchors.centerIn: parent
                             text: modelData
                             color: detailPage.chartMode === index ? "white" : Theme.textMuted
-                            font.pixelSize: 16
+                            font.pixelSize: 20
+                            font.bold: detailPage.chartMode === index
                         }
+
                         MouseArea {
                             anchors.fill: parent
                             onClicked: detailPage.chartMode = index
