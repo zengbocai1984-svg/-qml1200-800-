@@ -54,6 +54,9 @@ public:
     Q_INVOKABLE void motorForward(int speed);
     Q_INVOKABLE void motorBackward(int speed);
     Q_INVOKABLE void motorReset();
+    Q_INVOKABLE void actuatorExtend();
+    Q_INVOKABLE void actuatorRetract();
+    Q_INVOKABLE void actuatorStop();
 
 signals:
     void connectionChanged(bool connected);
@@ -77,6 +80,9 @@ private:
     double  m_totalSimTime;
     int     m_currentWaveIndex;
     qint64  m_simStartTime;
+
+    bool setActuatorPins(int pl11Value, int pl10Value);
+    bool writeGpioValue(int gpioNumber, int value);
 };
 
 #endif // APPCONTROLLER_H

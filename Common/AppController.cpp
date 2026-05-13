@@ -15,6 +15,13 @@
 
 #include <QTimer>
 #include <QDateTime>
+#include <QFile>
+#include <QTextStream>
+
+namespace {
+const int GPIO_PL10 = 362;
+const int GPIO_PL11 = 363;
+}
 
 AppController::AppController(QObject *parent)
     : QObject(parent),
@@ -406,6 +413,78 @@ Q_INVOKABLE void AppController::motorReset()
     } else {
         qDebug() << "motorReset: 串口未连接";
     }
+}
+
+Q_INVOKABLE void AppController::actuatorExtend()
+{
+    qDebug() << "QML Request actuatorExtend";
+    if (setActuatorPins(1, 0)) {
+        emit calibrationLogAdded("推杆伸出: PL11=1, PL10=0");
+    } else {
+        emit calibrationLogAdded("推杆伸出失败: GPIO不可用");
+    }
+}
+
+Q_INVOKABLE void AppController::actuatorRetract()
+{
+    qDebug() << "QML Request actuatorRetract";
+    if (setActuatorPins(0, 1)) {
+        emit calibrationLogAdded("推杆收缩: PL11=0, PL10=1");
+    } else {
+        emit calibrationLogAdded("推杆收缩失败: GPIO不可用");
+    }
+}
+
+Q_INVOKABLE void AppController::actuatorStop()
+{
+    qDebug() << "QML Request actuatorStop";
+    if (setActuatorPins(0, 0)) {
+        emit calibrationLogAdded("推杆停止: PL11=0, PL10=0");
+    } else {
+        emit calibrationLogAdded("推杆停止失败: GPIO不可用");
+    }
+}
+
+bool AppController::setActuatorPins(int pl11Value, int pl10Value)
+{
+    const bool pl11Ok = writeGpioValue(GPIO_PL11, pl11Value);
+    const bool pl10Ok = writeGpioValue(GPIO_PL10, pl10Value);
+    return pl11Ok && pl10Ok;
+}
+
+bool AppController::writeGpioValue(int gpioNumber, int value)
+{
+    const QString gpioPath = QString("/sys/class/gpio/gpio%1").arg(gpioNumber);
+    const QString directionPath = gpioPath + "/direction";
+    const QString valuePath = gpioPath + "/value";
+
+    if (!QFile::exists(valuePath)) {
+        QFile exportFile("/sys/class/gpio/export");
+        if (!exportFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            qWarning() << "GPIO export unavailable:" << gpioNumber << exportFile.errorString();
+            return false;
+        }
+        QTextStream exportStream(&exportFile);
+        exportStream << gpioNumber;
+        exportFile.close();
+    }
+
+    QFile directionFile(directionPath);
+    if (directionFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        QTextStream directionStream(&directionFile);
+        directionStream << "out";
+        directionFile.close();
+    }
+
+    QFile valueFile(valuePath);
+    if (!valueFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        qWarning() << "GPIO value write failed:" << gpioNumber << valueFile.errorString();
+        return false;
+    }
+
+    QTextStream valueStream(&valueFile);
+    valueStream << (value ? "1" : "0");
+    return true;
 }
 
 #endif // APPCONTROLLER_CPP

@@ -352,6 +352,74 @@ Item {
                         }
                     }
 
+                    // ─── 推杆控制 ───────────────────
+                    Text { text: "推杆控制"; color: Theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium }
+
+                    Row {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            width: (parent.width - 16) / 3; height: 56; radius: 8
+                            scale: actuatorExtendMA.pressed ? 0.92 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            color: actuatorExtendMA.pressed ? Qt.darker("#3498DB", 1.2) : "#3498DB"
+                            border.color: "#3498DB"; border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "伸出"
+                                color: "white"
+                                font.bold: true
+                                font.pixelSize: 15
+                            }
+                            MouseArea {
+                                id: actuatorExtendMA
+                                anchors.fill: parent
+                                onClicked: appCore.actuatorExtend()
+                            }
+                        }
+
+                        Rectangle {
+                            width: (parent.width - 16) / 3; height: 56; radius: 8
+                            scale: actuatorRetractMA.pressed ? 0.92 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            color: actuatorRetractMA.pressed ? Qt.darker("#7B61FF", 1.2) : "#7B61FF"
+                            border.color: "#7B61FF"; border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "收缩"
+                                color: "white"
+                                font.bold: true
+                                font.pixelSize: 15
+                            }
+                            MouseArea {
+                                id: actuatorRetractMA
+                                anchors.fill: parent
+                                onClicked: appCore.actuatorRetract()
+                            }
+                        }
+
+                        Rectangle {
+                            width: (parent.width - 16) / 3; height: 56; radius: 8
+                            scale: actuatorStopMA.pressed ? 0.92 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            color: actuatorStopMA.pressed ? Qt.darker("#FF4D4D", 1.2) : "#FF4D4D"
+                            border.color: "#FF4D4D"; border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "停止"
+                                color: "white"
+                                font.bold: true
+                                font.pixelSize: 15
+                            }
+                            MouseArea {
+                                id: actuatorStopMA
+                                anchors.fill: parent
+                                onClicked: appCore.actuatorStop()
+                            }
+                        }
+                    }
+
                     Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderDark }
 
                     // ─── 其他操作 ───────────────────

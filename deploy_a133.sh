@@ -1,6 +1,6 @@
 #!/bin/bash
-# ?? 192.168.0.241 (A133)
-IP="192.168.0.241"
+# A133 board
+IP="192.168.0.207"
 PASS="szbaijie"
 USER="root"
 SSH="sshpass -p $PASS ssh -o StrictHostKeyChecking=no $USER@$IP"
@@ -8,10 +8,10 @@ SCP="sshpass -p $PASS scp -o StrictHostKeyChecking=no"
 
 echo "[1/5] ?? sshpass..."
 apt-get update > /dev/null 2>&1
-apt-get install -y sshpass > /dev/null 2>&1
+apt-get install -y sshpass openssh-client > /dev/null 2>&1
 
 echo "[2/5] ??????..."
-$SSH "mkdir -p /root/Pulmonary/bin /usr/helperboard/qt/lib/fonts"
+$SSH "killall -9 Pulmonary 2>/dev/null || true; killall -9 AR700 2>/dev/null || true; mkdir -p /root/Pulmonary/bin /usr/helperboard/qt/lib/fonts"
 
 echo "[3/5] ??????????..."
 $SCP /src/build-arm/Pulmonary $USER@$IP:/root/Pulmonary/bin/
@@ -41,8 +41,9 @@ export QT_QPA_FB_TSLIB=1
 
 cd /root/Pulmonary/bin
 echo \"[$(date)] Starting Pulmonary...\"
+killall -9 AR700 2>/dev/null
 killall -9 Pulmonary 2>/dev/null
-exec ./Pulmonary > /tmp/pulmonary.log 2>&1
+exec ./Pulmonary -platform linuxfb:fb=/dev/fb0 > /tmp/pulmonary.log 2>&1
 EOF
 chmod +x /root/run_pulmonary.sh"
 
