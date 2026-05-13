@@ -3,6 +3,7 @@
 #include "AppController.h"
 #include "ATS24CurveGenerator.h"
 #include "ATS26CurveGenerator.h"
+#include "ATS26HardcodedCurves.h"
 #include "C1C13CurveGenerator.h"
 #include <QDebug>
 #include <QVariantList>
@@ -17,10 +18,17 @@
 #include <QDateTime>
 #include <QFile>
 #include <QTextStream>
+#include <QSettings>
+#include <QElapsedTimer>
+#include <QThread>
+#include <QtGlobal>
+#include <cmath>
 
 namespace {
 const int GPIO_PL10 = 362;
 const int GPIO_PL11 = 363;
+const int GPIO_PH11_EXTENDED_LIMIT = 235;
+const int GPIO_PH19_RETRACTED_LIMIT = 243;
 }
 
 AppController::AppController(QObject *parent)
@@ -29,10 +37,28 @@ AppController::AppController(QObject *parent)
       m_lungCalculator(new LungFunctionCalculator(this)),
       m_simTimer(new QTimer(this)),
       m_currentTime(0.0),
+      m_currentTargetFlow(0.0),
       m_totalSimTime(0.0),
-      m_currentWaveIndex(0)
+      m_currentWaveIndex(0),
+      m_currentSimType(0),
+      m_lastCommandedSpeed(0),
+      m_startupCalibrationInProgress(false),
+      m_startupCalibrationCompleted(false),
+      m_actuatorDirection(0)
 {
     connect(m_simTimer, &QTimer::timeout, this, &AppController::onSimulationTimeout);
+    QTimer::singleShot(1000, this, [this]() {
+        const QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
+        QSettings settings(configPath, QSettings::IniFormat);
+        settings.beginGroup("System");
+        const bool autoConnect = settings.value("motor_auto_connect", false).toBool();
+        settings.endGroup();
+        if (autoConnect) {
+            autoConnectMotor();
+        } else {
+            qDebug() << "AppController: motor auto connect disabled";
+        }
+    });
 }
 
 AppController::~AppController()
@@ -54,18 +80,32 @@ double AppController::currentVolume() const
 
 double AppController::currentFlow() const
 {
-    return 0.0;
+    return m_currentTargetFlow;
 }
 
 void AppController::startMotor(int type, int param)
 {
     qDebug() << "QML request startMotor: type=" << type << "param=" << param;
+
+    if (m_startupCalibrationInProgress) {
+        qWarning() << "startMotor ignored: startup auto calibration in progress";
+        emit calibrationLogAdded("启动自动标定中，暂不能运行曲线");
+        return;
+    }
     
     m_currentWaveIndex = param - 1; // 1-based to 0-based
+    m_currentSimType = type;
     m_currentTime = 0.0;
+    m_currentTargetFlow = 0.0;
+    m_lastCommandedSpeed = 0;
     
     if (type == 26) {
-        m_totalSimTime = 18.0; // ATS-26 延长到 18s 以包含 11s 潮汐呼吸
+        if (param == 1 && ATS26HardcodedCurves::instance()->hasCurve(param)) {
+            m_totalSimTime = ATS26HardcodedCurves::instance()->getTotalTime(param);
+            qDebug() << "ATS26-1 hardcoded Flow-Time control enabled, totalTime:" << m_totalSimTime;
+        } else {
+            m_totalSimTime = 18.0; // 后续曲线暂保留原简化控制路径
+        }
     } else if (type == 13) {
         C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
         m_totalSimTime = C1C13CurveGenerator::getExpirationStartTime(params) + params.totalTime;
@@ -99,9 +139,19 @@ void AppController::onSimulationTimeout()
             m_motorController->setMotorSpeed(0);
             // m_motorController->disableMotor(); // Keep enabled for reset? Or disable.
         }
+        m_currentTargetFlow = 0.0;
+        m_lastCommandedSpeed = 0;
         emit currentTimeChanged(m_currentTime);
+        emit flowChanged(m_currentTargetFlow);
         emit simulationFinished();
         qDebug() << "Simulation completed.";
+        return;
+    }
+
+    if (shouldUseATS26HardcodedControl()) {
+        executeATS26Curve1FlowTimeControl();
+        emit currentTimeChanged(m_currentTime);
+        emit flowChanged(m_currentTargetFlow);
         return;
     }
     
@@ -126,9 +176,13 @@ void AppController::onSimulationTimeout()
         // Assuming 1 L/s => 1000 RPM (placeholder)
         int16_t speedRpm = static_cast<int16_t>(targetFlow * 2500); // Higher multiplier for realistic movement
         m_motorController->setMotorSpeed(speedRpm);
+        m_lastCommandedSpeed = speedRpm;
     }
+
+    m_currentTargetFlow = targetFlow;
     
     emit currentTimeChanged(m_currentTime);
+    emit flowChanged(m_currentTargetFlow);
 }
 
 void AppController::stopMotor()
@@ -139,6 +193,9 @@ void AppController::stopMotor()
         m_motorController->setMotorSpeed(0);
         m_motorController->disableMotor();
     }
+    m_currentTargetFlow = 0.0;
+    m_lastCommandedSpeed = 0;
+    emit flowChanged(m_currentTargetFlow);
     emit simulationFinished();
 }
 
@@ -157,6 +214,294 @@ void AppController::onMotorStatusUpdated()
     emit connectionChanged(isConnected());
     emit volumeChanged(currentVolume());
     emit flowChanged(currentFlow());
+}
+
+void AppController::autoConnectMotor()
+{
+    if (!m_motorController || m_motorController->isConnected()) {
+        return;
+    }
+
+#ifdef Q_OS_WIN
+    qDebug() << "AppController: skip auto motor connect on Windows";
+    return;
+#else
+    const QString portName = getConfigItem("/config.ini", "System", "motor_port").isEmpty()
+                                 ? QString("ttyS2")
+                                 : getConfigItem("/config.ini", "System", "motor_port");
+    if (m_motorController->connectPort(portName)) {
+        qDebug() << "AppController: motor connected:" << portName;
+        emit connectionChanged(true);
+        emit calibrationLogAdded(QString("电机串口已连接: %1").arg(portName));
+    } else {
+        qWarning() << "AppController: motor auto connect failed:" << portName;
+        emit calibrationLogAdded(QString("电机串口连接失败: %1").arg(portName));
+    }
+#endif
+}
+
+void AppController::startStartupAutoCalibration()
+{
+    m_startupCalibrationCompleted = false;
+    scheduleStartupAutoCalibration();
+}
+
+void AppController::scheduleStartupAutoCalibration()
+{
+    const QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
+    if (QFile::exists(configPath)) {
+        QSettings settings(configPath, QSettings::IniFormat);
+        settings.beginGroup("Calibration");
+        const bool enabled = settings.value("startup_auto_calibration", false).toBool();
+        settings.endGroup();
+        if (!enabled) {
+            qDebug() << "AppController: startup auto calibration disabled by config";
+            m_startupCalibrationCompleted = true;
+            return;
+        }
+    }
+
+    if (m_startupCalibrationInProgress || m_startupCalibrationCompleted) {
+        return;
+    }
+
+    if (!m_motorController || !m_motorController->isConnected()) {
+        qDebug() << "AppController: startup auto calibration skipped, motor not connected";
+        return;
+    }
+
+    m_startupCalibrationInProgress = true;
+    emit calibrationLogAdded("启动自动标定: 将依次学习正向和反向硬件限位");
+    QTimer::singleShot(500, this, [this]() { runStartupAutoCalibration(); });
+}
+
+void AppController::runStartupAutoCalibration()
+{
+    if (!m_startupCalibrationInProgress || !m_motorController || !m_motorController->isConnected()) {
+        finishStartupAutoCalibration(false, "自动标定前置条件不满足");
+        return;
+    }
+
+    int32_t positiveLimit = 0;
+    int32_t negativeLimit = 0;
+    QString errorMessage;
+
+    emit calibrationLogAdded("自动标定步骤 1/2: 寻找正向硬件限位");
+    if (!captureStartupLimitPosition(true, positiveLimit, errorMessage)) {
+        finishStartupAutoCalibration(false, "正向限位学习失败: " + errorMessage);
+        return;
+    }
+
+    emit calibrationLogAdded(QString("正向限位学习完成: %1").arg(positiveLimit));
+    QThread::msleep(200);
+
+    emit calibrationLogAdded("自动标定步骤 2/2: 寻找反向硬件限位");
+    if (!captureStartupLimitPosition(false, negativeLimit, errorMessage)) {
+        finishStartupAutoCalibration(false, "反向限位学习失败: " + errorMessage);
+        return;
+    }
+
+    emit calibrationLogAdded(QString("反向限位学习完成: %1").arg(negativeLimit));
+
+    const qint64 resetTarget = (static_cast<qint64>(positiveLimit) + static_cast<qint64>(negativeLimit)) / 2;
+    setConfigItem("/config.ini", "Calibration", "pos_limit", QString::number(positiveLimit));
+    setConfigItem("/config.ini", "Calibration", "neg_limit", QString::number(negativeLimit));
+    setConfigItem("/config.ini", "Calibration", "reset_pos", QString::number(resetTarget));
+
+    emit calibrationLogAdded(QString("自动标定结果已保存: pos=%1, neg=%2, reset=%3")
+                                 .arg(positiveLimit)
+                                 .arg(negativeLimit)
+                                 .arg(resetTarget));
+
+    m_startupCalibrationInProgress = false;
+    m_startupCalibrationCompleted = true;
+
+    QTimer::singleShot(200, this, [this]() {
+        if (!m_motorController || !m_motorController->isConnected()) {
+            return;
+        }
+        const int32_t resetTargetPos = getConfiguredResetPosition();
+        emit calibrationLogAdded(QString("自动标定完成，移动到复位位置: %1").arg(resetTargetPos));
+        m_motorController->disableMotor();
+        QThread::msleep(100);
+        m_motorController->faultReset();
+        QThread::msleep(80);
+        if (!m_motorController->moveToPosition(resetTargetPos)) {
+            emit calibrationLogAdded("自动复位失败，请手动复位");
+        } else {
+            emit calibrationLogAdded("自动复位完成");
+        }
+    });
+}
+
+bool AppController::captureStartupLimitPosition(bool targetPositiveLimit, int32_t &limitPosition, QString &errorMessage)
+{
+    const QList<int16_t> preferredSpeeds = targetPositiveLimit ? QList<int16_t>{300, -300} : QList<int16_t>{-300, 300};
+
+    for (int16_t speed : preferredSpeeds) {
+        if (driveToStartupLimit(targetPositiveLimit, speed, limitPosition, errorMessage)) {
+            return true;
+        }
+
+        emit calibrationLogAdded(QString("速度 %1 未命中%2，尝试反向")
+                                     .arg(speed)
+                                     .arg(targetPositiveLimit ? "正向限位" : "反向限位"));
+        QThread::msleep(150);
+    }
+
+    return false;
+}
+
+bool AppController::driveToStartupLimit(bool targetPositiveLimit, int16_t speed, int32_t &limitPosition, QString &errorMessage)
+{
+    auto stopMotion = [this]() {
+        m_motorController->setMotorSpeed(0);
+        QThread::msleep(80);
+        m_motorController->disableMotor();
+        QThread::msleep(80);
+    };
+
+    stopMotion();
+    m_motorController->faultReset();
+    QThread::msleep(80);
+
+    if (!m_motorController->setSpeedMode()) {
+        errorMessage = "设置速度模式失败";
+        return false;
+    }
+
+    if (!m_motorController->setMotorSpeed(speed)) {
+        errorMessage = "设置电机速度失败";
+        return false;
+    }
+
+    if (!m_motorController->startTurn()) {
+        errorMessage = "启动电机失败";
+        return false;
+    }
+
+    emit calibrationLogAdded(QString("正在以速度 %1 搜索%2")
+                                 .arg(speed)
+                                 .arg(targetPositiveLimit ? "正向限位" : "反向限位"));
+
+    QElapsedTimer timer;
+    timer.start();
+
+    const int32_t startPosition = m_motorController->getCurrentAbsolutePosition();
+    int32_t lastPosition = startPosition;
+    int stagnantCount = 0;
+    int oppositeLimitHits = 0;
+    const int maxWaitMs = 25000;
+
+    while (timer.elapsed() < maxWaitMs) {
+        QThread::msleep(100);
+        QCoreApplication::processEvents();
+
+        const bool posLimit = m_motorController->isPositiveLimitActive();
+        const bool negLimit = m_motorController->isNegativeLimitActive();
+        const bool hitTargetLimit = targetPositiveLimit ? posLimit : negLimit;
+        const bool hitOppositeLimit = targetPositiveLimit ? negLimit : posLimit;
+
+        int32_t currentPosition = m_motorController->getCurrentAbsolutePosition();
+        if (currentPosition == -1) {
+            continue;
+        }
+
+        if (hitTargetLimit) {
+            stopMotion();
+            limitPosition = currentPosition;
+            return true;
+        }
+
+        if (std::abs(currentPosition - lastPosition) <= 20) {
+            stagnantCount++;
+        } else {
+            stagnantCount = 0;
+        }
+
+        if (hitOppositeLimit && std::abs(currentPosition - startPosition) <= 300) {
+            oppositeLimitHits++;
+        } else {
+            oppositeLimitHits = 0;
+        }
+
+        if (stagnantCount >= 12) {
+            stopMotion();
+            errorMessage = "电机无位移";
+            return false;
+        }
+
+        if (oppositeLimitHits >= 8) {
+            stopMotion();
+            errorMessage = "方向错误，仍停留在对侧限位";
+            return false;
+        }
+
+        lastPosition = currentPosition;
+    }
+
+    stopMotion();
+    errorMessage = "搜索限位超时";
+    return false;
+}
+
+void AppController::finishStartupAutoCalibration(bool success, const QString &message)
+{
+    m_startupCalibrationCompleted = true;
+    m_startupCalibrationInProgress = false;
+    if (m_motorController && m_motorController->isConnected()) {
+        m_motorController->setMotorSpeed(0);
+        m_motorController->disableMotor();
+    }
+    qDebug() << "AppController startup auto calibration" << (success ? "success:" : "failed:") << message;
+    emit calibrationLogAdded((success ? "成功: " : "失败: ") + message);
+}
+
+int32_t AppController::getConfiguredResetPosition() const
+{
+    bool ok = false;
+    const qint64 resetPos = getConfigItem("/config.ini", "Calibration", "reset_pos").toLongLong(&ok);
+    return ok ? static_cast<int32_t>(resetPos) : MIDDLE_POSITION;
+}
+
+bool AppController::shouldUseATS26HardcodedControl() const
+{
+    return m_currentSimType == 26 && (m_currentWaveIndex + 1) == 1;
+}
+
+void AppController::executeATS26Curve1FlowTimeControl()
+{
+    const int curveIndex = 1;
+    const double targetFlow = ATS26HardcodedCurves::instance()->getFlow(curveIndex, m_currentTime);
+    uint16_t oneSpeedValue = m_motorController ? m_motorController->getOneSpeedValue() : 0;
+    if (oneSpeedValue == 0) {
+        oneSpeedValue = 543;
+    }
+
+    int motorSpeed = static_cast<int>(std::abs(targetFlow) * oneSpeedValue);
+    if (targetFlow < 0.0) {
+        motorSpeed = -motorSpeed;
+    }
+    motorSpeed = qBound(-32767, motorSpeed, 32767);
+
+    if (m_motorController) {
+        const bool ok = m_motorController->setMotorSpeed(static_cast<int16_t>(motorSpeed));
+        if (!ok) {
+            qWarning() << "ATS26-1 hardcoded Flow-Time control setMotorSpeed failed:" << motorSpeed;
+        }
+    }
+
+    m_currentTargetFlow = targetFlow;
+    m_lastCommandedSpeed = motorSpeed;
+
+    static int logCounter = 0;
+    if ((logCounter++ % 20) == 0) {
+        qDebug() << "ATS26-1 hardcoded Flow-Time control"
+                 << "t:" << m_currentTime
+                 << "flow:" << targetFlow
+                 << "oneSpeed:" << oneSpeedValue
+                 << "motorSpeed:" << motorSpeed;
+    }
 }
 
 QVariantList AppController::getATS24PreviewData(int waveIndex, int mode)
@@ -199,7 +544,15 @@ QVariantList AppController::getATS26PreviewData(int waveIndex, int mode)
 
     // mode: 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time
     if (mode == 0) {
-        data = gen.generateFlowTimeData(waveIndex + 1, 0.0, 18.0, 0.05);
+        const int curveIndex = waveIndex + 1;
+        if (curveIndex == 1 && ATS26HardcodedCurves::instance()->hasCurve(curveIndex)) {
+            const double totalTime = ATS26HardcodedCurves::instance()->getTotalTime(curveIndex);
+            for (double t = 0.0; t <= totalTime + 0.025; t += 0.05) {
+                data.push_back({t, ATS26HardcodedCurves::instance()->getFlow(curveIndex, t)});
+            }
+        } else {
+            data = gen.generateFlowTimeData(curveIndex, 0.0, 18.0, 0.05);
+        }
     } else if (mode == 1) {
         data = gen.generateFlowVolumeData(waveIndex + 1, 0.0, 18.0, 0.05);
     } else {
@@ -418,9 +771,19 @@ Q_INVOKABLE void AppController::motorReset()
 Q_INVOKABLE void AppController::actuatorExtend()
 {
     qDebug() << "QML Request actuatorExtend";
-    if (setActuatorPins(1, 0)) {
-        emit calibrationLogAdded("推杆伸出: PL11=1, PL10=0");
+    int extendedRaw = -1;
+    if (readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == 1) {
+        setActuatorPins(0, 0);
+        m_actuatorDirection = 0;
+        emit calibrationLogAdded("推杆伸出已到位: 禁止继续伸出");
+        return;
+    }
+
+    if (setActuatorPins(0, 1)) {
+        m_actuatorDirection = 1;
+        emit calibrationLogAdded("推杆伸出: FI/PL10=1, BI/PL11=0");
     } else {
+        m_actuatorDirection = 0;
         emit calibrationLogAdded("推杆伸出失败: GPIO不可用");
     }
 }
@@ -428,9 +791,19 @@ Q_INVOKABLE void AppController::actuatorExtend()
 Q_INVOKABLE void AppController::actuatorRetract()
 {
     qDebug() << "QML Request actuatorRetract";
-    if (setActuatorPins(0, 1)) {
-        emit calibrationLogAdded("推杆收缩: PL11=0, PL10=1");
+    int retractedRaw = -1;
+    if (readGpioValue(GPIO_PH19_RETRACTED_LIMIT, retractedRaw) && retractedRaw == 1) {
+        setActuatorPins(0, 0);
+        m_actuatorDirection = 0;
+        emit calibrationLogAdded("推杆收缩已到位: 禁止继续收缩");
+        return;
+    }
+
+    if (setActuatorPins(1, 0)) {
+        m_actuatorDirection = -1;
+        emit calibrationLogAdded("推杆收缩: FI/PL10=0, BI/PL11=1");
     } else {
+        m_actuatorDirection = 0;
         emit calibrationLogAdded("推杆收缩失败: GPIO不可用");
     }
 }
@@ -439,10 +812,40 @@ Q_INVOKABLE void AppController::actuatorStop()
 {
     qDebug() << "QML Request actuatorStop";
     if (setActuatorPins(0, 0)) {
+        m_actuatorDirection = 0;
         emit calibrationLogAdded("推杆停止: PL11=0, PL10=0");
     } else {
         emit calibrationLogAdded("推杆停止失败: GPIO不可用");
     }
+}
+
+QVariantMap AppController::getActuatorLimitStatus()
+{
+    int extendedRaw = -1;
+    int retractedRaw = -1;
+    const bool extendedOk = readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw);
+    const bool retractedOk = readGpioValue(GPIO_PH19_RETRACTED_LIMIT, retractedRaw);
+
+    QVariantMap status;
+    status["ok"] = extendedOk && retractedOk;
+    status["extendedRaw"] = extendedRaw;
+    status["retractedRaw"] = retractedRaw;
+    status["extendedActive"] = extendedOk && extendedRaw == 1;
+    status["retractedActive"] = retractedOk && retractedRaw == 1;
+    status["extendedGpio"] = GPIO_PH11_EXTENDED_LIMIT;
+    status["retractedGpio"] = GPIO_PH19_RETRACTED_LIMIT;
+
+    if (m_actuatorDirection == 1 && status["extendedActive"].toBool()) {
+        setActuatorPins(0, 0);
+        m_actuatorDirection = 0;
+        emit calibrationLogAdded("检测到伸出限位: 推杆已自动停止");
+    } else if (m_actuatorDirection == -1 && status["retractedActive"].toBool()) {
+        setActuatorPins(0, 0);
+        m_actuatorDirection = 0;
+        emit calibrationLogAdded("检测到收缩限位: 推杆已自动停止");
+    }
+
+    return status;
 }
 
 bool AppController::setActuatorPins(int pl11Value, int pl10Value)
@@ -485,6 +888,42 @@ bool AppController::writeGpioValue(int gpioNumber, int value)
     QTextStream valueStream(&valueFile);
     valueStream << (value ? "1" : "0");
     return true;
+}
+
+bool AppController::readGpioValue(int gpioNumber, int &value)
+{
+    value = -1;
+    const QString gpioPath = QString("/sys/class/gpio/gpio%1").arg(gpioNumber);
+    const QString directionPath = gpioPath + "/direction";
+    const QString valuePath = gpioPath + "/value";
+
+    if (!QFile::exists(valuePath)) {
+        QFile exportFile("/sys/class/gpio/export");
+        if (!exportFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            qWarning() << "GPIO export unavailable:" << gpioNumber << exportFile.errorString();
+            return false;
+        }
+        QTextStream exportStream(&exportFile);
+        exportStream << gpioNumber;
+        exportFile.close();
+    }
+
+    QFile directionFile(directionPath);
+    if (directionFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        QTextStream directionStream(&directionFile);
+        directionStream << "in";
+        directionFile.close();
+    }
+
+    QFile valueFile(valuePath);
+    if (!valueFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        qWarning() << "GPIO value read failed:" << gpioNumber << valueFile.errorString();
+        return false;
+    }
+
+    QTextStream valueStream(&valueFile);
+    valueStream >> value;
+    return value == 0 || value == 1;
 }
 
 #endif // APPCONTROLLER_CPP

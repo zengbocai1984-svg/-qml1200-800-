@@ -57,6 +57,8 @@ public:
     Q_INVOKABLE void actuatorExtend();
     Q_INVOKABLE void actuatorRetract();
     Q_INVOKABLE void actuatorStop();
+    Q_INVOKABLE QVariantMap getActuatorLimitStatus();
+    Q_INVOKABLE void startStartupAutoCalibration();
 
 signals:
     void connectionChanged(bool connected);
@@ -77,12 +79,28 @@ private:
     
     QTimer* m_simTimer;
     double  m_currentTime;
+    double  m_currentTargetFlow;
     double  m_totalSimTime;
     int     m_currentWaveIndex;
+    int     m_currentSimType;
+    int     m_lastCommandedSpeed;
     qint64  m_simStartTime;
+    bool    m_startupCalibrationInProgress;
+    bool    m_startupCalibrationCompleted;
+    int     m_actuatorDirection;
 
+    void autoConnectMotor();
+    void scheduleStartupAutoCalibration();
+    void runStartupAutoCalibration();
+    bool captureStartupLimitPosition(bool targetPositiveLimit, int32_t &limitPosition, QString &errorMessage);
+    bool driveToStartupLimit(bool targetPositiveLimit, int16_t speed, int32_t &limitPosition, QString &errorMessage);
+    void finishStartupAutoCalibration(bool success, const QString &message);
+    int32_t getConfiguredResetPosition() const;
+    bool shouldUseATS26HardcodedControl() const;
+    void executeATS26Curve1FlowTimeControl();
     bool setActuatorPins(int pl11Value, int pl10Value);
     bool writeGpioValue(int gpioNumber, int value);
+    bool readGpioValue(int gpioNumber, int &value);
 };
 
 #endif // APPCONTROLLER_H

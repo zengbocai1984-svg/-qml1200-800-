@@ -30,18 +30,32 @@ Item {
         connected: false
     })
 
+    property var actuatorLimitStatus: ({
+        ok: false,
+        extendedActive: false,
+        retractedActive: false,
+        extendedRaw: -1,
+        retractedRaw: -1,
+        extendedGpio: 235,
+        retractedGpio: 243
+    })
+
 
     Timer {
         id: statusTimer
         interval: 500
         running: true
         repeat: true
-        onTriggered: motorStatus = appCore.getMotorStatus()
+        onTriggered: {
+            motorStatus = appCore.getMotorStatus()
+            actuatorLimitStatus = appCore.getActuatorLimitStatus()
+        }
     }
 
     Component.onCompleted: {
         var p = appCore.getCalibrationParams()
         if (p) params = p
+        actuatorLimitStatus = appCore.getActuatorLimitStatus()
     }
 
 
@@ -361,40 +375,46 @@ Item {
 
                         Rectangle {
                             width: (parent.width - 16) / 3; height: 56; radius: 8
+                            enabled: !actuatorLimitStatus.extendedActive
+                            opacity: enabled ? 1.0 : 0.45
                             scale: actuatorExtendMA.pressed ? 0.92 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150 } }
-                            color: actuatorExtendMA.pressed ? Qt.darker("#3498DB", 1.2) : "#3498DB"
+                            color: enabled ? (actuatorExtendMA.pressed ? Qt.darker("#3498DB", 1.2) : "#3498DB") : Theme.backgroundColor
                             border.color: "#3498DB"; border.width: 1
                             Text {
                                 anchors.centerIn: parent
                                 text: "伸出"
-                                color: "white"
+                                color: parent.enabled ? "white" : Theme.textMuted
                                 font.bold: true
                                 font.pixelSize: 15
                             }
                             MouseArea {
                                 id: actuatorExtendMA
                                 anchors.fill: parent
+                                enabled: parent.enabled
                                 onClicked: appCore.actuatorExtend()
                             }
                         }
 
                         Rectangle {
                             width: (parent.width - 16) / 3; height: 56; radius: 8
+                            enabled: !actuatorLimitStatus.retractedActive
+                            opacity: enabled ? 1.0 : 0.45
                             scale: actuatorRetractMA.pressed ? 0.92 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150 } }
-                            color: actuatorRetractMA.pressed ? Qt.darker("#7B61FF", 1.2) : "#7B61FF"
+                            color: enabled ? (actuatorRetractMA.pressed ? Qt.darker("#7B61FF", 1.2) : "#7B61FF") : Theme.backgroundColor
                             border.color: "#7B61FF"; border.width: 1
                             Text {
                                 anchors.centerIn: parent
                                 text: "收缩"
-                                color: "white"
+                                color: parent.enabled ? "white" : Theme.textMuted
                                 font.bold: true
                                 font.pixelSize: 15
                             }
                             MouseArea {
                                 id: actuatorRetractMA
                                 anchors.fill: parent
+                                enabled: parent.enabled
                                 onClicked: appCore.actuatorRetract()
                             }
                         }
@@ -417,6 +437,70 @@ Item {
                                 anchors.fill: parent
                                 onClicked: appCore.actuatorStop()
                             }
+                        }
+                    }
+
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Row {
+                            width: parent.width
+                            spacing: 8
+
+                            Rectangle {
+                                width: (parent.width - 8) / 2; height: 44; radius: 8
+                                color: actuatorLimitStatus.extendedActive ? "#2DCE89" : Theme.backgroundColor
+                                border.color: actuatorLimitStatus.extendedActive ? "#2DCE89" : Theme.borderDark
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: 2
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: "伸出到位"
+                                        color: actuatorLimitStatus.extendedActive ? "white" : Theme.textMain
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                    }
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: "PH11=" + actuatorLimitStatus.extendedRaw
+                                        color: actuatorLimitStatus.extendedActive ? "white" : Theme.textMuted
+                                        font.pixelSize: 11
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: (parent.width - 8) / 2; height: 44; radius: 8
+                                color: actuatorLimitStatus.retractedActive ? "#2DCE89" : Theme.backgroundColor
+                                border.color: actuatorLimitStatus.retractedActive ? "#2DCE89" : Theme.borderDark
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: 2
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: "收缩到位"
+                                        color: actuatorLimitStatus.retractedActive ? "white" : Theme.textMain
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                    }
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: "PH19=" + actuatorLimitStatus.retractedRaw
+                                        color: actuatorLimitStatus.retractedActive ? "white" : Theme.textMuted
+                                        font.pixelSize: 11
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            width: parent.width
+                            text: actuatorLimitStatus.ok ? "限位输入: 正常轮询 500ms" : "限位输入: 读取失败/未导出"
+                            color: actuatorLimitStatus.ok ? Theme.textMuted : "#FF4D4D"
+                            font.pixelSize: 11
+                            horizontalAlignment: Text.AlignHCenter
                         }
                     }
 
