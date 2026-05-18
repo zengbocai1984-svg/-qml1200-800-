@@ -78,6 +78,7 @@ private:
     LungFunctionCalculator* m_lungCalculator;
     
     QTimer* m_simTimer;
+    QTimer* m_actuatorSafetyTimer;
     double  m_currentTime;
     double  m_currentTargetFlow;
     double  m_totalSimTime;

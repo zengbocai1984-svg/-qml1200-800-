@@ -29,6 +29,8 @@ const int GPIO_PL10 = 362;
 const int GPIO_PL11 = 363;
 const int GPIO_PH11_EXTENDED_LIMIT = 235;
 const int GPIO_PH19_RETRACTED_LIMIT = 243;
+const int GPIO_LIMIT_ACTIVE_LEVEL = 0;
+const int ACTUATOR_SAFETY_TIMEOUT_MS = 16000;
 }
 
 AppController::AppController(QObject *parent)
@@ -36,6 +38,7 @@ AppController::AppController(QObject *parent)
       m_motorController(new MotorController(this)),
       m_lungCalculator(new LungFunctionCalculator(this)),
       m_simTimer(new QTimer(this)),
+      m_actuatorSafetyTimer(new QTimer(this)),
       m_currentTime(0.0),
       m_currentTargetFlow(0.0),
       m_totalSimTime(0.0),
@@ -47,6 +50,17 @@ AppController::AppController(QObject *parent)
       m_actuatorDirection(0)
 {
     connect(m_simTimer, &QTimer::timeout, this, &AppController::onSimulationTimeout);
+    m_actuatorSafetyTimer->setSingleShot(true);
+    connect(m_actuatorSafetyTimer, &QTimer::timeout, this, [this]() {
+        if (m_actuatorDirection == 0) {
+            return;
+        }
+
+        setActuatorPins(0, 0);
+        m_actuatorDirection = 0;
+        emit calibrationLogAdded("推杆运行超过16秒未检测到限位: 已自动停止");
+    });
+
     QTimer::singleShot(1000, this, [this]() {
         const QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
         QSettings settings(configPath, QSettings::IniFormat);
@@ -772,18 +786,21 @@ Q_INVOKABLE void AppController::actuatorExtend()
 {
     qDebug() << "QML Request actuatorExtend";
     int extendedRaw = -1;
-    if (readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == 1) {
+    if (readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
+        m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("推杆伸出已到位: 禁止继续伸出");
         return;
     }
 
     if (setActuatorPins(0, 1)) {
         m_actuatorDirection = 1;
+        m_actuatorSafetyTimer->start(ACTUATOR_SAFETY_TIMEOUT_MS);
         emit calibrationLogAdded("推杆伸出: FI/PL10=1, BI/PL11=0");
     } else {
         m_actuatorDirection = 0;
+        m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("推杆伸出失败: GPIO不可用");
     }
 }
@@ -792,18 +809,21 @@ Q_INVOKABLE void AppController::actuatorRetract()
 {
     qDebug() << "QML Request actuatorRetract";
     int retractedRaw = -1;
-    if (readGpioValue(GPIO_PH19_RETRACTED_LIMIT, retractedRaw) && retractedRaw == 1) {
+    if (readGpioValue(GPIO_PH19_RETRACTED_LIMIT, retractedRaw) && retractedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
+        m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("推杆收缩已到位: 禁止继续收缩");
         return;
     }
 
     if (setActuatorPins(1, 0)) {
         m_actuatorDirection = -1;
+        m_actuatorSafetyTimer->start(ACTUATOR_SAFETY_TIMEOUT_MS);
         emit calibrationLogAdded("推杆收缩: FI/PL10=0, BI/PL11=1");
     } else {
         m_actuatorDirection = 0;
+        m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("推杆收缩失败: GPIO不可用");
     }
 }
@@ -813,6 +833,7 @@ Q_INVOKABLE void AppController::actuatorStop()
     qDebug() << "QML Request actuatorStop";
     if (setActuatorPins(0, 0)) {
         m_actuatorDirection = 0;
+        m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("推杆停止: PL11=0, PL10=0");
     } else {
         emit calibrationLogAdded("推杆停止失败: GPIO不可用");
@@ -830,18 +851,21 @@ QVariantMap AppController::getActuatorLimitStatus()
     status["ok"] = extendedOk && retractedOk;
     status["extendedRaw"] = extendedRaw;
     status["retractedRaw"] = retractedRaw;
-    status["extendedActive"] = extendedOk && extendedRaw == 1;
-    status["retractedActive"] = retractedOk && retractedRaw == 1;
+    status["extendedActive"] = extendedOk && extendedRaw == GPIO_LIMIT_ACTIVE_LEVEL;
+    status["retractedActive"] = retractedOk && retractedRaw == GPIO_LIMIT_ACTIVE_LEVEL;
     status["extendedGpio"] = GPIO_PH11_EXTENDED_LIMIT;
     status["retractedGpio"] = GPIO_PH19_RETRACTED_LIMIT;
+    status["activeLevel"] = GPIO_LIMIT_ACTIVE_LEVEL;
 
     if (m_actuatorDirection == 1 && status["extendedActive"].toBool()) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
+        m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("检测到伸出限位: 推杆已自动停止");
     } else if (m_actuatorDirection == -1 && status["retractedActive"].toBool()) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
+        m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("检测到收缩限位: 推杆已自动停止");
     }
 

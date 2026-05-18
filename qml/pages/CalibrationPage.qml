@@ -375,46 +375,40 @@ Item {
 
                         Rectangle {
                             width: (parent.width - 16) / 3; height: 56; radius: 8
-                            enabled: !actuatorLimitStatus.extendedActive
-                            opacity: enabled ? 1.0 : 0.45
                             scale: actuatorExtendMA.pressed ? 0.92 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150 } }
-                            color: enabled ? (actuatorExtendMA.pressed ? Qt.darker("#3498DB", 1.2) : "#3498DB") : Theme.backgroundColor
+                            color: actuatorExtendMA.pressed ? Qt.darker("#3498DB", 1.2) : "#3498DB"
                             border.color: "#3498DB"; border.width: 1
                             Text {
                                 anchors.centerIn: parent
                                 text: "伸出"
-                                color: parent.enabled ? "white" : Theme.textMuted
+                                color: "white"
                                 font.bold: true
                                 font.pixelSize: 15
                             }
                             MouseArea {
                                 id: actuatorExtendMA
                                 anchors.fill: parent
-                                enabled: parent.enabled
                                 onClicked: appCore.actuatorExtend()
                             }
                         }
 
                         Rectangle {
                             width: (parent.width - 16) / 3; height: 56; radius: 8
-                            enabled: !actuatorLimitStatus.retractedActive
-                            opacity: enabled ? 1.0 : 0.45
                             scale: actuatorRetractMA.pressed ? 0.92 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150 } }
-                            color: enabled ? (actuatorRetractMA.pressed ? Qt.darker("#7B61FF", 1.2) : "#7B61FF") : Theme.backgroundColor
+                            color: actuatorRetractMA.pressed ? Qt.darker("#7B61FF", 1.2) : "#7B61FF"
                             border.color: "#7B61FF"; border.width: 1
                             Text {
                                 anchors.centerIn: parent
                                 text: "收缩"
-                                color: parent.enabled ? "white" : Theme.textMuted
+                                color: "white"
                                 font.bold: true
                                 font.pixelSize: 15
                             }
                             MouseArea {
                                 id: actuatorRetractMA
                                 anchors.fill: parent
-                                enabled: parent.enabled
                                 onClicked: appCore.actuatorRetract()
                             }
                         }
