@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QString>
+#include <functional>
 #include "MotorController.h"
 #include "LungFunctionCalculator.h"
 
@@ -28,7 +29,8 @@ public:
     double currentFlow() const;
     double currentTime() const { return m_currentTime; }
 
-    Q_INVOKABLE void startMotor(int type, int param);
+    Q_INVOKABLE bool startMotor(int type, int param);
+    Q_INVOKABLE bool runCalibrationVolume(double volumeLiters, double cylinderDiameterMm);
     Q_INVOKABLE void stopMotor();
     Q_INVOKABLE void requestCalibration();
 
@@ -57,6 +59,8 @@ public:
     Q_INVOKABLE void actuatorExtend();
     Q_INVOKABLE void actuatorRetract();
     Q_INVOKABLE void actuatorStop();
+    Q_INVOKABLE bool actuatorToggleCover();
+    Q_INVOKABLE bool isActuatorCoverExtended() const;
     Q_INVOKABLE QVariantMap getActuatorLimitStatus();
     Q_INVOKABLE void startStartupAutoCalibration();
 
@@ -67,6 +71,7 @@ signals:
     void currentTimeChanged(double time);
     void simulationFinished();
     void calibrationLogAdded(QString message);
+    void actuatorRunBlocked(QString message);
 
 private slots:
     // 连接到底层信号的槽函数以实时更新
@@ -79,6 +84,8 @@ private:
     
     QTimer* m_simTimer;
     QTimer* m_actuatorSafetyTimer;
+    QTimer* m_actuatorPrepareTimer;
+    QTimer* m_actuatorLimitPollTimer;
     double  m_currentTime;
     double  m_currentTargetFlow;
     double  m_totalSimTime;
@@ -89,6 +96,10 @@ private:
     bool    m_startupCalibrationInProgress;
     bool    m_startupCalibrationCompleted;
     int     m_actuatorDirection;
+    bool    m_actuatorCoverExtended;
+    bool    m_waitingActuatorForMotorStart;
+    qint64  m_actuatorPrepareStartTime;
+    std::function<void()> m_pendingMotorStartAction;
 
     void autoConnectMotor();
     void scheduleStartupAutoCalibration();
@@ -99,6 +110,12 @@ private:
     int32_t getConfiguredResetPosition() const;
     bool shouldUseATS26HardcodedControl() const;
     void executeATS26Curve1FlowTimeControl();
+    bool ensureActuatorExtendedBeforeMotorRun(const QString &runName, const std::function<void()> &action);
+    void pollActuatorExtendedForMotorRun();
+    void abortPendingMotorStart(const QString &message);
+    void startMotorAfterActuatorReady(int type, int param);
+    void runCalibrationVolumeAfterActuatorReady(double volumeLiters, double cylinderDiameterMm);
+    void pollActuatorLimitStatus();
     bool setActuatorPins(int pl11Value, int pl10Value);
     bool writeGpioValue(int gpioNumber, int value);
     bool readGpioValue(int gpioNumber, int &value);

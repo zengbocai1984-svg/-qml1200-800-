@@ -1,6 +1,6 @@
 #!/bin/bash
 # A133 board
-IP="192.168.0.207"
+IP="${BOARD_IP:-192.168.0.207}"
 PASS="szbaijie"
 USER="root"
 SSH="sshpass -p $PASS ssh -o StrictHostKeyChecking=no $USER@$IP"
@@ -21,7 +21,6 @@ echo "[4/5] ?????????..."
 $SSH "cat > /root/run_pulmonary.sh << 'EOF'
 #!/bin/sh
 # Pulmonary Startup Script for A133 (1200x800)
-sleep 1
 
 # ???? Qt ????
 if [ -f /usr/helperboard/qt_env.sh ]; then

@@ -11,6 +11,7 @@
 #include <QDebug>
 #include <QMetaType>
 #include <QQmlContext>
+#include <QIcon>
 
 // 在任何应用程序实例化之前设置 OpenGL 共享上下文属性
 #if defined(Q_OS_LINUX) || defined(Q_OS_UNIX)
@@ -30,6 +31,7 @@ int main (int argc, char *argv[])
 #endif
 
     QGuiApplication app (argc, argv);
+    app.setWindowIcon (QIcon (":/logo.ico"));
 
     // 注册自定义类型到Qt元类型系统，以支持信号槽的QueuedConnection
     qRegisterMetaType<Type_Simulate> ("Type_Simulate");

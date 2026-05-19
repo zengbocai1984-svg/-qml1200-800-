@@ -1707,7 +1707,6 @@ bool MotorController::sendCommand (const QByteArray &cmd)
     QByteArray data = cmd;
     if (m_serialPort->write (data) != data.size ())
     {
-        cout << "发送指令失败";
         return false;
     }
     return true;
@@ -1718,26 +1717,21 @@ bool MotorController::sendCommandWithClearBuffer (const QByteArray &cmd, int del
 {
     if (!m_serialPort->isOpen ())
     {
-        cout << "串口未连接";
         return false;
     }
-    // 彻底清空缓冲区
+
     m_serialPort->clear ();
+    m_serialPort->readAll ();
 
-    // 读取并丢弃所有当前可能存在的数据
-    while (m_serialPort->waitForReadyRead (10))
-    {
-        m_serialPort->readAll ();
-    }
-
-    // 发送指令
     bool result = sendCommand (cmd);
 
-    // 确保数据已发送到设备
     m_serialPort->flush ();
+    m_serialPort->waitForBytesWritten (5);
 
-    // 延时等待
-    QThread::msleep (delayTime);
+    if (delayTime > 0)
+    {
+        QThread::msleep (delayTime);
+    }
 
     return result;
 }

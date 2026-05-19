@@ -2,11 +2,13 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import ".."
+import "../components"
 
 Item {
     id: page
     width: parent ? parent.width : 0
     height: parent ? parent.height : 0
+    property Item passwordKeyboardTarget: null
 
     // ── background ─────────────────────────────────────────────────────────
     Rectangle { anchors.fill: parent; color: Theme.backgroundColor }
@@ -41,6 +43,7 @@ Item {
         id: connectDialog
         visible: false
         anchors.centerIn: parent
+        anchors.verticalCenterOffset: page.passwordKeyboardTarget ? -170 : 0
         width: 380; height: 220
         radius: 16
         color: Theme.panelColor
@@ -49,6 +52,11 @@ Item {
         z: 100
 
         property string targetSsid: ""
+
+        onVisibleChanged: {
+            if (!visible)
+                page.passwordKeyboardTarget = null
+        }
 
         ColumnLayout {
             anchors.fill: parent; anchors.margins: 24; spacing: 16
@@ -67,6 +75,10 @@ Item {
                     font.pixelSize: 14
                     echoMode: TextInput.Password
                     background: Item {}
+                    onActiveFocusChanged: {
+                        if (activeFocus)
+                            page.passwordKeyboardTarget = passwordInput
+                    }
                 }
             }
 
@@ -77,7 +89,13 @@ Item {
                     Layout.fillWidth: true; height: 42; radius: 8
                     color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
                     Text { anchors.centerIn: parent; text: "取消"; color: Theme.textMain; font.bold: true; font.pixelSize: 14 }
-                    MouseArea { anchors.fill: parent; onClicked: connectDialog.visible = false }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            page.passwordKeyboardTarget = null
+                            connectDialog.visible = false
+                        }
+                    }
                 }
                 // Connect Button (Keep enhanced animation)
                 Rectangle {
@@ -280,6 +298,10 @@ Item {
                                                 connectDialog.targetSsid = model.ssid
                                                 passwordInput.text = ""
                                                 connectDialog.visible = true
+                                                Qt.callLater(function() {
+                                                    passwordInput.forceActiveFocus()
+                                                    page.passwordKeyboardTarget = passwordInput
+                                                })
                                             }
                                         }
                                     }
@@ -361,5 +383,36 @@ Item {
             // padding bottom
             Item { Layout.preferredHeight: 32 }
         }
+    }
+
+    FullKeyboard {
+        id: wifiPasswordKeyboard
+        z: 200
+        width: Math.min(900, page.width - 48)
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: visible ? 20 : -height - 20
+        visible: page.passwordKeyboardTarget !== null
+
+        Behavior on anchors.bottomMargin {
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
+
+        onKeyClicked: {
+            if (page.passwordKeyboardTarget) {
+                var pos = page.passwordKeyboardTarget.cursorPosition
+                page.passwordKeyboardTarget.text = page.passwordKeyboardTarget.text.slice(0, pos) + key + page.passwordKeyboardTarget.text.slice(pos)
+                page.passwordKeyboardTarget.cursorPosition = pos + key.length
+            }
+        }
+        onBackspaceClicked: {
+            if (page.passwordKeyboardTarget && page.passwordKeyboardTarget.cursorPosition > 0) {
+                var pos = page.passwordKeyboardTarget.cursorPosition
+                page.passwordKeyboardTarget.text = page.passwordKeyboardTarget.text.slice(0, pos - 1) + page.passwordKeyboardTarget.text.slice(pos)
+                page.passwordKeyboardTarget.cursorPosition = pos - 1
+            }
+        }
+        onDoneClicked: page.passwordKeyboardTarget = null
+        onHideClicked: page.passwordKeyboardTarget = null
     }
 }

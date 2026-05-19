@@ -39,6 +39,8 @@ AppController::AppController(QObject *parent)
       m_lungCalculator(new LungFunctionCalculator(this)),
       m_simTimer(new QTimer(this)),
       m_actuatorSafetyTimer(new QTimer(this)),
+      m_actuatorPrepareTimer(new QTimer(this)),
+      m_actuatorLimitPollTimer(new QTimer(this)),
       m_currentTime(0.0),
       m_currentTargetFlow(0.0),
       m_totalSimTime(0.0),
@@ -47,7 +49,10 @@ AppController::AppController(QObject *parent)
       m_lastCommandedSpeed(0),
       m_startupCalibrationInProgress(false),
       m_startupCalibrationCompleted(false),
-      m_actuatorDirection(0)
+      m_actuatorDirection(0),
+      m_actuatorCoverExtended(false),
+      m_waitingActuatorForMotorStart(false),
+      m_actuatorPrepareStartTime(0)
 {
     connect(m_simTimer, &QTimer::timeout, this, &AppController::onSimulationTimeout);
     m_actuatorSafetyTimer->setSingleShot(true);
@@ -58,14 +63,23 @@ AppController::AppController(QObject *parent)
 
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
+        m_actuatorLimitPollTimer->stop();
+        if (m_waitingActuatorForMotorStart) {
+            abortPendingMotorStart("推杆伸出超时: 16秒内未检测到伸出限位，已取消运行");
+            return;
+        }
         emit calibrationLogAdded("推杆运行超过16秒未检测到限位: 已自动停止");
     });
+    m_actuatorPrepareTimer->setInterval(200);
+    connect(m_actuatorPrepareTimer, &QTimer::timeout, this, &AppController::pollActuatorExtendedForMotorRun);
+    m_actuatorLimitPollTimer->setInterval(200);
+    connect(m_actuatorLimitPollTimer, &QTimer::timeout, this, &AppController::pollActuatorLimitStatus);
 
     QTimer::singleShot(1000, this, [this]() {
         const QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
         QSettings settings(configPath, QSettings::IniFormat);
         settings.beginGroup("System");
-        const bool autoConnect = settings.value("motor_auto_connect", false).toBool();
+        const bool autoConnect = settings.value("motor_auto_connect", true).toBool();
         settings.endGroup();
         if (autoConnect) {
             autoConnectMotor();
@@ -97,15 +111,25 @@ double AppController::currentFlow() const
     return m_currentTargetFlow;
 }
 
-void AppController::startMotor(int type, int param)
+bool AppController::startMotor(int type, int param)
 {
     qDebug() << "QML request startMotor: type=" << type << "param=" << param;
 
     if (m_startupCalibrationInProgress) {
         qWarning() << "startMotor ignored: startup auto calibration in progress";
         emit calibrationLogAdded("启动自动标定中，暂不能运行曲线");
-        return;
+        return false;
     }
+
+    return ensureActuatorExtendedBeforeMotorRun(QString("曲线运行 %1-%2").arg(type).arg(param), [this, type, param]() {
+        startMotorAfterActuatorReady(type, param);
+    });
+}
+
+void AppController::startMotorAfterActuatorReady(int type, int param)
+{
+    qDebug() << "startMotorAfterActuatorReady: type=" << type << "param=" << param;
+    autoConnectMotor();
     
     m_currentWaveIndex = param - 1; // 1-based to 0-based
     m_currentSimType = type;
@@ -129,14 +153,16 @@ void AppController::startMotor(int type, int param)
     }
     
     m_simStartTime = QDateTime::currentMSecsSinceEpoch();
-    m_simTimer->start(50); // 50ms interval
     
     // Switch motor to speed mode and enable
     if (m_motorController) {
+        m_motorController->stopMotorMonitoring();
         m_motorController->setProperty("simType", type); // Store type for onSimulationTimeout
         m_motorController->modeChange2Speed();
         m_motorController->enableMotor();
     }
+
+    m_simTimer->start(50); // 50ms interval
     
     emit currentTimeChanged(m_currentTime);
 }
@@ -152,6 +178,7 @@ void AppController::onSimulationTimeout()
         if (m_motorController) {
             m_motorController->setMotorSpeed(0);
             // m_motorController->disableMotor(); // Keep enabled for reset? Or disable.
+            m_motorController->startMotorMonitoring();
         }
         m_currentTargetFlow = 0.0;
         m_lastCommandedSpeed = 0;
@@ -202,15 +229,86 @@ void AppController::onSimulationTimeout()
 void AppController::stopMotor()
 {
     qDebug() << "QML Request stopMotor";
+    if (m_waitingActuatorForMotorStart) {
+        abortPendingMotorStart("运行前推杆准备已手动停止");
+        return;
+    }
+
     m_simTimer->stop();
     if (m_motorController) {
         m_motorController->setMotorSpeed(0);
         m_motorController->disableMotor();
+        m_motorController->startMotorMonitoring();
     }
     m_currentTargetFlow = 0.0;
     m_lastCommandedSpeed = 0;
     emit flowChanged(m_currentTargetFlow);
     emit simulationFinished();
+}
+
+bool AppController::runCalibrationVolume(double volumeLiters, double diameterMm)
+{
+    qDebug() << "QML request runCalibrationVolume: volume=" << volumeLiters << "L, diameter=" << diameterMm << "mm";
+
+    if (m_startupCalibrationInProgress) {
+        qWarning() << "runCalibrationVolume ignored: startup auto calibration in progress";
+        return false;
+    }
+
+    return ensureActuatorExtendedBeforeMotorRun(QString("容积校准 %1L").arg(volumeLiters, 0, 'f', 3), [this, volumeLiters, diameterMm]() {
+        runCalibrationVolumeAfterActuatorReady(volumeLiters, diameterMm);
+    });
+}
+
+void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, double diameterMm)
+{
+    qDebug() << "runCalibrationVolumeAfterActuatorReady: volume=" << volumeLiters << "L, diameter=" << diameterMm << "mm";
+    autoConnectMotor();
+
+    if (!m_motorController) {
+        qWarning() << "Motor controller not available";
+        return;
+    }
+
+    // Formula for required distance based on cylinder area
+    // Volume (mm^3) = volumeLiters * 1e6
+    // Area (mm^2) = PI * (diameter / 2)^2
+    double distanceMm = (volumeLiters * 1000000.0) / (M_PI * pow(diameterMm / 2.0, 2));
+
+    QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
+    QString encoderUnitsText = getConfigItem(configPath, "Calibration", "encoder_units_per_mm");
+    if (encoderUnitsText.isEmpty()) {
+        encoderUnitsText = getConfigItem(configPath, "System", "encoder_units_per_mm");
+    }
+
+    bool ok = false;
+    double encoderUnitsPerMm = encoderUnitsText.toDouble(&ok);
+    if (!ok || encoderUnitsPerMm <= 0.0) {
+        qWarning() << "Calibration volume aborted: encoder_units_per_mm is not configured";
+        emit calibrationLogAdded("容积校准失败: 未配置 encoder_units_per_mm，不能精确控制行程");
+        return;
+    }
+
+    int32_t ticksToMove = static_cast<int32_t>(std::lround(distanceMm * encoderUnitsPerMm));
+    
+    // We move from the 0 position (MIN_NEGATIVE_POSITION) to guarantee precise volume
+    int32_t targetPos = MIN_NEGATIVE_POSITION + ticksToMove;
+    
+    // Ensure it does not exceed the limit
+    if (targetPos > MAX_POSITIVE_POSITION) {
+        targetPos = MAX_POSITIVE_POSITION;
+        qWarning() << "Target position exceeds MAX_POSITIVE_POSITION, limiting to maximum.";
+    }
+
+    qDebug() << "Calibration Distance:" << distanceMm << "mm, encoderUnitsPerMm:" << encoderUnitsPerMm
+             << "Ticks:" << ticksToMove << "Target Pos:" << targetPos;
+    emit calibrationLogAdded(QString("容积校准: %1L, 内径%2mm, 行程%3mm, 目标位置%4")
+                             .arg(volumeLiters, 0, 'f', 3)
+                             .arg(diameterMm, 0, 'f', 2)
+                             .arg(distanceMm, 0, 'f', 2)
+                             .arg(targetPos));
+
+    m_motorController->moveToPosition(targetPos);
 }
 
 void AppController::requestCalibration()
@@ -240,9 +338,9 @@ void AppController::autoConnectMotor()
     qDebug() << "AppController: skip auto motor connect on Windows";
     return;
 #else
-    const QString portName = getConfigItem("/config.ini", "System", "motor_port").isEmpty()
-                                 ? QString("ttyS2")
-                                 : getConfigItem("/config.ini", "System", "motor_port");
+    const QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
+    const QString configuredPort = getConfigItem(configPath, "System", "motor_port");
+    const QString portName = configuredPort.isEmpty() ? QString("ttyS2") : configuredPort;
     if (m_motorController->connectPort(portName)) {
         qDebug() << "AppController: motor connected:" << portName;
         emit connectionChanged(true);
@@ -499,23 +597,11 @@ void AppController::executeATS26Curve1FlowTimeControl()
     motorSpeed = qBound(-32767, motorSpeed, 32767);
 
     if (m_motorController) {
-        const bool ok = m_motorController->setMotorSpeed(static_cast<int16_t>(motorSpeed));
-        if (!ok) {
-            qWarning() << "ATS26-1 hardcoded Flow-Time control setMotorSpeed failed:" << motorSpeed;
-        }
+        m_motorController->setMotorSpeed(static_cast<int16_t>(motorSpeed));
     }
 
     m_currentTargetFlow = targetFlow;
     m_lastCommandedSpeed = motorSpeed;
-
-    static int logCounter = 0;
-    if ((logCounter++ % 20) == 0) {
-        qDebug() << "ATS26-1 hardcoded Flow-Time control"
-                 << "t:" << m_currentTime
-                 << "flow:" << targetFlow
-                 << "oneSpeed:" << oneSpeedValue
-                 << "motorSpeed:" << motorSpeed;
-    }
 }
 
 QVariantList AppController::getATS24PreviewData(int waveIndex, int mode)
@@ -597,11 +683,13 @@ QVariantList AppController::getC1C13PreviewData(int waveIndex, int mode)
     C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(waveIndex + 1);
     std::vector<std::pair<double, double>> data;
 
-    // mode: 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time
+    // mode: 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time, 3: Volume
     if (mode == 0) {
         data = C1C13CurveGenerator::generateFlowTimeData(params, 0.05);
     } else if (mode == 1) {
         data = C1C13CurveGenerator::generateFlowVolumeData(params, 0.05);
+    } else if (mode == 2) {
+        data = C1C13CurveGenerator::generateVolumeTimeData(params, 0.05);
     } else {
         data = C1C13CurveGenerator::generateVolumeTimeData(params, 0.05);
     }
@@ -748,10 +836,12 @@ Q_INVOKABLE void AppController::resetDefaultCalibration()
 Q_INVOKABLE void AppController::motorForward(int speed)
 {
     qDebug() << "QML Request motorForward, speed:" << speed;
+    autoConnectMotor();
     if (m_motorController && m_motorController->isConnected()) {
-        m_motorController->modeChange2Speed();
-        m_motorController->enableMotor();
-        m_motorController->setMotorSpeed(qAbs(speed));
+        const bool modeOk = m_motorController->modeChange2Speed();
+        const bool speedOk = modeOk && m_motorController->setMotorSpeed(qAbs(speed));
+        const bool startOk = speedOk && m_motorController->startTurn();
+        qDebug() << "motorForward command result mode/speed/start:" << modeOk << speedOk << startOk;
     } else {
         qDebug() << "motorForward: 串口未连接";
     }
@@ -760,10 +850,12 @@ Q_INVOKABLE void AppController::motorForward(int speed)
 Q_INVOKABLE void AppController::motorBackward(int speed)
 {
     qDebug() << "QML Request motorBackward, speed:" << speed;
+    autoConnectMotor();
     if (m_motorController && m_motorController->isConnected()) {
-        m_motorController->modeChange2Speed();
-        m_motorController->enableMotor();
-        m_motorController->setMotorSpeed(-qAbs(speed));
+        const bool modeOk = m_motorController->modeChange2Speed();
+        const bool speedOk = modeOk && m_motorController->setMotorSpeed(-qAbs(speed));
+        const bool startOk = speedOk && m_motorController->startTurn();
+        qDebug() << "motorBackward command result mode/speed/start:" << modeOk << speedOk << startOk;
     } else {
         qDebug() << "motorBackward: 串口未连接";
     }
@@ -772,6 +864,7 @@ Q_INVOKABLE void AppController::motorBackward(int speed)
 Q_INVOKABLE void AppController::motorReset()
 {
     qDebug() << "QML Request motorReset";
+    autoConnectMotor();
     if (m_motorController && m_motorController->isConnected()) {
         m_motorController->setMotorSpeed(0);
         m_motorController->disableMotor();
@@ -782,6 +875,112 @@ Q_INVOKABLE void AppController::motorReset()
     }
 }
 
+bool AppController::ensureActuatorExtendedBeforeMotorRun(const QString &runName, const std::function<void()> &action)
+{
+#ifdef Q_OS_WIN
+    qDebug() << "Windows runtime: skip actuator extended limit precheck for" << runName;
+    action();
+    return true;
+#else
+    if (m_actuatorCoverExtended) {
+        emit calibrationLogAdded(QString("%1: 保护罩已记录为伸出状态，开始运行电机").arg(runName));
+        action();
+        return true;
+    }
+
+    int extendedRaw = -1;
+    if (readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
+        m_actuatorCoverExtended = true;
+        emit calibrationLogAdded(QString("%1: 推杆已在伸出限位，开始运行电机").arg(runName));
+        action();
+        return true;
+    }
+
+    const QString message = extendedRaw != -1
+                                ? QString("%1: 检测到推杆未伸出，请先点击“伸出推杆”，到位后再运行").arg(runName)
+                                : QString("%1: 无法确认推杆伸出限位，请先点击“伸出推杆”，到位后再运行").arg(runName);
+    qWarning() << message;
+    emit calibrationLogAdded(message);
+    emit actuatorRunBlocked("请先点击“伸出推杆”，确认推杆伸出到位后再点击运行。");
+    return false;
+#endif
+}
+
+void AppController::pollActuatorExtendedForMotorRun()
+{
+    if (!m_waitingActuatorForMotorStart) {
+        m_actuatorPrepareTimer->stop();
+        return;
+    }
+
+    int extendedRaw = -1;
+    if (readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
+        setActuatorPins(0, 0);
+        m_actuatorDirection = 0;
+        m_actuatorCoverExtended = true;
+        m_actuatorSafetyTimer->stop();
+        m_actuatorPrepareTimer->stop();
+        m_waitingActuatorForMotorStart = false;
+        emit calibrationLogAdded("推杆伸出限位已到位: 开始运行电机");
+
+        const std::function<void()> action = m_pendingMotorStartAction;
+        m_pendingMotorStartAction = nullptr;
+        if (action) {
+            action();
+        }
+        return;
+    }
+
+    const qint64 elapsedMs = QDateTime::currentMSecsSinceEpoch() - m_actuatorPrepareStartTime;
+    if (elapsedMs >= ACTUATOR_SAFETY_TIMEOUT_MS) {
+        abortPendingMotorStart("推杆伸出超时: 16秒内未检测到伸出限位，已取消运行");
+    }
+}
+
+void AppController::abortPendingMotorStart(const QString &message)
+{
+    setActuatorPins(0, 0);
+    m_actuatorDirection = 0;
+    m_actuatorCoverExtended = false;
+    m_waitingActuatorForMotorStart = false;
+    m_pendingMotorStartAction = nullptr;
+    m_actuatorSafetyTimer->stop();
+    m_actuatorPrepareTimer->stop();
+    m_actuatorLimitPollTimer->stop();
+    qWarning() << message;
+    emit calibrationLogAdded(message);
+    emit simulationFinished();
+}
+
+void AppController::pollActuatorLimitStatus()
+{
+    if (m_actuatorDirection == 0) {
+        m_actuatorLimitPollTimer->stop();
+        return;
+    }
+
+    int extendedRaw = -1;
+    int retractedRaw = -1;
+    const bool extendedActive = readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == GPIO_LIMIT_ACTIVE_LEVEL;
+    const bool retractedActive = readGpioValue(GPIO_PH19_RETRACTED_LIMIT, retractedRaw) && retractedRaw == GPIO_LIMIT_ACTIVE_LEVEL;
+
+    if (m_actuatorDirection == 1 && extendedActive) {
+        setActuatorPins(0, 0);
+        m_actuatorDirection = 0;
+        m_actuatorCoverExtended = true;
+        m_actuatorSafetyTimer->stop();
+        m_actuatorLimitPollTimer->stop();
+        emit calibrationLogAdded("检测到保护罩伸出到位: 推杆已自动停止");
+    } else if (m_actuatorDirection == -1 && retractedActive) {
+        setActuatorPins(0, 0);
+        m_actuatorDirection = 0;
+        m_actuatorCoverExtended = false;
+        m_actuatorSafetyTimer->stop();
+        m_actuatorLimitPollTimer->stop();
+        emit calibrationLogAdded("检测到保护罩收回到位: 推杆已自动停止");
+    }
+}
+
 Q_INVOKABLE void AppController::actuatorExtend()
 {
     qDebug() << "QML Request actuatorExtend";
@@ -789,15 +988,17 @@ Q_INVOKABLE void AppController::actuatorExtend()
     if (readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
+        m_actuatorCoverExtended = true;
         m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("推杆伸出已到位: 禁止继续伸出");
         return;
     }
 
-    if (setActuatorPins(0, 1)) {
+    if (setActuatorPins(1, 0)) {
         m_actuatorDirection = 1;
         m_actuatorSafetyTimer->start(ACTUATOR_SAFETY_TIMEOUT_MS);
-        emit calibrationLogAdded("推杆伸出: FI/PL10=1, BI/PL11=0");
+        m_actuatorLimitPollTimer->start();
+        emit calibrationLogAdded("推杆伸出: PL11=1, PL10=0");
     } else {
         m_actuatorDirection = 0;
         m_actuatorSafetyTimer->stop();
@@ -812,15 +1013,17 @@ Q_INVOKABLE void AppController::actuatorRetract()
     if (readGpioValue(GPIO_PH19_RETRACTED_LIMIT, retractedRaw) && retractedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
+        m_actuatorCoverExtended = false;
         m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("推杆收缩已到位: 禁止继续收缩");
         return;
     }
 
-    if (setActuatorPins(1, 0)) {
+    if (setActuatorPins(0, 1)) {
         m_actuatorDirection = -1;
         m_actuatorSafetyTimer->start(ACTUATOR_SAFETY_TIMEOUT_MS);
-        emit calibrationLogAdded("推杆收缩: FI/PL10=0, BI/PL11=1");
+        m_actuatorLimitPollTimer->start();
+        emit calibrationLogAdded("推杆收缩: PL11=0, PL10=1");
     } else {
         m_actuatorDirection = 0;
         m_actuatorSafetyTimer->stop();
@@ -834,10 +1037,32 @@ Q_INVOKABLE void AppController::actuatorStop()
     if (setActuatorPins(0, 0)) {
         m_actuatorDirection = 0;
         m_actuatorSafetyTimer->stop();
+        m_actuatorLimitPollTimer->stop();
+        if (m_waitingActuatorForMotorStart) {
+            abortPendingMotorStart("推杆准备过程已手动停止，已取消运行");
+            return;
+        }
         emit calibrationLogAdded("推杆停止: PL11=0, PL10=0");
     } else {
         emit calibrationLogAdded("推杆停止失败: GPIO不可用");
     }
+}
+
+bool AppController::actuatorToggleCover()
+{
+    qDebug() << "QML Request actuatorToggleCover, current extended:" << m_actuatorCoverExtended;
+    if (m_actuatorCoverExtended) {
+        actuatorRetract();
+        return false;
+    }
+
+    actuatorExtend();
+    return true;
+}
+
+bool AppController::isActuatorCoverExtended() const
+{
+    return m_actuatorCoverExtended;
 }
 
 QVariantMap AppController::getActuatorLimitStatus()
@@ -857,15 +1082,26 @@ QVariantMap AppController::getActuatorLimitStatus()
     status["retractedGpio"] = GPIO_PH19_RETRACTED_LIMIT;
     status["activeLevel"] = GPIO_LIMIT_ACTIVE_LEVEL;
 
+    if (status["extendedActive"].toBool()) {
+        m_actuatorCoverExtended = true;
+    } else if (status["retractedActive"].toBool()) {
+        m_actuatorCoverExtended = false;
+    }
+    status["coverExtended"] = m_actuatorCoverExtended;
+
     if (m_actuatorDirection == 1 && status["extendedActive"].toBool()) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
+        m_actuatorCoverExtended = true;
         m_actuatorSafetyTimer->stop();
+        m_actuatorLimitPollTimer->stop();
         emit calibrationLogAdded("检测到伸出限位: 推杆已自动停止");
     } else if (m_actuatorDirection == -1 && status["retractedActive"].toBool()) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
+        m_actuatorCoverExtended = false;
         m_actuatorSafetyTimer->stop();
+        m_actuatorLimitPollTimer->stop();
         emit calibrationLogAdded("检测到收缩限位: 推杆已自动停止");
     }
 
@@ -876,6 +1112,9 @@ bool AppController::setActuatorPins(int pl11Value, int pl10Value)
 {
     const bool pl11Ok = writeGpioValue(GPIO_PL11, pl11Value);
     const bool pl10Ok = writeGpioValue(GPIO_PL10, pl10Value);
+    qDebug() << "setActuatorPins PL11(GPIO" << GPIO_PL11 << ")=" << pl11Value
+             << "PL10(GPIO" << GPIO_PL10 << ")=" << pl10Value
+             << "ok:" << pl11Ok << pl10Ok;
     return pl11Ok && pl10Ok;
 }
 

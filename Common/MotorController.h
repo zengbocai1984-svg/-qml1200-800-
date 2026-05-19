@@ -14,8 +14,8 @@
 #include <memory>
 #include <QDebug>
 
-// 发送指令等待时间
-#define MOTOR_DELAY 50
+// 高频速度指令不做固定阻塞等待，避免卡住UI线程。
+#define MOTOR_DELAY 0
 
 // 位置限制常量
 // 位置限制常量

@@ -10,7 +10,10 @@ Item {
 
     property int waveIndex: 0
     property string waveTitle: "CURVE " + (waveIndex < 9 ? "0"+(waveIndex+1) : (waveIndex+1))
-    property int chartMode: 0 // 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time
+    property int chartMode: 0 // 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time, 3: Volume Calibration
+    property double calibrationVolume: 1.0
+    property double cylinderDiameter: 200.0
+    property var calibrationPoints: [1.0, 2.0, 3.0, 5.0, 8.0]
 
     property var curveData: []
     property var curveParams: ({FVC: 0, FEV1: 0, PEF: 0, FEF2575: 0})
@@ -19,6 +22,7 @@ Item {
     property double minY: -5
     property double maxY: 15
     property bool isRunning: false
+    property bool coverExtended: appCore ? appCore.isActuatorCoverExtended() : false
     property double currentTime: appCore ? appCore.currentTime : 0
 
     onCurrentTimeChanged: {
@@ -120,7 +124,7 @@ Item {
             RowLayout {
                 spacing: 4
                 Repeater {
-                    model: ["流速 - 时间", "流速 - 容积", "容积 - 时间"]
+                    model: ["流速 - 时间", "流速 - 容积", "容积 - 时间", "容积"]
                     Rectangle {
                         Layout.preferredWidth: 150
                         Layout.preferredHeight: 32
@@ -151,17 +155,21 @@ Item {
             Layout.fillHeight: true
             spacing: 24
 
-            // CHART AREA
-            Rectangle {
+            // CHART / CALIBRATION AREA
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                color: Theme.panelColor
-                radius: Theme.defaultRadius
-                border.color: Theme.borderDark
-                
-                Item {
+
+                Rectangle {
                     anchors.fill: parent
-                    anchors.margins: 20
+                    visible: detailPage.chartMode !== 3
+                    color: Theme.panelColor
+                    radius: Theme.defaultRadius
+                    border.color: Theme.borderDark
+                    
+                    Item {
+                        anchors.fill: parent
+                        anchors.margins: 20
                     
                     Canvas {
                         id: canvas
@@ -286,24 +294,131 @@ Item {
                             }
                         }
                     }
+                    }
+                }
+
+                // VOLUME CALIBRATION UI
+                Rectangle {
+                    anchors.fill: parent
+                    visible: detailPage.chartMode === 3
+                    color: Theme.panelColor
+                    radius: Theme.defaultRadius
+                    border.color: Theme.borderDark
+                    
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 30
+
+                        RowLayout {
+                            spacing: 16
+                            Layout.alignment: Qt.AlignHCenter
+                            Text {
+                                text: "缸径 (mm):"
+                                color: Theme.textMain
+                                font.pixelSize: 20
+                                font.bold: true
+                            }
+                            TextField {
+                                id: cylinderDiameterInput
+                                text: detailPage.cylinderDiameter.toString()
+                                font.pixelSize: 20
+                                color: Theme.textMain
+                                background: Rectangle {
+                                    color: "transparent"
+                                    border.color: Theme.borderDark
+                                    border.width: 1
+                                    radius: 4
+                                }
+                                Layout.preferredWidth: 120
+                                horizontalAlignment: TextInput.AlignHCenter
+                                onTextChanged: {
+                                    var val = parseFloat(text)
+                                    if (!isNaN(val) && val > 0) {
+                                        detailPage.cylinderDiameter = val
+                                    }
+                                }
+                            }
+                        }
+
+                        GridLayout {
+                            columns: 3
+                            rowSpacing: 0
+                            columnSpacing: 0
+                            Layout.alignment: Qt.AlignHCenter
+
+                            Repeater {
+                                model: ["标称容积", "活塞目标行程", "理论容积"]
+                                Rectangle {
+                                    width: 210
+                                    height: 44
+                                    color: Theme.primaryColor
+                                    border.color: Theme.borderDark
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData
+                                        color: "white"
+                                        font.pixelSize: 18
+                                        font.bold: true
+                                    }
+                                }
+                            }
+
+                            Repeater {
+                                model: detailPage.calibrationPoints.length * 3
+                                Rectangle {
+                                    property int rowIndex: Math.floor(index / 3)
+                                    property int colIndex: index % 3
+                                    property double volumeValue: detailPage.calibrationPoints[rowIndex]
+                                    property double distanceMm: (volumeValue * 1000000.0) / (Math.PI * Math.pow(detailPage.cylinderDiameter / 2.0, 2))
+                                    property string cellText: colIndex === 0 ? volumeValue.toFixed(0) + "L"
+                                                             : colIndex === 1 ? distanceMm.toFixed(2) + "mm"
+                                                                              : volumeValue.toFixed(3) + "L"
+                                    width: 210
+                                    height: 48
+                                    color: detailPage.calibrationVolume === volumeValue ? "#D9F5FF" : "transparent"
+                                    border.color: detailPage.calibrationVolume === volumeValue ? Theme.primaryColor : Theme.borderDark
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: parent.cellText
+                                        color: Theme.textMain
+                                        font.pixelSize: 18
+                                        font.bold: detailPage.calibrationVolume === parent.volumeValue
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: detailPage.calibrationVolume = parent.volumeValue
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            property double distanceMm: (detailPage.calibrationVolume * 1000000.0) / (Math.PI * Math.pow(detailPage.cylinderDiameter / 2.0, 2))
+                            text: "当前选中: " + detailPage.calibrationVolume.toFixed(0) + "L    目标行程: " + distanceMm.toFixed(2) + " mm"
+                            color: Theme.primaryColor
+                            font.pixelSize: 22
+                            font.bold: true
+                            Layout.alignment: Qt.AlignHCenter
+                        }
+                    }
                 }
             }
 
             // CONTROLS AREA
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 120
+                Layout.preferredHeight: 96
                 color: Theme.panelColor
                 radius: Theme.defaultRadius
                 border.color: Theme.borderDark
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 24
-                    spacing: 24
+                    anchors.margins: 16
+                    spacing: 12
 
                     RowLayout {
-                        spacing: 48
+                        spacing: 32
                         ColumnLayout {
                             spacing: 8
                             Text { text: "FVC (L)"; color: Theme.textMuted }
@@ -343,14 +458,14 @@ Item {
 
                     // ACTIONS AREA: START, STOP, RESET
                     RowLayout {
-                        spacing: 20
+                        spacing: 12
                         Layout.alignment: Qt.AlignVCenter
 
                         // START
                         Rectangle {
                             id: startBtn
-                            Layout.preferredWidth: 140
-                            Layout.fillHeight: true
+                            Layout.preferredWidth: 124
+                            Layout.preferredHeight: 58
                             radius: height / 2
                             scale: startMouseArea.pressed ? 0.94 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
@@ -370,9 +485,14 @@ Item {
                                 id: startMouseArea
                                 anchors.fill: parent
                                 onClicked: {
-                                    if (appCore) {
-                                        appCore.startMotor(26, waveIndex + 1);
-                                        isRunning = true;
+                                    if (detailPage.chartMode === 3) {
+                                        if (appCore) {
+                                            isRunning = appCore.runCalibrationVolume(detailPage.calibrationVolume, detailPage.cylinderDiameter);
+                                        }
+                                    } else {
+                                        if (appCore) {
+                                            isRunning = appCore.startMotor(26, waveIndex + 1);
+                                        }
                                     }
                                 }
                             }
@@ -401,8 +521,8 @@ Item {
                         // STOP
                         Rectangle {
                             id: stopBtn
-                            Layout.preferredWidth: 140
-                            Layout.fillHeight: true
+                            Layout.preferredWidth: 124
+                            Layout.preferredHeight: 58
                             radius: height / 2
                             scale: stopMouseArea.pressed ? 0.94 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
@@ -436,8 +556,8 @@ Item {
 
                         // RESET
                         Rectangle {
-                            Layout.preferredWidth: 140
-                            Layout.fillHeight: true
+                            Layout.preferredWidth: 124
+                            Layout.preferredHeight: 58
                             radius: height / 2
                             scale: resetMouseArea.pressed ? 0.94 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
@@ -473,6 +593,37 @@ Item {
                                     color: Theme.textMuted
                                     font.bold: true; font.pixelSize: 18; font.family: Theme.fontFamily 
                                 }
+                            }
+                        }
+
+                        // COVER
+                        Rectangle {
+                            id: coverBtn
+                            Layout.preferredWidth: 170
+                            Layout.preferredHeight: 58
+                            radius: height / 2
+                            scale: coverMouseArea.pressed ? 0.94 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+
+                            color: isRunning ? Theme.textMuted : (coverExtended ? "#7B61FF" : "#3498DB")
+                            opacity: isRunning ? 0.45 : (coverMouseArea.pressed ? 0.85 : 1.0)
+
+                            MouseArea {
+                                id: coverMouseArea
+                                anchors.fill: parent
+                                enabled: !isRunning
+                                onClicked: {
+                                    if (appCore) coverExtended = appCore.actuatorToggleCover();
+                                }
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: isRunning ? "运行中禁用" : (coverExtended ? "收回保护罩" : "伸出保护罩")
+                                color: "white"
+                                font.bold: true
+                                font.pixelSize: 16
+                                font.family: Theme.fontFamily
                             }
                         }
                     }

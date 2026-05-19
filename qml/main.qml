@@ -19,6 +19,14 @@ Window {
 
     property string currentPage: "ATS24Page"
 
+    Connections {
+        target: appCore
+        function onActuatorRunBlocked(message) {
+            actuatorRunBlockedDialog.message = message
+            actuatorRunBlockedDialog.visible = true
+        }
+    }
+
     RowLayout {
         anchors.fill: parent
         spacing: 0
@@ -132,6 +140,75 @@ Window {
                         from: 1
                         to: 0
                         duration: 200
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Run Guard Dialog ───────────────────────────────────────────────────
+    Rectangle {
+        id: actuatorRunBlockedDialog
+        anchors.fill: parent
+        color: "#99000000"
+        visible: false
+        z: 1200
+
+        property string message: "请先点击“伸出推杆”，确认推杆伸出到位后再点击运行。"
+
+        MouseArea { anchors.fill: parent; onClicked: {} }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 520
+            height: 250
+            radius: 18
+            color: Theme.panelColor
+            border.color: Theme.borderDark
+            border.width: 1
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 28
+                spacing: 18
+
+                Text {
+                    text: "推杆未伸出"
+                    color: "#FF9F43"
+                    font.pixelSize: 24
+                    font.bold: true
+                    Layout.alignment: Qt.AlignHCenter
+                }
+
+                Text {
+                    text: actuatorRunBlockedDialog.message
+                    color: Theme.textMain
+                    font.pixelSize: 18
+                    wrapMode: Text.WordWrap
+                    horizontalAlignment: Text.AlignHCenter
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                }
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 180
+                    Layout.preferredHeight: 56
+                    radius: 28
+                    color: okRunGuardMouse.pressed ? Qt.darker(Theme.primaryColor, 1.15) : Theme.primaryColor
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "知道了"
+                        color: "white"
+                        font.pixelSize: 18
+                        font.bold: true
+                    }
+
+                    MouseArea {
+                        id: okRunGuardMouse
+                        anchors.fill: parent
+                        onClicked: actuatorRunBlockedDialog.visible = false
                     }
                 }
             }
@@ -288,11 +365,11 @@ Window {
                                             }
                                         }
                                     }
-                                }
                             }
                         }
                     }
                 }
+            }
 
                 // Cancel button
                 Rectangle {
@@ -361,12 +438,6 @@ Window {
         }
     }
 
-    // Event listener for global focus
-    onActiveFocusItemChanged: {
-        if (activeFocusItem && (activeFocusItem instanceof TextField || activeFocusItem instanceof TextInput)) {
-            activeInput = activeFocusItem
-        }
-    }
 
 
 }
