@@ -366,6 +366,50 @@ Item {
                         }
                     }
 
+                    // 使能 / 失能
+                    Row {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            width: (parent.width - 8) / 2; height: 52; radius: 8
+                            scale: enableMA.pressed ? 0.94 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            color: enableMA.pressed ? Qt.darker("#1E90FF", 1.15) : "#1E90FF"
+                            border.color: "#1E90FF"; border.width: 1
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 8
+                                Text { text: "●"; color: "white"; font.pixelSize: 18; font.bold: true }
+                                Text { text: "使能"; color: "white"; font.pixelSize: 15; font.bold: true }
+                            }
+                            MouseArea {
+                                id: enableMA
+                                anchors.fill: parent
+                                onClicked: appCore.motorEnable()
+                            }
+                        }
+
+                        Rectangle {
+                            width: (parent.width - 8) / 2; height: 52; radius: 8
+                            scale: disableMA.pressed ? 0.94 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 150 } }
+                            color: disableMA.pressed ? Qt.darker("#6C757D", 1.15) : "#6C757D"
+                            border.color: "#6C757D"; border.width: 1
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 8
+                                Text { text: "○"; color: "white"; font.pixelSize: 18; font.bold: true }
+                                Text { text: "失能"; color: "white"; font.pixelSize: 15; font.bold: true }
+                            }
+                            MouseArea {
+                                id: disableMA
+                                anchors.fill: parent
+                                onClicked: appCore.motorDisable()
+                            }
+                        }
+                    }
+
                     // ─── 推杆控制 ───────────────────
                     Text { text: "推杆控制"; color: Theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium }
 

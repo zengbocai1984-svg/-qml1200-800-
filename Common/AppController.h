@@ -53,6 +53,8 @@ public:
     Q_INVOKABLE void testRun();
     Q_INVOKABLE QVariantMap getMotorStatus();
     Q_INVOKABLE void resetDefaultCalibration();
+    Q_INVOKABLE void motorEnable();
+    Q_INVOKABLE void motorDisable();
     Q_INVOKABLE void motorForward(int speed);
     Q_INVOKABLE void motorBackward(int speed);
     Q_INVOKABLE void motorReset();

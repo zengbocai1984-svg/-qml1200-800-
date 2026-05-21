@@ -159,7 +159,10 @@ void AppController::startMotorAfterActuatorReady(int type, int param)
         m_motorController->stopMotorMonitoring();
         m_motorController->setProperty("simType", type); // Store type for onSimulationTimeout
         m_motorController->modeChange2Speed();
-        m_motorController->enableMotor();
+        m_motorController->setMotorSpeed(0);
+        if (!m_motorController->startTurn()) {
+            qWarning() << "Curve run startTurn failed";
+        }
     }
 
     m_simTimer->start(50); // 50ms interval
@@ -212,12 +215,19 @@ void AppController::onSimulationTimeout()
     }
     
     if (m_motorController) {
-        // Simple conversion: Flow (L/s) to RPM. 
-        // Need to check the actual ratio. For now, use a plausible mockup value.
-        // Assuming 1 L/s => 1000 RPM (placeholder)
-        int16_t speedRpm = static_cast<int16_t>(targetFlow * 2500); // Higher multiplier for realistic movement
-        m_motorController->setMotorSpeed(speedRpm);
-        m_lastCommandedSpeed = speedRpm;
+        uint16_t oneSpeedValue = m_motorController->getOneSpeedValue();
+        if (oneSpeedValue == 0) {
+            oneSpeedValue = 195;
+        }
+
+        int motorSpeed = static_cast<int>(std::abs(targetFlow) * oneSpeedValue);
+        if (targetFlow < 0.0) {
+            motorSpeed = -motorSpeed;
+        }
+        motorSpeed = qBound(-32767, motorSpeed, 32767);
+
+        m_motorController->setMotorSpeed(static_cast<int16_t>(motorSpeed));
+        m_lastCommandedSpeed = motorSpeed;
     }
 
     m_currentTargetFlow = targetFlow;
@@ -831,6 +841,31 @@ Q_INVOKABLE void AppController::resetDefaultCalibration()
      map["smoothingCritical"] = params.smoothingCritical;
      saveCalibrationParams(map);
      emit calibrationLogAdded("已恢复默认配置");
+}
+
+Q_INVOKABLE void AppController::motorEnable()
+{
+    autoConnectMotor();
+    if (m_motorController && m_motorController->isConnected()) {
+        const bool modeOk = m_motorController->modeChange2Speed();
+        const bool speedOk = modeOk && m_motorController->setMotorSpeed(0);
+        const bool enableOk = speedOk && m_motorController->enableMotor();
+        emit calibrationLogAdded(enableOk ? "电机已使能" : "电机使能失败");
+    } else {
+        emit calibrationLogAdded("电机使能失败: 串口未连接");
+    }
+}
+
+Q_INVOKABLE void AppController::motorDisable()
+{
+    autoConnectMotor();
+    if (m_motorController && m_motorController->isConnected()) {
+        m_motorController->setMotorSpeed(0);
+        const bool disableOk = m_motorController->disableMotor();
+        emit calibrationLogAdded(disableOk ? "电机已失能" : "电机失能失败");
+    } else {
+        emit calibrationLogAdded("电机失能失败: 串口未连接");
+    }
 }
 
 Q_INVOKABLE void AppController::motorForward(int speed)
