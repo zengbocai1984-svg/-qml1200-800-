@@ -30,7 +30,7 @@ public:
     double currentTime() const { return m_currentTime; }
 
     Q_INVOKABLE bool startMotor(int type, int param);
-    Q_INVOKABLE bool runCalibrationVolume(double volumeLiters, double cylinderDiameterMm);
+    Q_INVOKABLE bool runCalibrationVolume(double volumeLiters, double cylinderDiameterMm, int speedRpm);
     Q_INVOKABLE void stopMotor();
     Q_INVOKABLE void requestCalibration();
 
@@ -49,6 +49,8 @@ public:
     // Calibration
     Q_INVOKABLE QVariantMap getCalibrationParams();
     Q_INVOKABLE void saveCalibrationParams(QVariantMap params);
+    Q_INVOKABLE double getPefCorrectionFactor() const;
+    Q_INVOKABLE void savePefCorrectionFactor(double factor);
     Q_INVOKABLE void moveToMiddle();
     Q_INVOKABLE void testRun();
     Q_INVOKABLE QVariantMap getMotorStatus();
@@ -100,7 +102,9 @@ private:
     int     m_actuatorDirection;
     bool    m_actuatorCoverExtended;
     bool    m_waitingActuatorForMotorStart;
+    bool    m_volumeCalibrationRunning;
     qint64  m_actuatorPrepareStartTime;
+    double  m_pefCorrectionFactor;
     std::function<void()> m_pendingMotorStartAction;
 
     void autoConnectMotor();
@@ -112,11 +116,13 @@ private:
     int32_t getConfiguredResetPosition() const;
     bool shouldUseATS26HardcodedControl() const;
     void executeATS26Curve1FlowTimeControl();
+    double readPefCorrectionFactor() const;
+    double applyPefCorrection(double targetFlow) const;
     bool ensureActuatorExtendedBeforeMotorRun(const QString &runName, const std::function<void()> &action);
     void pollActuatorExtendedForMotorRun();
     void abortPendingMotorStart(const QString &message);
     void startMotorAfterActuatorReady(int type, int param);
-    void runCalibrationVolumeAfterActuatorReady(double volumeLiters, double cylinderDiameterMm);
+    void runCalibrationVolumeAfterActuatorReady(double volumeLiters, double cylinderDiameterMm, int speedRpm);
     void pollActuatorLimitStatus();
     bool setActuatorPins(int pl11Value, int pl10Value);
     bool writeGpioValue(int gpioNumber, int value);

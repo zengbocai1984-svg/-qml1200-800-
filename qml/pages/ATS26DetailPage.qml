@@ -2,6 +2,7 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import ".."
+import "../components"
 
 Item {
     id: detailPage
@@ -13,6 +14,11 @@ Item {
     property int chartMode: 0 // 0: Flow-Time, 1: Flow-Volume, 2: Volume-Time, 3: Volume Calibration
     property double calibrationVolume: 1.0
     property double cylinderDiameter: 200.0
+    property int calibrationSpeedRpm: 200
+    property double screwLeadMm: 25.0
+    property double totalReductionRatio: 3.99
+    property double positionPulsesPerMotorRev: 10000.0
+    property double encoderUnitsPerMm: 653.8816
     property var calibrationPoints: [1.0, 2.0, 3.0, 5.0, 8.0]
 
     property var curveData: []
@@ -24,9 +30,44 @@ Item {
     property bool isRunning: false
     property bool coverExtended: appCore ? appCore.isActuatorCoverExtended() : false
     property double currentTime: appCore ? appCore.currentTime : 0
+    property double displayTime: currentTime
+    property double visualRunStartMs: 0
+    property Item calibrationKeyboardTarget: null
 
     onCurrentTimeChanged: {
-        if (isRunning) canvas.requestPaint()
+        displayTime = currentTime
+        if (isRunning) {
+            visualRunStartMs = Date.now() - currentTime * 1000
+        }
+        canvas.requestPaint()
+    }
+
+    Timer {
+        interval: 33
+        running: detailPage.isRunning && detailPage.chartMode !== 1 && detailPage.chartMode !== 3
+        repeat: true
+        onTriggered: {
+            if (detailPage.visualRunStartMs <= 0) {
+                detailPage.visualRunStartMs = Date.now() - detailPage.currentTime * 1000
+            }
+            var t = (Date.now() - detailPage.visualRunStartMs) / 1000.0
+            if (t < detailPage.currentTime) {
+                t = detailPage.currentTime
+            }
+            detailPage.displayTime = Math.min(t, detailPage.maxX)
+            canvas.requestPaint()
+        }
+    }
+
+    function startVisualCursor() {
+        visualRunStartMs = Date.now() - currentTime * 1000
+        displayTime = currentTime
+        canvas.requestPaint()
+    }
+
+    function syncVisualCursor() {
+        displayTime = currentTime
+        canvas.requestPaint()
     }
 
     function updateCurveData() {
@@ -67,6 +108,7 @@ Item {
         target: appCore
         function onSimulationFinished() {
             isRunning = false
+            syncVisualCursor()
         }
     }
 
@@ -282,8 +324,8 @@ Item {
                             }
                             ctx.stroke()
                             
-                            if (isRunning || currentTime > 0) {
-                                var curX = (currentTime - minX) * width / rangeX
+                            if (isRunning || displayTime > 0) {
+                                var curX = (displayTime - minX) * width / rangeX
                                 ctx.beginPath()
                                 ctx.strokeStyle = Theme.accentGreen
                                 ctx.setLineDash([5, 5])
@@ -294,6 +336,11 @@ Item {
                             }
                         }
                     }
+                    }
+
+                    PefCorrectionControl {
+                        anchors.fill: parent
+                        standardPef: detailPage.curveParams.PEF
                     }
                 }
 
@@ -331,6 +378,13 @@ Item {
                                 }
                                 Layout.preferredWidth: 120
                                 horizontalAlignment: TextInput.AlignHCenter
+                                selectByMouse: true
+                                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                onActiveFocusChanged: {
+                                    if (activeFocus) {
+                                        detailPage.calibrationKeyboardTarget = cylinderDiameterInput
+                                    }
+                                }
                                 onTextChanged: {
                                     var val = parseFloat(text)
                                     if (!isNaN(val) && val > 0) {
@@ -338,18 +392,52 @@ Item {
                                     }
                                 }
                             }
+
+                            Text {
+                                text: "速度 (rpm):"
+                                color: Theme.textMain
+                                font.pixelSize: 20
+                                font.bold: true
+                            }
+                            TextField {
+                                id: calibrationSpeedInput
+                                text: detailPage.calibrationSpeedRpm.toString()
+                                font.pixelSize: 20
+                                color: Theme.textMain
+                                background: Rectangle {
+                                    color: "transparent"
+                                    border.color: Theme.borderDark
+                                    border.width: 1
+                                    radius: 4
+                                }
+                                Layout.preferredWidth: 120
+                                horizontalAlignment: TextInput.AlignHCenter
+                                selectByMouse: true
+                                inputMethodHints: Qt.ImhDigitsOnly
+                                onActiveFocusChanged: {
+                                    if (activeFocus) {
+                                        detailPage.calibrationKeyboardTarget = calibrationSpeedInput
+                                    }
+                                }
+                                onTextChanged: {
+                                    var val = parseInt(text)
+                                    if (!isNaN(val) && val > 0) {
+                                        detailPage.calibrationSpeedRpm = Math.min(val, 6000)
+                                    }
+                                }
+                            }
                         }
 
                         GridLayout {
-                            columns: 3
+                            columns: 5
                             rowSpacing: 0
                             columnSpacing: 0
                             Layout.alignment: Qt.AlignHCenter
 
                             Repeater {
-                                model: ["标称容积", "活塞目标行程", "理论容积"]
+                                model: ["标称容积", "活塞行程", "丝杆圈数", "电机圈数", "编码器增量"]
                                 Rectangle {
-                                    width: 210
+                                    width: 128
                                     height: 44
                                     color: Theme.primaryColor
                                     border.color: Theme.borderDark
@@ -364,16 +452,21 @@ Item {
                             }
 
                             Repeater {
-                                model: detailPage.calibrationPoints.length * 3
+                                model: detailPage.calibrationPoints.length * 5
                                 Rectangle {
-                                    property int rowIndex: Math.floor(index / 3)
-                                    property int colIndex: index % 3
+                                    property int rowIndex: Math.floor(index / 5)
+                                    property int colIndex: index % 5
                                     property double volumeValue: detailPage.calibrationPoints[rowIndex]
                                     property double distanceMm: (volumeValue * 1000000.0) / (Math.PI * Math.pow(detailPage.cylinderDiameter / 2.0, 2))
+                                    property double screwTurns: distanceMm / detailPage.screwLeadMm
+                                    property double motorTurns: screwTurns * detailPage.totalReductionRatio
+                                    property int encoderDelta: Math.round(distanceMm * detailPage.encoderUnitsPerMm)
                                     property string cellText: colIndex === 0 ? volumeValue.toFixed(0) + "L"
                                                              : colIndex === 1 ? distanceMm.toFixed(2) + "mm"
-                                                                              : volumeValue.toFixed(3) + "L"
-                                    width: 210
+                                                             : colIndex === 2 ? screwTurns.toFixed(4)
+                                                             : colIndex === 3 ? motorTurns.toFixed(4)
+                                                                              : encoderDelta + ""
+                                    width: 128
                                     height: 48
                                     color: detailPage.calibrationVolume === volumeValue ? "#D9F5FF" : "transparent"
                                     border.color: detailPage.calibrationVolume === volumeValue ? Theme.primaryColor : Theme.borderDark
@@ -394,7 +487,9 @@ Item {
 
                         Text {
                             property double distanceMm: (detailPage.calibrationVolume * 1000000.0) / (Math.PI * Math.pow(detailPage.cylinderDiameter / 2.0, 2))
-                            text: "当前选中: " + detailPage.calibrationVolume.toFixed(0) + "L    目标行程: " + distanceMm.toFixed(2) + " mm"
+                            property double screwTurns: distanceMm / detailPage.screwLeadMm
+                            property double motorTurns: screwTurns * detailPage.totalReductionRatio
+                            text: "当前选中: " + detailPage.calibrationVolume.toFixed(0) + "L    行程: " + distanceMm.toFixed(2) + " mm    丝杆: " + screwTurns.toFixed(4) + "圈    电机: " + motorTurns.toFixed(4) + "圈"
                             color: Theme.primaryColor
                             font.pixelSize: 22
                             font.bold: true
@@ -487,11 +582,12 @@ Item {
                                 onClicked: {
                                     if (detailPage.chartMode === 3) {
                                         if (appCore) {
-                                            isRunning = appCore.runCalibrationVolume(detailPage.calibrationVolume, detailPage.cylinderDiameter);
+                                            isRunning = appCore.runCalibrationVolume(detailPage.calibrationVolume, detailPage.cylinderDiameter, detailPage.calibrationSpeedRpm);
                                         }
                                     } else {
                                         if (appCore) {
                                             isRunning = appCore.startMotor(26, waveIndex + 1);
+                                            if (isRunning) detailPage.startVisualCursor();
                                         }
                                     }
                                 }
@@ -630,5 +726,35 @@ Item {
                 }
             }
         }
+    }
+
+    FullKeyboard {
+        id: calibrationKeyboard
+        z: 3000
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottomMargin: visible ? 20 : -height - 20
+        visible: detailPage.calibrationKeyboardTarget !== null
+
+        Behavior on anchors.bottomMargin {
+            NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+        }
+
+        onKeyClicked: {
+            if (detailPage.calibrationKeyboardTarget) {
+                var pos = detailPage.calibrationKeyboardTarget.cursorPosition
+                detailPage.calibrationKeyboardTarget.text = detailPage.calibrationKeyboardTarget.text.slice(0, pos) + key + detailPage.calibrationKeyboardTarget.text.slice(pos)
+                detailPage.calibrationKeyboardTarget.cursorPosition = pos + key.length
+            }
+        }
+        onBackspaceClicked: {
+            if (detailPage.calibrationKeyboardTarget && detailPage.calibrationKeyboardTarget.cursorPosition > 0) {
+                var pos = detailPage.calibrationKeyboardTarget.cursorPosition
+                detailPage.calibrationKeyboardTarget.text = detailPage.calibrationKeyboardTarget.text.slice(0, pos - 1) + detailPage.calibrationKeyboardTarget.text.slice(pos)
+                detailPage.calibrationKeyboardTarget.cursorPosition = pos - 1
+            }
+        }
+        onDoneClicked: detailPage.calibrationKeyboardTarget = null
+        onHideClicked: detailPage.calibrationKeyboardTarget = null
     }
 }

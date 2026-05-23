@@ -15,5 +15,6 @@
         <file>qml/pages/CustomizePage.qml</file>
         <file>qml/components/NavigationButton.qml</file>
         <file>qml/components/FullKeyboard.qml</file>
+        <file>qml/components/PefCorrectionControl.qml</file>
     </qresource>
 </RCC>
