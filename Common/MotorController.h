@@ -225,6 +225,10 @@ class MotorController : public QObject
     // 开始转动指令
     bool startTurn ();
 
+    // 多段位置模式配置/启动（容积校准使用）
+    bool configureMultiPositionReference (int32_t pulsesPerMotorRev);
+    bool startMultiPositionTurn ();
+
     // 速度模式控制函数
     bool setSpeedMode ();               // 设置运行模式为速度模式 (H02.00 = 0)
     bool setMotorSpeed (int16_t speed); // 设置目标速度 (H06.03)
@@ -248,6 +252,8 @@ class MotorController : public QObject
   private:
     // 发送指令
     bool sendCommand (const QByteArray &cmd);
+    bool writeRegister16 (uint8_t regHighByte, uint8_t regLowByte, uint16_t value, int delayTime = MOTOR_DELAY);
+    bool writeRegister32LowWordFirst (uint8_t regHighByte, uint8_t regLowByte, int32_t value, int delayTime = MOTOR_DELAY);
 
     // 串口句柄
     std::unique_ptr<QSerialPort> m_serialPort;

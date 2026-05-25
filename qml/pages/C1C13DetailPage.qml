@@ -33,11 +33,31 @@ Item {
     property double minY: -5
     property double maxY: 15
     property bool isRunning: false
-    property bool coverExtended: appCore ? appCore.isActuatorCoverExtended() : false
+    property bool coverExtended: appCore ? appCore.actuatorCoverExtended : false
     property double currentTime: appCore ? appCore.currentTime : 0
     property double displayTime: currentTime
     property double visualRunStartMs: 0
     property Item calibrationKeyboardTarget: null
+    property bool calibrationSpeedLoaded: false
+
+    onCalibrationSpeedRpmChanged: {
+        if (calibrationSpeedLoaded && appCore) {
+            appCore.saveVolumePositionSpeedRpm(calibrationSpeedRpm)
+        }
+    }
+
+    function openCalibrationKeyboard(target) {
+        calibrationKeyboardTarget = target
+        target.forceActiveFocus()
+        target.cursorPosition = target.text.length
+    }
+
+    function closeCalibrationKeyboard() {
+        if (calibrationKeyboardTarget) {
+            calibrationKeyboardTarget.focus = false
+        }
+        calibrationKeyboardTarget = null
+    }
 
     onCurrentTimeChanged: {
         displayTime = currentTime;
@@ -132,7 +152,13 @@ Item {
     }
 
     onChartModeChanged: updateCurveData()
-    Component.onCompleted: updateCurveData()
+    Component.onCompleted: {
+        if (appCore) {
+            calibrationSpeedRpm = appCore.getVolumePositionSpeedRpm()
+        }
+        calibrationSpeedLoaded = true
+        updateCurveData()
+    }
 
     Connections {
         target: appCore
@@ -423,8 +449,11 @@ Item {
                                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                                 onActiveFocusChanged: {
                                     if (activeFocus) {
-                                        detailPage.calibrationKeyboardTarget = cylinderDiameterInput
+                                        detailPage.openCalibrationKeyboard(cylinderDiameterInput)
                                     }
+                                }
+                                TapHandler {
+                                    onTapped: detailPage.openCalibrationKeyboard(cylinderDiameterInput)
                                 }
                                 onTextChanged: {
                                     var val = parseFloat(text)
@@ -457,8 +486,11 @@ Item {
                                 inputMethodHints: Qt.ImhDigitsOnly
                                 onActiveFocusChanged: {
                                     if (activeFocus) {
-                                        detailPage.calibrationKeyboardTarget = calibrationSpeedInput
+                                        detailPage.openCalibrationKeyboard(calibrationSpeedInput)
                                     }
+                                }
+                                TapHandler {
+                                    onTapped: detailPage.openCalibrationKeyboard(calibrationSpeedInput)
                                 }
                                 onTextChanged: {
                                     var val = parseInt(text)
@@ -630,6 +662,7 @@ Item {
                             MouseArea {
                                 id: startMouseArea
                                 anchors.fill: parent
+                                enabled: !isRunning
                                 onClicked: {
                                     if (detailPage.chartMode === 3) {
                                         if (appCore)
@@ -748,7 +781,7 @@ Item {
                                 onClicked: {
                                     isRunning = false;
                                     if (appCore)
-                                        appCore.requestCalibration();
+                                        appCore.requestCalibration(detailPage.calibrationSpeedRpm);
                                 }
                             }
                             RowLayout {
@@ -804,7 +837,7 @@ Item {
                                 enabled: !isRunning
                                 onClicked: {
                                     if (appCore)
-                                        coverExtended = appCore.actuatorToggleCover();
+                                        appCore.actuatorToggleCover();
                                 }
                             }
 
@@ -849,7 +882,7 @@ Item {
                 detailPage.calibrationKeyboardTarget.cursorPosition = pos - 1
             }
         }
-        onDoneClicked: detailPage.calibrationKeyboardTarget = null
-        onHideClicked: detailPage.calibrationKeyboardTarget = null
+        onDoneClicked: detailPage.closeCalibrationKeyboard()
+        onHideClicked: detailPage.closeCalibrationKeyboard()
     }
 }

@@ -15,6 +15,7 @@ class AppController : public QObject
     Q_PROPERTY(double currentVolume READ currentVolume NOTIFY volumeChanged)
     Q_PROPERTY(double currentFlow READ currentFlow NOTIFY flowChanged)
     Q_PROPERTY(double currentTime READ currentTime NOTIFY currentTimeChanged)
+    Q_PROPERTY(bool actuatorCoverExtended READ isActuatorCoverExtended NOTIFY actuatorCoverExtendedChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -32,7 +33,7 @@ public:
     Q_INVOKABLE bool startMotor(int type, int param);
     Q_INVOKABLE bool runCalibrationVolume(double volumeLiters, double cylinderDiameterMm, int speedRpm);
     Q_INVOKABLE void stopMotor();
-    Q_INVOKABLE void requestCalibration();
+    Q_INVOKABLE void requestCalibration(int speedRpm = -1);
 
     // ATS-24 Preview Data
     Q_INVOKABLE QVariantList getATS24PreviewData(int waveIndex, int mode);
@@ -49,6 +50,8 @@ public:
     // Calibration
     Q_INVOKABLE QVariantMap getCalibrationParams();
     Q_INVOKABLE void saveCalibrationParams(QVariantMap params);
+    Q_INVOKABLE int getVolumePositionSpeedRpm() const;
+    Q_INVOKABLE void saveVolumePositionSpeedRpm(int speedRpm);
     Q_INVOKABLE double getPefCorrectionFactor() const;
     Q_INVOKABLE void savePefCorrectionFactor(double factor);
     Q_INVOKABLE void moveToMiddle();
@@ -76,6 +79,7 @@ signals:
     void simulationFinished();
     void calibrationLogAdded(QString message);
     void actuatorRunBlocked(QString message);
+    void actuatorCoverExtendedChanged(bool extended);
 
 private slots:
     // 连接到底层信号的槽函数以实时更新
@@ -114,10 +118,18 @@ private:
     bool driveToStartupLimit(bool targetPositiveLimit, int16_t speed, int32_t &limitPosition, QString &errorMessage);
     void finishStartupAutoCalibration(bool success, const QString &message);
     int32_t getConfiguredResetPosition() const;
+    bool readConfiguredVolumeStartPosition(int32_t &startPosition, QString &errorMessage) const;
+    bool readConfiguredPositionLimits(int32_t &minPosition, int32_t &maxPosition) const;
+    int absolutePositionGuardUnits(int fallbackToleranceUnits) const;
+    bool isAbsolutePositionUsable(int32_t position, QString &errorMessage, int toleranceUnits, bool rejectSuspiciousZero, bool checkHardwareLimits);
+    bool readStableAbsolutePosition(const QString &stageName, int32_t &position, QString &errorMessage, int toleranceUnits);
+    bool moveMotorToAbsolutePosition(int32_t targetPosition, const QString &stageName, int speedRpm, int timeoutMs, int toleranceUnits);
     bool shouldUseATS26HardcodedControl() const;
     void executeATS26Curve1FlowTimeControl();
     double readPefCorrectionFactor() const;
     double applyPefCorrection(double targetFlow) const;
+    bool readPersistedActuatorCoverExtended(bool fallback) const;
+    void setActuatorCoverExtended(bool extended, const QString &reason = QString());
     bool ensureActuatorExtendedBeforeMotorRun(const QString &runName, const std::function<void()> &action);
     void pollActuatorExtendedForMotorRun();
     void abortPendingMotorStart(const QString &message);

@@ -37,6 +37,17 @@ const double DEFAULT_POSITION_PULSES_PER_MOTOR_REV = 10000.0;
 const int DEFAULT_VOLUME_POSITION_SPEED_RPM = 200;
 const int VOLUME_POSITION_SEGMENT = 1;
 const int VOLUME_POSITION_ACCEL_DECEL_MS = 200;
+const double VOLUME_START_DEADBAND_MM = 5.0;
+const double VOLUME_START_LIMIT_MARGIN_MM = 28.0;
+const double VOLUME_TARGET_TOLERANCE_MM = 0.05;
+const double ABSOLUTE_POSITION_LIMIT_GUARD_MM = 12.0;
+const int ABSOLUTE_POSITION_SAMPLE_COUNT = 3;
+const int ABSOLUTE_POSITION_SAMPLE_DELAY_MS = 30;
+const int ABSOLUTE_POSITION_MAX_SAMPLE_SPREAD_UNITS = 1200;
+const char ACTUATOR_STATE_FILE[] = "/actuator_state.ini";
+const double DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR = 1.0;
+const double MIN_VOLUME_TRAVEL_CORRECTION_FACTOR = 0.2;
+const double MAX_VOLUME_TRAVEL_CORRECTION_FACTOR = 5.0;
 const double DEFAULT_PEF_CORRECTION_FACTOR = 1.0;
 const double MIN_PEF_CORRECTION_FACTOR = 0.5;
 const double MAX_PEF_CORRECTION_FACTOR = 1.5;
@@ -66,6 +77,9 @@ AppController::AppController(QObject *parent)
       m_pefCorrectionFactor(DEFAULT_PEF_CORRECTION_FACTOR)
 {
     m_pefCorrectionFactor = readPefCorrectionFactor();
+    m_actuatorCoverExtended = readPersistedActuatorCoverExtended(false);
+    setConfigItem(ACTUATOR_STATE_FILE, "Actuator", "cover_extended", m_actuatorCoverExtended ? "true" : "false");
+    qDebug() << "AppController: persisted actuator cover state extended =" << m_actuatorCoverExtended;
 
     connect(m_simTimer, &QTimer::timeout, this, &AppController::onSimulationTimeout);
     m_actuatorSafetyTimer->setSingleShot(true);
@@ -87,6 +101,10 @@ AppController::AppController(QObject *parent)
     connect(m_actuatorPrepareTimer, &QTimer::timeout, this, &AppController::pollActuatorExtendedForMotorRun);
     m_actuatorLimitPollTimer->setInterval(200);
     connect(m_actuatorLimitPollTimer, &QTimer::timeout, this, &AppController::pollActuatorLimitStatus);
+
+    QTimer::singleShot(300, this, [this]() {
+        getActuatorLimitStatus();
+    });
 
     QTimer::singleShot(1000, this, [this]() {
         const QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
@@ -279,19 +297,42 @@ bool AppController::runCalibrationVolume(double volumeLiters, double diameterMm,
         qWarning() << "runCalibrationVolume ignored: startup auto calibration in progress";
         return false;
     }
+    if (m_volumeCalibrationRunning) {
+        qWarning() << "runCalibrationVolume ignored: volume calibration already running";
+        return false;
+    }
 
-    return ensureActuatorExtendedBeforeMotorRun(QString("容积校准 %1L").arg(volumeLiters, 0, 'f', 3), [this, volumeLiters, diameterMm, speedRpm]() {
-        runCalibrationVolumeAfterActuatorReady(volumeLiters, diameterMm, speedRpm);
+    m_volumeCalibrationRunning = true;
+    const bool accepted = ensureActuatorExtendedBeforeMotorRun(QString("容积校准 %1L").arg(volumeLiters, 0, 'f', 3), [this, volumeLiters, diameterMm, speedRpm]() {
+        QTimer::singleShot(0, this, [this, volumeLiters, diameterMm, speedRpm]() {
+            if (!m_volumeCalibrationRunning) {
+                return;
+            }
+            runCalibrationVolumeAfterActuatorReady(volumeLiters, diameterMm, speedRpm);
+        });
     });
+    if (!accepted) {
+        m_volumeCalibrationRunning = false;
+        return false;
+    }
+    return true;
 }
 
 void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, double diameterMm, int speedRpm)
 {
     qDebug() << "runCalibrationVolumeAfterActuatorReady: volume=" << volumeLiters << "L, diameter=" << diameterMm << "mm, speed=" << speedRpm << "rpm";
+    auto finishVolumeCalibration = [this]() {
+        m_volumeCalibrationRunning = false;
+        QTimer::singleShot(0, this, [this]() {
+            emit simulationFinished();
+        });
+    };
+
     autoConnectMotor();
 
     if (!m_motorController) {
         qWarning() << "Motor controller not available";
+        finishVolumeCalibration();
         return;
     }
 
@@ -309,6 +350,7 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
     if (diameterMm <= 0.0 || volumeLiters <= 0.0 || screwLeadMm <= 0.0 || reductionRatio <= 0.0 || pulsesPerMotorRev <= 0.0) {
         qWarning() << "Calibration volume aborted: invalid geometry or drive parameters";
         emit calibrationLogAdded("容积校准失败: 缸径、容积、导程、减速比或位置脉冲参数无效");
+        finishVolumeCalibration();
         return;
     }
 
@@ -330,15 +372,77 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
         encoderUnitsOk = encoderUnitsPerMm > 0.0;
         qWarning() << "encoder_units_per_mm unavailable; use calculated motor command units per mm:" << encoderUnitsPerMm;
     }
-    const int32_t currentPosition = m_motorController->getCurrentAbsolutePosition();
-    if (currentPosition == -1) {
-        qWarning() << "Calibration volume aborted: cannot read current absolute position";
-        emit calibrationLogAdded("容积校准失败: 无法读取当前位置");
+    bool volumeCorrectionOk = false;
+    const double configuredVolumeCorrectionFactor = getConfigItem(configPath, "Calibration", "volume_travel_correction_factor").toDouble(&volumeCorrectionOk);
+    const double volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       (volumeCorrectionOk && configuredVolumeCorrectionFactor > 0.0) ? configuredVolumeCorrectionFactor : DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+    const double effectiveEncoderUnitsPerMm = encoderUnitsPerMm * volumeTravelCorrectionFactor;
+    auto readConfiguredInt = [&configPath](const QString &key, int32_t &value) {
+        bool ok = false;
+        const qint64 parsed = getConfigItem(configPath, "Calibration", key).toLongLong(&ok);
+        if (!ok) {
+            return false;
+        }
+        value = static_cast<int32_t>(parsed);
+        return true;
+    };
+    int32_t configuredPositiveLimit = 0;
+    int32_t configuredNegativeLimit = 0;
+    const bool hasPositiveLimit = readConfiguredInt("pos_limit", configuredPositiveLimit);
+    const bool hasNegativeLimit = readConfiguredInt("neg_limit", configuredNegativeLimit);
+    const bool hasConfiguredLimits = hasPositiveLimit && hasNegativeLimit;
+    const int32_t minConfiguredPosition = hasConfiguredLimits ? qMin(configuredPositiveLimit, configuredNegativeLimit) : 0;
+    const int32_t maxConfiguredPosition = hasConfiguredLimits ? qMax(configuredPositiveLimit, configuredNegativeLimit) : 0;
+
+    auto isWithinConfiguredLimits = [&](int32_t position) {
+        return !hasConfiguredLimits || (position >= minConfiguredPosition && position <= maxConfiguredPosition);
+    };
+
+    int32_t startPosition = 0;
+    QString startPositionError;
+    if (!readConfiguredVolumeStartPosition(startPosition, startPositionError)) {
+        qWarning() << "Calibration volume aborted:" << startPositionError;
+        emit calibrationLogAdded("容积校准失败: " + startPositionError);
+        finishVolumeCalibration();
         return;
     }
 
-    const int64_t expectedAbsTarget64 = static_cast<int64_t>(currentPosition) + static_cast<int64_t>(std::lround(distanceMm * encoderUnitsPerMm));
+    if (!isWithinConfiguredLimits(startPosition)) {
+        emit calibrationLogAdded(QString("容积校准失败: 起始位置%1超出配置限位[%2, %3]")
+                                 .arg(startPosition)
+                                 .arg(minConfiguredPosition)
+                                 .arg(maxConfiguredPosition));
+        finishVolumeCalibration();
+        return;
+    }
+
+    const int64_t expectedAbsTarget64 = static_cast<int64_t>(startPosition) + static_cast<int64_t>(std::lround(distanceMm * effectiveEncoderUnitsPerMm));
     const int32_t targetPosition = static_cast<int32_t>(expectedAbsTarget64);
+    if (hasPositiveLimit && hasNegativeLimit) {
+        if (!isWithinConfiguredLimits(targetPosition)) {
+            emit calibrationLogAdded(QString("容积校准失败: 目标位置%1超出配置限位[%2, %3]")
+                                     .arg(targetPosition)
+                                     .arg(minConfiguredPosition)
+                                     .arg(maxConfiguredPosition));
+            finishVolumeCalibration();
+            return;
+        }
+    }
+
+    const int coarseSpeed = qBound(20, boundedSpeedRpm, 6000);
+    const int targetToleranceUnits = qMax(20, static_cast<int>(std::lround(VOLUME_TARGET_TOLERANCE_MM * effectiveEncoderUnitsPerMm)));
+    const int startDeadbandUnits = qMax(targetToleranceUnits, static_cast<int>(std::lround(VOLUME_START_DEADBAND_MM * effectiveEncoderUnitsPerMm)));
+    const int moveTimeoutMs = qMax(8000, static_cast<int>(std::ceil((std::abs(motorRevolutions) / qMax(1, coarseSpeed)) * 60.0 * 1000.0 + 5000.0)));
+
+    int32_t currentPosition = 0;
+    QString currentPositionError;
+    if (!readStableAbsolutePosition("容积校准启动", currentPosition, currentPositionError, startDeadbandUnits)) {
+        qWarning() << "Calibration volume aborted: invalid current absolute position:" << currentPositionError;
+        emit calibrationLogAdded("容积校准失败: " + currentPositionError);
+        finishVolumeCalibration();
+        return;
+    }
 
     qDebug() << "Calibration volume speed closed-loop:"
              << "DistanceMm:" << distanceMm
@@ -346,102 +450,234 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
              << "MotorRev:" << motorRevolutions
              << "Pulses:" << positionPulses
              << "Current:" << currentPosition
+             << "Start:" << startPosition
              << "Target:" << targetPosition
              << "UnitsPerMm:" << encoderUnitsPerMm
+             << "VolumeCorrection:" << volumeTravelCorrectionFactor
+             << "EffectiveUnitsPerMm:" << effectiveEncoderUnitsPerMm
              << "SpeedRpm:" << boundedSpeedRpm;
 
-    emit calibrationLogAdded(QString("容积校准: %1L, 内径%2mm, 行程%3mm, 丝杆%4圈, 电机%5圈, 目标位置%6, 速度%7rpm")
+    emit calibrationLogAdded(QString("容积校准: %1L, 起始%2, 目标%3, 内径%4mm, 行程%5mm, 修正%6, 速度%7rpm")
                              .arg(volumeLiters, 0, 'f', 3)
+                             .arg(startPosition)
+                             .arg(targetPosition)
                              .arg(diameterMm, 0, 'f', 2)
                              .arg(distanceMm, 0, 'f', 2)
-                             .arg(screwRevolutions, 0, 'f', 4)
-                             .arg(motorRevolutions, 0, 'f', 4)
-                             .arg(targetPosition)
+                             .arg(volumeTravelCorrectionFactor, 0, 'f', 4)
                              .arg(boundedSpeedRpm));
 
-    const int direction = (targetPosition >= currentPosition) ? 1 : -1;
-    const int coarseSpeed = qBound(20, boundedSpeedRpm, 6000);
-    const int fineSpeed = qBound(10, coarseSpeed / 4, 120);
-    const int toleranceUnits = qMax(20, static_cast<int>(std::lround(0.05 * encoderUnitsPerMm)));
-    const int slowWindowUnits = qMax(toleranceUnits * 8, static_cast<int>(std::lround(1.0 * encoderUnitsPerMm)));
-    const int timeoutMs = qMax(8000, static_cast<int>(std::ceil((std::abs(motorRevolutions) / qMax(1, coarseSpeed)) * 60.0 * 1000.0 + 5000.0)));
+    auto driveToPosition = [&](int32_t target, const QString &stageName, int timeoutMs, int stopToleranceUnits, int maxSpeedRpm) {
+        int32_t fromPosition = 0;
+        QString fromPositionError;
+        if (!readStableAbsolutePosition(stageName, fromPosition, fromPositionError, stopToleranceUnits)) {
+            emit calibrationLogAdded(stageName + "失败: " + fromPositionError);
+            return false;
+        }
+        const int direction = (target >= fromPosition) ? 1 : -1;
+        if (std::abs(target - fromPosition) <= stopToleranceUnits) {
+            emit calibrationLogAdded(QString("%1: 已在目标附近，当前位置%2，目标%3")
+                                     .arg(stageName)
+                                     .arg(fromPosition)
+                                     .arg(target));
+            return true;
+        }
+        if (!isWithinConfiguredLimits(target)) {
+            emit calibrationLogAdded(QString("%1失败: 目标位置%2超出配置限位[%3, %4]")
+                                     .arg(stageName)
+                                     .arg(target)
+                                     .arg(minConfiguredPosition)
+                                     .arg(maxConfiguredPosition));
+            return false;
+        }
 
-    if (!m_motorController->setSpeedMode()) {
-        emit calibrationLogAdded("容积校准失败: 驱动器切换速度模式失败");
+        if (!m_motorController->setSpeedMode()) {
+            emit calibrationLogAdded(stageName + "失败: 驱动器切换速度模式失败");
+            return false;
+        }
+        const int stageSpeed = qBound(20, maxSpeedRpm, 6000);
+        if (!m_motorController->setMotorSpeed(static_cast<int16_t>(direction * stageSpeed))) {
+            emit calibrationLogAdded(stageName + "失败: 速度指令发送失败");
+            return false;
+        }
+        if (!m_motorController->startTurn()) {
+            emit calibrationLogAdded(stageName + "失败: 驱动器使能/启动失败");
+            return false;
+        }
+
+        QElapsedTimer timer;
+        timer.start();
+        QElapsedTimer progressTimer;
+        progressTimer.start();
+        int32_t lastProgressPosition = fromPosition;
+        bool reached = false;
+        bool failed = false;
+
+        while (m_volumeCalibrationRunning && timer.elapsed() < timeoutMs) {
+            QCoreApplication::processEvents();
+
+            const int32_t pos = m_motorController->getCurrentAbsolutePosition();
+            if (pos == -1) {
+                failed = true;
+                emit calibrationLogAdded(stageName + "失败: 运行中无法读取当前位置");
+                break;
+            }
+            QString positionError;
+            if (!isAbsolutePositionUsable(pos, positionError, stopToleranceUnits, false, false)) {
+                failed = true;
+                emit calibrationLogAdded(stageName + "失败: " + positionError);
+                break;
+            }
+
+            if (std::abs(pos - lastProgressPosition) >= qMax(200, stopToleranceUnits / 8)) {
+                lastProgressPosition = pos;
+                progressTimer.restart();
+            } else if (progressTimer.elapsed() > 1500) {
+                failed = true;
+                emit calibrationLogAdded(QString("%1失败: 位置读数长时间无有效变化，已停止以避免撞限位")
+                                         .arg(stageName));
+                break;
+            }
+
+            const int signedRemaining = (target - pos) * direction;
+            if (signedRemaining <= stopToleranceUnits) {
+                reached = true;
+                break;
+            }
+
+            const bool nearConfiguredLimit = (direction > 0 && hasPositiveLimit && pos >= configuredPositiveLimit - stopToleranceUnits)
+                                             || (direction < 0 && hasNegativeLimit && pos <= configuredNegativeLimit + stopToleranceUnits);
+            if (nearConfiguredLimit) {
+                failed = true;
+                emit calibrationLogAdded(direction > 0
+                                             ? stageName + "失败: 已接近配置正向限位，提前停止"
+                                             : stageName + "失败: 已接近配置反向限位，提前停止");
+                break;
+            }
+
+            const bool blockingLimitActive = direction > 0
+                                                 ? m_motorController->isPositiveLimitActive()
+                                                 : m_motorController->isNegativeLimitActive();
+            if (blockingLimitActive) {
+                failed = true;
+                emit calibrationLogAdded(direction > 0
+                                             ? stageName + "失败: 检测到正向硬件限位触发"
+                                             : stageName + "失败: 检测到反向硬件限位触发");
+                break;
+            }
+
+            QThread::msleep(20);
+        }
+
+        m_motorController->setMotorSpeed(0);
+        QThread::msleep(50);
+        m_motorController->disableMotor();
+
+        if (reached) {
+            emit calibrationLogAdded(QString("%1完成: 目标%2, 误差<=%3编码器单位")
+                                     .arg(stageName)
+                                     .arg(target)
+                                     .arg(stopToleranceUnits));
+            return true;
+        }
+        if (!failed) {
+            emit calibrationLogAdded(QString("%1失败: %2ms超时未到位")
+                                     .arg(stageName)
+                                     .arg(timeoutMs));
+        }
+        return false;
+    };
+
+    const int startReturnSpeed = coarseSpeed;
+    const int startMoveTimeoutMs = qMax(8000, static_cast<int>(std::ceil((std::abs(static_cast<double>(currentPosition - startPosition)) / effectiveEncoderUnitsPerMm / screwLeadMm * reductionRatio / qMax(1, startReturnSpeed)) * 60.0 * 1000.0 + 5000.0)));
+    if (!driveToPosition(startPosition, "容积校准回起点", startMoveTimeoutMs, startDeadbandUnits, startReturnSpeed)) {
+        m_motorController->startMotorMonitoring();
+        finishVolumeCalibration();
         return;
     }
 
-    if (!m_motorController->setMotorSpeed(static_cast<int16_t>(direction * coarseSpeed))) {
-        emit calibrationLogAdded("容积校准失败: 速度指令发送失败");
+    if (!m_volumeCalibrationRunning) {
+        m_motorController->startMotorMonitoring();
+        finishVolumeCalibration();
         return;
     }
 
-    if (!m_motorController->startTurn()) {
-        emit calibrationLogAdded("容积校准失败: 驱动器使能/启动失败");
-        return;
-    }
-
-    m_volumeCalibrationRunning = true;
-    QElapsedTimer timer;
-    timer.start();
-    int lastSpeed = direction * coarseSpeed;
-    bool reached = false;
-    bool failed = false;
-
-    while (m_volumeCalibrationRunning && timer.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents();
-
-        const int32_t pos = m_motorController->getCurrentAbsolutePosition();
-        if (pos == -1) {
-            failed = true;
-            emit calibrationLogAdded("容积校准失败: 运行中无法读取当前位置");
-            break;
-        }
-
-        const int remaining = std::abs(targetPosition - pos);
-        if (remaining <= toleranceUnits) {
-            reached = true;
-            break;
-        }
-
-        if (m_motorController->isAnyLimitActive()) {
-            failed = true;
-            emit calibrationLogAdded("容积校准失败: 检测到硬件限位触发");
-            break;
-        }
-
-        const int desiredSpeed = direction * ((remaining <= slowWindowUnits) ? fineSpeed : coarseSpeed);
-        if (desiredSpeed != lastSpeed) {
-            m_motorController->setMotorSpeed(static_cast<int16_t>(desiredSpeed));
-            lastSpeed = desiredSpeed;
-        }
-
-        QThread::msleep(20);
-    }
-
-    m_motorController->setMotorSpeed(0);
-    QThread::msleep(50);
-    m_motorController->disableMotor();
+    driveToPosition(targetPosition, "容积校准推进", moveTimeoutMs, targetToleranceUnits, coarseSpeed);
     m_motorController->startMotorMonitoring();
-    m_volumeCalibrationRunning = false;
-
-    if (reached) {
-        emit calibrationLogAdded(QString("容积校准完成: 目标%1, 误差<=%2编码器单位")
-                                 .arg(targetPosition)
-                                 .arg(toleranceUnits));
-    } else if (!failed) {
-        emit calibrationLogAdded(QString("容积校准失败: %1ms超时未到位").arg(timeoutMs));
-    }
+    finishVolumeCalibration();
 }
 
-void AppController::requestCalibration()
+void AppController::requestCalibration(int speedRpm)
 {
-    qDebug() << "QML Request reset (requestCalibration)";
+    qDebug() << "QML Request reset (requestCalibration), speed:" << speedRpm;
     m_currentTime = 0.0;
     emit currentTimeChanged(m_currentTime);
-    if (m_motorController) {
-        m_motorController->moveToPosition(0); // Reset position
+
+    if (m_volumeCalibrationRunning) {
+        emit calibrationLogAdded("复位失败: 容积校准运行中");
+        return;
     }
+
+    autoConnectMotor();
+    if (!m_motorController) {
+        emit calibrationLogAdded("复位失败: 电机控制器不可用");
+        return;
+    }
+
+    int32_t startPosition = 0;
+    QString errorMessage;
+    if (!readConfiguredVolumeStartPosition(startPosition, errorMessage)) {
+        emit calibrationLogAdded("复位失败: " + errorMessage);
+        return;
+    }
+
+    const QString configPath = "/config.ini";
+    bool encoderUnitsOk = false;
+    double encoderUnitsPerMm = getConfigItem(configPath, "Calibration", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+    if (!encoderUnitsOk || encoderUnitsPerMm <= 0.0) {
+        encoderUnitsPerMm = getConfigItem(configPath, "System", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+    }
+    bool volumeCorrectionOk = false;
+    const double configuredVolumeCorrectionFactor = getConfigItem(configPath, "Calibration", "volume_travel_correction_factor").toDouble(&volumeCorrectionOk);
+    const double volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       (volumeCorrectionOk && configuredVolumeCorrectionFactor > 0.0) ? configuredVolumeCorrectionFactor : DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+    const double unitsPerMm = (encoderUnitsOk && encoderUnitsPerMm > 0.0 ? encoderUnitsPerMm : 653.8816) * volumeTravelCorrectionFactor;
+    const int toleranceUnits = qMax(100, static_cast<int>(std::lround(VOLUME_START_DEADBAND_MM * unitsPerMm)));
+
+    bool speedOk = false;
+    const int configuredSpeed = getConfigItem(configPath, "Calibration", "volume_position_speed_rpm").toInt(&speedOk);
+    const int requestedSpeed = speedRpm > 0 ? speedRpm : (speedOk && configuredSpeed > 0 ? configuredSpeed : DEFAULT_VOLUME_POSITION_SPEED_RPM);
+    const int resetSpeed = qBound(20, requestedSpeed, 6000);
+    emit calibrationLogAdded(QString("容积复位速度: %1 rpm").arg(resetSpeed));
+
+    m_motorController->stopMotorMonitoring();
+    int32_t currentPosition = 0;
+    QString currentPositionError;
+    if (!readStableAbsolutePosition("容积复位超时计算", currentPosition, currentPositionError, toleranceUnits)) {
+        emit calibrationLogAdded("复位失败: " + currentPositionError);
+        m_motorController->startMotorMonitoring();
+        return;
+    }
+
+    bool screwLeadOk = false;
+    const double configuredScrewLeadMm = getConfigItem(configPath, "Calibration", "screw_lead_mm").toDouble(&screwLeadOk);
+    const double screwLeadMm = (screwLeadOk && configuredScrewLeadMm > 0.0) ? configuredScrewLeadMm : DEFAULT_SCREW_LEAD_MM;
+    bool reductionRatioOk = false;
+    const double configuredReductionRatio = getConfigItem(configPath, "Calibration", "total_reduction_ratio").toDouble(&reductionRatioOk);
+    const double reductionRatio = (reductionRatioOk && configuredReductionRatio > 0.0) ? configuredReductionRatio : DEFAULT_TOTAL_REDUCTION_RATIO;
+    const double resetDistanceMm = std::abs(static_cast<double>(currentPosition - startPosition)) / qMax(1.0, unitsPerMm);
+    const double estimatedMotorRevolutions = resetDistanceMm / screwLeadMm * reductionRatio;
+    const int resetTimeoutMs = qMax(30000, static_cast<int>(std::ceil((estimatedMotorRevolutions / qMax(1, resetSpeed)) * 60.0 * 1000.0 + 10000.0)));
+    qDebug() << "Volume reset dynamic timeout:"
+             << "current=" << currentPosition
+             << "target=" << startPosition
+             << "distanceMm=" << resetDistanceMm
+             << "speedRpm=" << resetSpeed
+             << "timeoutMs=" << resetTimeoutMs;
+    emit calibrationLogAdded(QString("容积复位超时保护: %1秒").arg(resetTimeoutMs / 1000));
+
+    moveMotorToAbsolutePosition(startPosition, "容积复位回起点", resetSpeed, resetTimeoutMs, toleranceUnits);
+    m_motorController->startMotorMonitoring();
 }
 
 void AppController::onMotorStatusUpdated()
@@ -539,14 +775,32 @@ void AppController::runStartupAutoCalibration()
     emit calibrationLogAdded(QString("反向限位学习完成: %1").arg(negativeLimit));
 
     const qint64 resetTarget = (static_cast<qint64>(positiveLimit) + static_cast<qint64>(negativeLimit)) / 2;
+    bool encoderUnitsOk = false;
+    double encoderUnitsPerMm = getConfigItem("/config.ini", "Calibration", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+    if (!encoderUnitsOk || encoderUnitsPerMm <= 0.0) {
+        encoderUnitsPerMm = getConfigItem("/config.ini", "System", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+    }
+    if (!encoderUnitsOk || encoderUnitsPerMm <= 0.0) {
+        encoderUnitsPerMm = DEFAULT_POSITION_PULSES_PER_MOTOR_REV * DEFAULT_TOTAL_REDUCTION_RATIO / DEFAULT_SCREW_LEAD_MM;
+    }
+    bool volumeCorrectionOk = false;
+    const double configuredVolumeCorrectionFactor = getConfigItem("/config.ini", "Calibration", "volume_travel_correction_factor").toDouble(&volumeCorrectionOk);
+    const double volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       (volumeCorrectionOk && configuredVolumeCorrectionFactor > 0.0) ? configuredVolumeCorrectionFactor : DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+    const qint64 volumeStartMargin = static_cast<qint64>(std::lround(VOLUME_START_LIMIT_MARGIN_MM * encoderUnitsPerMm * volumeTravelCorrectionFactor));
+    const int limitDirection = (positiveLimit >= negativeLimit) ? 1 : -1;
+    const qint64 volumeStartTarget = static_cast<qint64>(negativeLimit) + static_cast<qint64>(limitDirection) * volumeStartMargin;
     setConfigItem("/config.ini", "Calibration", "pos_limit", QString::number(positiveLimit));
     setConfigItem("/config.ini", "Calibration", "neg_limit", QString::number(negativeLimit));
     setConfigItem("/config.ini", "Calibration", "reset_pos", QString::number(resetTarget));
+    setConfigItem("/config.ini", "Calibration", "volume_start_pos", QString::number(volumeStartTarget));
 
-    emit calibrationLogAdded(QString("自动标定结果已保存: pos=%1, neg=%2, reset=%3")
+    emit calibrationLogAdded(QString("自动标定结果已保存: pos=%1, neg=%2, reset=%3, volumeStart=%4")
                                  .arg(positiveLimit)
                                  .arg(negativeLimit)
-                                 .arg(resetTarget));
+                                 .arg(resetTarget)
+                                 .arg(volumeStartTarget));
 
     m_startupCalibrationInProgress = false;
     m_startupCalibrationCompleted = true;
@@ -699,6 +953,313 @@ int32_t AppController::getConfiguredResetPosition() const
     return ok ? static_cast<int32_t>(resetPos) : MIDDLE_POSITION;
 }
 
+bool AppController::readConfiguredVolumeStartPosition(int32_t &startPosition, QString &errorMessage) const
+{
+    const QString configPath = "/config.ini";
+    bool ok = false;
+    qint64 parsed = getConfigItem(configPath, "Calibration", "volume_start_pos").toLongLong(&ok);
+    if (!ok) {
+        bool posOk = false;
+        bool negOk = false;
+        const qint64 positiveLimit = getConfigItem(configPath, "Calibration", "pos_limit").toLongLong(&posOk);
+        const qint64 negativeLimit = getConfigItem(configPath, "Calibration", "neg_limit").toLongLong(&negOk);
+        if (posOk && negOk) {
+            bool encoderUnitsOk = false;
+            double encoderUnitsPerMm = getConfigItem(configPath, "Calibration", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+            if (!encoderUnitsOk || encoderUnitsPerMm <= 0.0) {
+                encoderUnitsPerMm = getConfigItem(configPath, "System", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+            }
+            if (!encoderUnitsOk || encoderUnitsPerMm <= 0.0) {
+                encoderUnitsPerMm = DEFAULT_POSITION_PULSES_PER_MOTOR_REV * DEFAULT_TOTAL_REDUCTION_RATIO / DEFAULT_SCREW_LEAD_MM;
+            }
+            bool volumeCorrectionOk = false;
+            const double configuredVolumeCorrectionFactor = getConfigItem(configPath, "Calibration", "volume_travel_correction_factor").toDouble(&volumeCorrectionOk);
+            const double volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                               (volumeCorrectionOk && configuredVolumeCorrectionFactor > 0.0) ? configuredVolumeCorrectionFactor : DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                               MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+            const qint64 marginUnits = static_cast<qint64>(std::lround(VOLUME_START_LIMIT_MARGIN_MM * encoderUnitsPerMm * volumeTravelCorrectionFactor));
+            const int limitDirection = (positiveLimit >= negativeLimit) ? 1 : -1;
+            parsed = negativeLimit + static_cast<qint64>(limitDirection) * marginUnits;
+            ok = true;
+        }
+    }
+    if (!ok) {
+        parsed = getConfigItem(configPath, "Calibration", "reset_pos").toLongLong(&ok);
+    }
+    if (!ok) {
+        errorMessage = "未配置起始位置(volume_start_pos/neg_limit/reset_pos)";
+        return false;
+    }
+
+    startPosition = static_cast<int32_t>(parsed);
+    return true;
+}
+
+bool AppController::readConfiguredPositionLimits(int32_t &minPosition, int32_t &maxPosition) const
+{
+    bool posOk = false;
+    bool negOk = false;
+    const qint64 positiveLimit = getConfigItem("/config.ini", "Calibration", "pos_limit").toLongLong(&posOk);
+    const qint64 negativeLimit = getConfigItem("/config.ini", "Calibration", "neg_limit").toLongLong(&negOk);
+    if (!posOk || !negOk) {
+        return false;
+    }
+
+    minPosition = static_cast<int32_t>(qMin(positiveLimit, negativeLimit));
+    maxPosition = static_cast<int32_t>(qMax(positiveLimit, negativeLimit));
+    return true;
+}
+
+int AppController::absolutePositionGuardUnits(int fallbackToleranceUnits) const
+{
+    bool encoderUnitsOk = false;
+    double encoderUnitsPerMm = getConfigItem("/config.ini", "Calibration", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+    if (!encoderUnitsOk || encoderUnitsPerMm <= 0.0) {
+        encoderUnitsPerMm = getConfigItem("/config.ini", "System", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+    }
+    if (!encoderUnitsOk || encoderUnitsPerMm <= 0.0) {
+        encoderUnitsPerMm = DEFAULT_POSITION_PULSES_PER_MOTOR_REV * DEFAULT_TOTAL_REDUCTION_RATIO / DEFAULT_SCREW_LEAD_MM;
+    }
+
+    bool volumeCorrectionOk = false;
+    const double configuredVolumeCorrectionFactor = getConfigItem("/config.ini", "Calibration", "volume_travel_correction_factor").toDouble(&volumeCorrectionOk);
+    const double volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       (volumeCorrectionOk && configuredVolumeCorrectionFactor > 0.0) ? configuredVolumeCorrectionFactor : DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+    return qMax(qMax(1000, fallbackToleranceUnits), static_cast<int>(std::lround(ABSOLUTE_POSITION_LIMIT_GUARD_MM * encoderUnitsPerMm * volumeTravelCorrectionFactor)));
+}
+
+bool AppController::isAbsolutePositionUsable(int32_t position, QString &errorMessage, int toleranceUnits, bool rejectSuspiciousZero, bool checkHardwareLimits)
+{
+    if (position == -1) {
+        errorMessage = "无法读取绝对位置";
+        return false;
+    }
+
+    int32_t minPosition = 0;
+    int32_t maxPosition = 0;
+    if (!readConfiguredPositionLimits(minPosition, maxPosition)) {
+        return true;
+    }
+
+    const int guardUnits = absolutePositionGuardUnits(toleranceUnits);
+    if (position < minPosition - guardUnits || position > maxPosition + guardUnits) {
+        errorMessage = QString("绝对位置%1超出配置限位[%2, %3]")
+                           .arg(position)
+                           .arg(minPosition)
+                           .arg(maxPosition);
+        return false;
+    }
+
+    if (rejectSuspiciousZero
+        && position == 0
+        && (qMax(std::abs(minPosition), std::abs(maxPosition)) > 100000)) {
+        errorMessage = "绝对位置读数为0，疑似驱动器位置未初始化，禁止按0计算";
+        return false;
+    }
+
+    if (checkHardwareLimits && m_motorController) {
+        if (m_motorController->isPositiveLimitActive() && std::abs(maxPosition - position) > guardUnits) {
+            errorMessage = QString("正向硬件限位已触发，但绝对位置%1不接近配置正向限位%2")
+                               .arg(position)
+                               .arg(maxPosition);
+            return false;
+        }
+        if (m_motorController->isNegativeLimitActive() && std::abs(position - minPosition) > guardUnits) {
+            errorMessage = QString("反向硬件限位已触发，但绝对位置%1不接近配置反向限位%2")
+                               .arg(position)
+                               .arg(minPosition);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool AppController::readStableAbsolutePosition(const QString &stageName, int32_t &position, QString &errorMessage, int toleranceUnits)
+{
+    if (!m_motorController) {
+        errorMessage = "电机控制器不可用";
+        return false;
+    }
+
+    bool hasSample = false;
+    int32_t minSample = 0;
+    int32_t maxSample = 0;
+    int32_t lastSample = 0;
+
+    for (int i = 0; i < ABSOLUTE_POSITION_SAMPLE_COUNT; ++i) {
+        const int32_t sample = m_motorController->getCurrentAbsolutePosition();
+        qDebug() << stageName << "absolute position sample" << (i + 1) << "=" << sample;
+        if (sample != -1) {
+            if (!hasSample) {
+                minSample = sample;
+                maxSample = sample;
+                hasSample = true;
+            } else {
+                minSample = qMin(minSample, sample);
+                maxSample = qMax(maxSample, sample);
+            }
+            lastSample = sample;
+        }
+        if (i + 1 < ABSOLUTE_POSITION_SAMPLE_COUNT) {
+            QThread::msleep(ABSOLUTE_POSITION_SAMPLE_DELAY_MS);
+        }
+    }
+
+    if (!hasSample) {
+        errorMessage = "无法读取绝对位置";
+        return false;
+    }
+
+    if (maxSample - minSample > qMax(ABSOLUTE_POSITION_MAX_SAMPLE_SPREAD_UNITS, toleranceUnits / 4)) {
+        errorMessage = QString("绝对位置采样不稳定(%1~%2)")
+                           .arg(minSample)
+                           .arg(maxSample);
+        return false;
+    }
+
+    QString usableError;
+    if (!isAbsolutePositionUsable(lastSample, usableError, toleranceUnits, true, true)) {
+        errorMessage = usableError;
+        return false;
+    }
+
+    position = lastSample;
+    return true;
+}
+
+bool AppController::moveMotorToAbsolutePosition(int32_t targetPosition, const QString &stageName, int speedRpm, int timeoutMs, int toleranceUnits)
+{
+    if (!m_motorController) {
+        emit calibrationLogAdded(stageName + "失败: 电机控制器不可用");
+        return false;
+    }
+
+    int32_t fromPosition = 0;
+    QString fromPositionError;
+    if (!readStableAbsolutePosition(stageName, fromPosition, fromPositionError, toleranceUnits)) {
+        emit calibrationLogAdded(stageName + "失败: " + fromPositionError);
+        return false;
+    }
+
+    const int direction = (targetPosition >= fromPosition) ? 1 : -1;
+    qDebug() << stageName << "position check:"
+             << "current=" << fromPosition
+             << "target=" << targetPosition
+             << "diff=" << std::abs(targetPosition - fromPosition)
+             << "tolerance=" << toleranceUnits;
+    if (std::abs(targetPosition - fromPosition) <= toleranceUnits) {
+        emit calibrationLogAdded(QString("%1: 已在起点附近，当前位置%2，起点%3")
+                                 .arg(stageName)
+                                 .arg(fromPosition)
+                                 .arg(targetPosition));
+        return true;
+    }
+
+    if (!m_motorController->setSpeedMode()) {
+        emit calibrationLogAdded(stageName + "失败: 驱动器切换速度模式失败");
+        return false;
+    }
+
+    const int coarseSpeed = qBound(20, speedRpm, 6000);
+    const int commandSpeed = direction * coarseSpeed;
+    if (!m_motorController->setMotorSpeed(static_cast<int16_t>(commandSpeed))) {
+        emit calibrationLogAdded(stageName + "失败: 速度指令发送失败");
+        return false;
+    }
+    if (!m_motorController->startTurn()) {
+        emit calibrationLogAdded(stageName + "失败: 驱动器使能/启动失败");
+        return false;
+    }
+
+    QElapsedTimer timer;
+    timer.start();
+    QElapsedTimer progressTimer;
+    progressTimer.start();
+    int32_t lastProgressPosition = fromPosition;
+    bool reached = false;
+    bool failed = false;
+
+    while (timer.elapsed() < timeoutMs) {
+        QCoreApplication::processEvents();
+
+        const int32_t position = m_motorController->getCurrentAbsolutePosition();
+        if (position == -1) {
+            failed = true;
+            emit calibrationLogAdded(stageName + "失败: 运行中无法读取当前位置");
+            break;
+        }
+        QString positionError;
+        if (!isAbsolutePositionUsable(position, positionError, toleranceUnits, false, false)) {
+            failed = true;
+            emit calibrationLogAdded(stageName + "失败: " + positionError);
+            break;
+        }
+
+        if (std::abs(position - lastProgressPosition) >= qMax(200, toleranceUnits / 8)) {
+            lastProgressPosition = position;
+            progressTimer.restart();
+        } else if (progressTimer.elapsed() > 1500) {
+            failed = true;
+            emit calibrationLogAdded(QString("%1失败: 位置读数长时间无有效变化，已停止以避免撞限位")
+                                     .arg(stageName));
+            break;
+        }
+
+        const int signedRemaining = (targetPosition - position) * direction;
+        if (signedRemaining <= toleranceUnits) {
+            reached = true;
+            break;
+        }
+
+        bool posLimitOk = false;
+        bool negLimitOk = false;
+        const qint64 configuredPositiveLimit = getConfigItem("/config.ini", "Calibration", "pos_limit").toLongLong(&posLimitOk);
+        const qint64 configuredNegativeLimit = getConfigItem("/config.ini", "Calibration", "neg_limit").toLongLong(&negLimitOk);
+        const bool nearConfiguredLimit = (direction > 0 && posLimitOk && position >= configuredPositiveLimit - toleranceUnits)
+                                         || (direction < 0 && negLimitOk && position <= configuredNegativeLimit + toleranceUnits);
+        if (nearConfiguredLimit) {
+            failed = true;
+            emit calibrationLogAdded(direction > 0
+                                         ? stageName + "失败: 已接近配置正向限位，提前停止"
+                                         : stageName + "失败: 已接近配置反向限位，提前停止");
+            break;
+        }
+
+        const bool blockingLimitActive = direction > 0
+                                             ? m_motorController->isPositiveLimitActive()
+                                             : m_motorController->isNegativeLimitActive();
+        if (blockingLimitActive) {
+            failed = true;
+            emit calibrationLogAdded(direction > 0
+                                         ? stageName + "失败: 检测到正向硬件限位触发"
+                                         : stageName + "失败: 检测到反向硬件限位触发");
+            break;
+        }
+
+        QThread::msleep(20);
+    }
+
+    m_motorController->setMotorSpeed(0);
+    QThread::msleep(50);
+    m_motorController->disableMotor();
+
+    if (reached) {
+        emit calibrationLogAdded(QString("%1完成: 起点%2, 误差<=%3编码器单位")
+                                 .arg(stageName)
+                                 .arg(targetPosition)
+                                 .arg(toleranceUnits));
+        return true;
+    }
+    if (!failed) {
+        emit calibrationLogAdded(QString("%1失败: %2ms超时未到位")
+                                 .arg(stageName)
+                                 .arg(timeoutMs));
+    }
+    return false;
+}
+
 bool AppController::shouldUseATS26HardcodedControl() const
 {
     return m_currentSimType == 26 && (m_currentWaveIndex + 1) == 1;
@@ -744,6 +1305,35 @@ double AppController::applyPefCorrection(double targetFlow) const
         return targetFlow;
     }
     return targetFlow * m_pefCorrectionFactor;
+}
+
+bool AppController::readPersistedActuatorCoverExtended(bool fallback) const
+{
+    QString value = getConfigItem(ACTUATOR_STATE_FILE, "Actuator", "cover_extended").trimmed().toLower();
+    if (value.isEmpty()) {
+        value = getConfigItem("/config.ini", "Actuator", "cover_extended").trimmed().toLower();
+    }
+    if (value == "true" || value == "1" || value == "yes") {
+        return true;
+    }
+    if (value == "false" || value == "0" || value == "no") {
+        return false;
+    }
+    return fallback;
+}
+
+void AppController::setActuatorCoverExtended(bool extended, const QString &reason)
+{
+    const bool changed = (m_actuatorCoverExtended != extended);
+    m_actuatorCoverExtended = extended;
+    if (changed) {
+        setConfigItem(ACTUATOR_STATE_FILE, "Actuator", "cover_extended", extended ? "true" : "false");
+        setConfigItem("/config.ini", "Actuator", "cover_extended", extended ? "true" : "false");
+        qDebug() << "Actuator cover state persisted:"
+                 << "extended=" << extended
+                 << "reason=" << reason;
+        emit actuatorCoverExtendedChanged(extended);
+    }
 }
 
 QVariantList AppController::getATS24PreviewData(int waveIndex, int mode)
@@ -877,6 +1467,12 @@ Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
     if (!val.isEmpty()) params.smoothingNormal = val.toDouble();
     val = getConfigItem(configPath, "Calibration", "smoothing_critical");
     if (!val.isEmpty()) params.smoothingCritical = val.toDouble();
+    bool volumeCorrectionOk = false;
+    double volumeTravelCorrectionFactor = getConfigItem(configPath, "Calibration", "volume_travel_correction_factor").toDouble(&volumeCorrectionOk);
+    if (!volumeCorrectionOk || volumeTravelCorrectionFactor <= 0.0) {
+        volumeTravelCorrectionFactor = DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR;
+    }
+    volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR, volumeTravelCorrectionFactor, MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
 
     QVariantMap map;
     map["oneSpeedValue"] = params.oneSpeedValue;
@@ -888,6 +1484,7 @@ Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
     map["lookAheadTime"] = params.lookAheadTime;
     map["smoothingNormal"] = params.smoothingNormal;
     map["smoothingCritical"] = params.smoothingCritical;
+    map["volumeTravelCorrectionFactor"] = volumeTravelCorrectionFactor;
     return map;
 }
 
@@ -904,12 +1501,30 @@ Q_INVOKABLE void AppController::saveCalibrationParams(QVariantMap paramsMap)
     setConfigItem(configPath, "Calibration", "look_ahead_time", QString::number(paramsMap["lookAheadTime"].toDouble(), 'f', 2));
     setConfigItem(configPath, "Calibration", "smoothing_normal", QString::number(paramsMap["smoothingNormal"].toDouble(), 'f', 2));
     setConfigItem(configPath, "Calibration", "smoothing_critical", QString::number(paramsMap["smoothingCritical"].toDouble(), 'f', 2));
+    const double volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       paramsMap["volumeTravelCorrectionFactor"].toDouble(),
+                                                       MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+    setConfigItem(configPath, "Calibration", "volume_travel_correction_factor", QString::number(volumeTravelCorrectionFactor, 'f', 4));
 
     // For compatibility
     setConfigItem(configPath, "System", "one_speed", paramsMap["oneSpeedValue"].toString());
     setConfigItem(configPath, "System", "one_cricle", paramsMap["oneCricleValue"].toString());
     
     emit calibrationLogAdded("配置已保存到文件");
+}
+
+int AppController::getVolumePositionSpeedRpm() const
+{
+    bool ok = false;
+    const int speed = getConfigItem("/config.ini", "Calibration", "volume_position_speed_rpm").toInt(&ok);
+    return qBound(20, (ok && speed > 0) ? speed : DEFAULT_VOLUME_POSITION_SPEED_RPM, 6000);
+}
+
+void AppController::saveVolumePositionSpeedRpm(int speedRpm)
+{
+    const int boundedSpeed = qBound(20, speedRpm, 6000);
+    setConfigItem("/config.ini", "Calibration", "volume_position_speed_rpm", QString::number(boundedSpeed));
+    qDebug() << "Volume position speed persisted:" << boundedSpeed << "rpm";
 }
 
 Q_INVOKABLE double AppController::getPefCorrectionFactor() const
@@ -960,7 +1575,13 @@ Q_INVOKABLE QVariantMap AppController::getMotorStatus()
 {
     QVariantMap map;
     if (m_motorController && m_motorController->isConnected()) {
-        map["position"] = m_motorController->getCurrentAbsolutePosition();
+        const int32_t position = m_motorController->getCurrentAbsolutePosition();
+        QString positionError;
+        const bool positionValid = isAbsolutePositionUsable(position, positionError, 0, true, false);
+        map["position"] = positionValid ? QVariant(position) : QVariant(QString("无效"));
+        map["rawPosition"] = position;
+        map["positionValid"] = positionValid;
+        map["positionError"] = positionError;
         map["speed"] = m_motorController->getCurrentSpeedRpm();
         map["posLimit"] = m_motorController->isPositiveLimitActive();
         map["negLimit"] = m_motorController->isNegativeLimitActive();
@@ -1062,16 +1683,19 @@ bool AppController::ensureActuatorExtendedBeforeMotorRun(const QString &runName,
     action();
     return true;
 #else
-    if (m_actuatorCoverExtended) {
-        emit calibrationLogAdded(QString("%1: 保护罩已记录为伸出状态，开始运行电机").arg(runName));
+    int extendedRaw = -1;
+    if (readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
+        setActuatorCoverExtended(true, "运行前伸出限位确认");
+        emit calibrationLogAdded(QString("%1: 推杆已在伸出限位，开始运行电机").arg(runName));
         action();
         return true;
     }
 
-    int extendedRaw = -1;
-    if (readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
-        m_actuatorCoverExtended = true;
-        emit calibrationLogAdded(QString("%1: 推杆已在伸出限位，开始运行电机").arg(runName));
+    int retractedRaw = -1;
+    if (readGpioValue(GPIO_PH19_RETRACTED_LIMIT, retractedRaw) && retractedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
+        setActuatorCoverExtended(false, "运行前收缩限位确认");
+    } else if (m_actuatorCoverExtended) {
+        emit calibrationLogAdded(QString("%1: 使用本地记录的推杆伸出状态，开始运行电机").arg(runName));
         action();
         return true;
     }
@@ -1097,7 +1721,7 @@ void AppController::pollActuatorExtendedForMotorRun()
     if (readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
-        m_actuatorCoverExtended = true;
+        setActuatorCoverExtended(true, "运行前自动伸出到位");
         m_actuatorSafetyTimer->stop();
         m_actuatorPrepareTimer->stop();
         m_waitingActuatorForMotorStart = false;
@@ -1121,7 +1745,7 @@ void AppController::abortPendingMotorStart(const QString &message)
 {
     setActuatorPins(0, 0);
     m_actuatorDirection = 0;
-    m_actuatorCoverExtended = false;
+    setActuatorCoverExtended(false, "推杆准备取消");
     m_waitingActuatorForMotorStart = false;
     m_pendingMotorStartAction = nullptr;
     m_actuatorSafetyTimer->stop();
@@ -1147,14 +1771,14 @@ void AppController::pollActuatorLimitStatus()
     if (m_actuatorDirection == 1 && extendedActive) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
-        m_actuatorCoverExtended = true;
+        setActuatorCoverExtended(true, "伸出限位到位");
         m_actuatorSafetyTimer->stop();
         m_actuatorLimitPollTimer->stop();
         emit calibrationLogAdded("检测到保护罩伸出到位: 推杆已自动停止");
     } else if (m_actuatorDirection == -1 && retractedActive) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
-        m_actuatorCoverExtended = false;
+        setActuatorCoverExtended(false, "收缩限位到位");
         m_actuatorSafetyTimer->stop();
         m_actuatorLimitPollTimer->stop();
         emit calibrationLogAdded("检测到保护罩收回到位: 推杆已自动停止");
@@ -1168,7 +1792,7 @@ Q_INVOKABLE void AppController::actuatorExtend()
     if (readGpioValue(GPIO_PH11_EXTENDED_LIMIT, extendedRaw) && extendedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
-        m_actuatorCoverExtended = true;
+        setActuatorCoverExtended(true, "手动伸出已到位");
         m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("推杆伸出已到位: 禁止继续伸出");
         return;
@@ -1193,7 +1817,7 @@ Q_INVOKABLE void AppController::actuatorRetract()
     if (readGpioValue(GPIO_PH19_RETRACTED_LIMIT, retractedRaw) && retractedRaw == GPIO_LIMIT_ACTIVE_LEVEL) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
-        m_actuatorCoverExtended = false;
+        setActuatorCoverExtended(false, "手动收缩已到位");
         m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("推杆收缩已到位: 禁止继续收缩");
         return;
@@ -1263,23 +1887,23 @@ QVariantMap AppController::getActuatorLimitStatus()
     status["activeLevel"] = GPIO_LIMIT_ACTIVE_LEVEL;
 
     if (status["extendedActive"].toBool()) {
-        m_actuatorCoverExtended = true;
+        setActuatorCoverExtended(true, "状态轮询伸出限位确认");
     } else if (status["retractedActive"].toBool()) {
-        m_actuatorCoverExtended = false;
+        setActuatorCoverExtended(false, "状态轮询收缩限位确认");
     }
     status["coverExtended"] = m_actuatorCoverExtended;
 
     if (m_actuatorDirection == 1 && status["extendedActive"].toBool()) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
-        m_actuatorCoverExtended = true;
+        setActuatorCoverExtended(true, "伸出限位自动停止");
         m_actuatorSafetyTimer->stop();
         m_actuatorLimitPollTimer->stop();
         emit calibrationLogAdded("检测到伸出限位: 推杆已自动停止");
     } else if (m_actuatorDirection == -1 && status["retractedActive"].toBool()) {
         setActuatorPins(0, 0);
         m_actuatorDirection = 0;
-        m_actuatorCoverExtended = false;
+        setActuatorCoverExtended(false, "收缩限位自动停止");
         m_actuatorSafetyTimer->stop();
         m_actuatorLimitPollTimer->stop();
         emit calibrationLogAdded("检测到收缩限位: 推杆已自动停止");

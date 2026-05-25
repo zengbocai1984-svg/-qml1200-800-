@@ -49,4 +49,5 @@ void setConfigItem (QString filePath, QString term, QString item, QString value)
     settings.beginGroup (term);
     settings.setValue (item, value);
     settings.endGroup ();
+    settings.sync ();
 }

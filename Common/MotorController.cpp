@@ -1736,6 +1736,86 @@ bool MotorController::sendCommandWithClearBuffer (const QByteArray &cmd, int del
     return result;
 }
 
+bool MotorController::writeRegister16 (uint8_t regHighByte, uint8_t regLowByte, uint16_t value, int delayTime)
+{
+    QByteArray cmd;
+    cmd.resize (8);
+    cmd[0] = 0x01;
+    cmd[1] = 0x06;
+    cmd[2] = static_cast<char> (regHighByte);
+    cmd[3] = static_cast<char> (regLowByte);
+    cmd[4] = (value >> 8) & 0xFF;
+    cmd[5] = value & 0xFF;
+
+    QByteArray crcBytes = calculateCRC (cmd.left (6));
+    cmd[6]              = crcBytes[0];
+    cmd[7]              = crcBytes[1];
+    return sendCommandWithClearBuffer (cmd, delayTime);
+}
+
+bool MotorController::writeRegister32LowWordFirst (uint8_t regHighByte, uint8_t regLowByte, int32_t value, int delayTime)
+{
+    QByteArray cmd;
+    cmd.resize (13);
+    cmd[0] = 0x01;
+    cmd[1] = 0x10;
+    cmd[2] = static_cast<char> (regHighByte);
+    cmd[3] = static_cast<char> (regLowByte);
+    cmd[4] = 0x00;
+    cmd[5] = 0x02;
+    cmd[6] = 0x04;
+    cmd[7] = (value >> 8) & 0xFF;
+    cmd[8] = value & 0xFF;
+    cmd[9] = (value >> 24) & 0xFF;
+    cmd[10] = (value >> 16) & 0xFF;
+
+    QByteArray crcBytes = calculateCRC (cmd.left (11));
+    cmd[11]             = crcBytes[0];
+    cmd[12]             = crcBytes[1];
+    return sendCommandWithClearBuffer (cmd, delayTime);
+}
+
+bool MotorController::configureMultiPositionReference (int32_t pulsesPerMotorRev)
+{
+    // H05.00=2: 主位置指令来源切到多段位置指令；H05.02: 每转位置指令数。
+    const bool sourceOk = writeRegister16 (0x05, 0x00, 2, 20);
+    const bool pulseOk  = writeRegister32LowWordFirst (0x05, 0x02, pulsesPerMotorRev, 20);
+
+    // H0C.09=1: 允许通信VDI；H17.06=28: VDI4分配为PosInSen（多段位置使能）。
+    const bool vdiEnableOk = writeRegister16 (0x0C, 0x09, 1, 20);
+    const bool vdi4FuncOk  = writeRegister16 (0x17, 0x06, 28, 20);
+
+    cout << "多段位置配置:"
+         << "H05.00=" << sourceOk
+         << "H05.02=" << pulseOk
+         << "H0C.09=" << vdiEnableOk
+         << "H17.06=" << vdi4FuncOk;
+    return sourceOk && pulseOk && vdiEnableOk && vdi4FuncOk;
+}
+
+bool MotorController::startMultiPositionTurn ()
+{
+    // 当前驱动器已验证 H31.00=3 会完成伺服使能并启动运行。
+    // 不使用0x0009位组合，避免覆盖现有使能逻辑导致驱动器不使能。
+    bool result1 = enableMotor ();
+    QThread::msleep (100);
+    bool result2 = writeRegister16 (0x31, 0x00, 0x0003, MOTOR_DELAY);
+
+    if (result1 && result2)
+    {
+        m_isRunning = true;
+        emit motorStatusChanged (true);
+        m_buffer.clear ();
+    }
+    else
+    {
+        cout << "多段位置启动失败! 使能结果:" << result1 << ", 运行命令结果:" << result2;
+    }
+
+    QThread::msleep (100);
+    return result1 && result2;
+}
+
 // 开始转动指令
 bool MotorController::startTurn ()
 {

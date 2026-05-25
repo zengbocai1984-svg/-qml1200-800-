@@ -17,13 +17,17 @@ Item {
         positionReadInterval: 5,
         lookAheadTime: 0.30,
         smoothingNormal: 0.60,
-        smoothingCritical: 0.30
+        smoothingCritical: 0.30,
+        volumeTravelCorrectionFactor: 1.0000
     })
 
     property int motorSpeed: 300
 
     property var motorStatus: ({
         position: 0,
+        rawPosition: 0,
+        positionValid: true,
+        positionError: "",
         speed: 0,
         posLimit: false,
         negLimit: false,
@@ -97,7 +101,7 @@ Item {
                             Text { text: "当前绝对位置"; color: Theme.textMuted; font.pixelSize: 12; Layout.fillWidth: true }
                             Text {
                                 text: motorStatus.connected ? motorStatus.position : "---"
-                                color: Theme.textMain; font.bold: true; font.pixelSize: 20
+                                color: motorStatus.positionValid === false ? "#C62828" : Theme.textMain; font.bold: true; font.pixelSize: 20
                                 horizontalAlignment: Text.AlignRight
                             }
                         }
@@ -187,6 +191,12 @@ Item {
                     value: params.smoothingNormal.toFixed(2)
                     unit: ""
                     onEdited: params.smoothingNormal = newVal 
+                }
+                ParamInput {
+                    label: "容积行程修正"
+                    value: params.volumeTravelCorrectionFactor.toFixed(4)
+                    unit: "倍"
+                    onEdited: params.volumeTravelCorrectionFactor = newVal
                 }
             }
 
