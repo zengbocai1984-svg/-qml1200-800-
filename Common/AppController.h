@@ -34,6 +34,7 @@ public:
     Q_INVOKABLE bool runCalibrationVolume(double volumeLiters, double cylinderDiameterMm, int speedRpm);
     Q_INVOKABLE void stopMotor();
     Q_INVOKABLE void requestCalibration(int speedRpm = -1);
+    Q_INVOKABLE void requestCurveCalibration(int speedRpm = -1);
 
     // ATS-24 Preview Data
     Q_INVOKABLE QVariantList getATS24PreviewData(int waveIndex, int mode);
@@ -100,6 +101,8 @@ private:
     int     m_currentWaveIndex;
     int     m_currentSimType;
     int     m_lastCommandedSpeed;
+    qint64  m_lastCurveSpeedDiagMs;
+    int     m_curveSpeedDiagSamples;
     qint64  m_simStartTime;
     bool    m_startupCalibrationInProgress;
     bool    m_startupCalibrationCompleted;
@@ -109,6 +112,7 @@ private:
     bool    m_volumeCalibrationRunning;
     qint64  m_actuatorPrepareStartTime;
     double  m_pefCorrectionFactor;
+    double  m_volumeTravelLinearSlope;
     std::function<void()> m_pendingMotorStartAction;
 
     void autoConnectMotor();
@@ -118,16 +122,21 @@ private:
     bool driveToStartupLimit(bool targetPositiveLimit, int16_t speed, int32_t &limitPosition, QString &errorMessage);
     void finishStartupAutoCalibration(bool success, const QString &message);
     int32_t getConfiguredResetPosition() const;
+    bool readConfiguredCurveResetPosition(int32_t &resetPosition, QString &errorMessage) const;
     bool readConfiguredVolumeStartPosition(int32_t &startPosition, QString &errorMessage) const;
     bool readConfiguredPositionLimits(int32_t &minPosition, int32_t &maxPosition) const;
+    void requestResetToPosition(int32_t targetPosition, const QString &resetName, int speedRpm);
     int absolutePositionGuardUnits(int fallbackToleranceUnits) const;
     bool isAbsolutePositionUsable(int32_t position, QString &errorMessage, int toleranceUnits, bool rejectSuspiciousZero, bool checkHardwareLimits);
     bool readStableAbsolutePosition(const QString &stageName, int32_t &position, QString &errorMessage, int toleranceUnits);
     bool moveMotorToAbsolutePosition(int32_t targetPosition, const QString &stageName, int speedRpm, int timeoutMs, int toleranceUnits);
     bool shouldUseATS26HardcodedControl() const;
-    void executeATS26Curve1FlowTimeControl();
+    void executeATS26HardcodedFlowTimeControl();
+    void logCurveSpeedDiagnostic(double displayTargetFlow, double correctedTargetFlow, uint16_t oneSpeedValue, int16_t motorSpeed);
     double readPefCorrectionFactor() const;
     double applyPefCorrection(double targetFlow) const;
+    double readVolumeTravelLinearSlope() const;
+    double applyCurveSpeedTravelCorrection(double targetFlow) const;
     bool readPersistedActuatorCoverExtended(bool fallback) const;
     void setActuatorCoverExtended(bool extended, const QString &reason = QString());
     bool ensureActuatorExtendedBeforeMotorRun(const QString &runName, const std::function<void()> &action);

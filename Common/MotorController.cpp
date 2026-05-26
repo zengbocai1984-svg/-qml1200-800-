@@ -1,4 +1,5 @@
 ﻿#include "MotorController.h"
+#include "CurveSpeedCalibration.h"
 #include <QSignalBlocker>
 
 MotorController::MotorController (QObject *parent) : QObject (parent), m_isRunning (false)
@@ -1548,12 +1549,30 @@ uint32_t MotorController::getOneCricleValue ()
 // 获取每秒一升所需要速度
 uint16_t MotorController::getOneSpeedValue ()
 {
-    // 从配置文件读取校准界面设置的值
-    // 值越大，实际流量越大；值越小，实际流量越小
-    QString  oneSpeed = getConfigItem ("/config.ini", "System", "one_speed");
-    uint16_t value    = oneSpeed.toUInt ();
+    bool refSpeedOk = false;
+    double referenceOneSpeed = getConfigItem ("/config.ini", "Calibration", "curve_reference_one_speed_value").toDouble (&refSpeedOk);
+    if (!refSpeedOk || referenceOneSpeed <= 0.0)
+    {
+        referenceOneSpeed = getConfigItem ("/config.ini", "System", "one_speed").toDouble (&refSpeedOk);
+    }
 
-    // 如果配置值为0或无效，使用默认值543（基于电缸参数计算）
+    bool refDiameterOk = false;
+    const double referenceDiameterMm = getConfigItem ("/config.ini", "Calibration", "curve_reference_cylinder_diameter_mm").toDouble (&refDiameterOk);
+    bool currentDiameterOk = false;
+    const double currentDiameterMm = getConfigItem ("/config.ini", "Calibration", "cylinder_diameter_mm").toDouble (&currentDiameterOk);
+
+    uint16_t value = 0;
+    if (refSpeedOk && referenceOneSpeed > 0.0 && refDiameterOk && referenceDiameterMm > 0.0 && currentDiameterOk && currentDiameterMm > 0.0)
+    {
+        value = roundedCurveOneSpeedValue (
+            calculateCurveOneSpeedFromReferenceCylinder (referenceOneSpeed, referenceDiameterMm, currentDiameterMm));
+    }
+
+    if (value == 0)
+    {
+        value = getConfigItem ("/config.ini", "System", "one_speed").toUInt ();
+    }
+
     if (value == 0)
     {
         value = 543;

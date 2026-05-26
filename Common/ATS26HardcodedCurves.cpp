@@ -27,33 +27,24 @@ ATS26HardcodedCurves* ATS26HardcodedCurves::instance()
 
 void ATS26HardcodedCurves::initializeCurves()
 {
-    // 初始化所有硬编码曲线
-    initializeCurve1();
-    initializeCurve2();
-    initializeCurve3();
-    initializeCurve4();
-    initializeCurve5();
-    initializeCurve6();
-    initializeCurve7();
-    initializeCurve8();
-    initializeCurve9();
-    initializeCurve10();
-    initializeCurve11();
-    initializeCurve12();
-    initializeCurve13();
-    initializeCurve14();
-    initializeCurve15();
-    initializeCurve16();
-    initializeCurve17();
-    initializeCurve18();
-    initializeCurve19();
-    initializeCurve20();
-    initializeCurve21();
-    initializeCurve22();
-    initializeCurve23();
-    initializeCurve24();
-    initializeCurve25();
-    initializeCurve26();
+    for (int curveNumber = 1; curveNumber <= 26; ++curveNumber) {
+        initializeStandardCurve(curveNumber);
+    }
+}
+
+void ATS26HardcodedCurves::initializeStandardCurve(int curveNumber)
+{
+    ATS26CurveGenerator generator;
+    std::vector<ATS26CurvePoint> points;
+    const double dt = 0.01;
+    const double totalTime = 18.0;
+
+    for (double t = 0.0; t <= totalTime + 1e-9; t += dt) {
+        points.push_back({t, generator.calculateFlow(curveNumber, t)});
+    }
+
+    m_curves[curveNumber] = points;
+    qDebug() << "ATS26HardcodedCurves: Curve" << curveNumber << "initialized from CDC standard generator, points:" << points.size();
 }
 
 void ATS26HardcodedCurves::initializeCurve5()

@@ -46,6 +46,7 @@ private:
     
     // 初始化所有曲线数据
     void initializeCurves();
+    void initializeStandardCurve(int curveNumber);
     
     // 初始化单条曲线
     void initializeCurve1();

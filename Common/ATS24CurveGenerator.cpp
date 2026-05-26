@@ -1347,8 +1347,7 @@ static const std::vector<std::pair<double, double>> s_ats24_16_data = {
     { 15.0, 0.0 }
 };
 
-// 标准参数：FVC=4.44L, FEV1=3.70L, FEV1/FVC%=83.3%, Peak Flow=8.95L/s, Time=6.2s
-// 特点：正常的肺功能曲线，但有较高的峰值流速
+// 标准参数：FVC=5.85L, FEV1=5.45L, FEV1/FVC%=93.2%, Peak Flow=5.26L/s, Time=6.2s
 static const std::vector<std::pair<double, double>> s_ats24_17_data = {
     // 前段波浪线阶段 (0-1.0s)
     { 0.0, 0.05 },
@@ -1365,16 +1364,16 @@ static const std::vector<std::pair<double, double>> s_ats24_17_data = {
     { 1.5, 0.0 },
 
     // 快速上升到峰值段 (1.5-1.6s)
-    { 1.55, 6.0 },
-    { 1.6, 8.95 }, // 峰值流量: 8.95 L/s
+    { 1.55, 3.52 },
+    { 1.6, 5.26 }, // 峰值流量: 5.26 L/s
 
     // 快速下降段 (1.6-6.2s) - FEV1 在 2.6s 时测量
-    { 1.7, 7.5 },
-    { 2.0, 5.0 },
-    { 2.6, 3.5 }, // FEV1 测量点
-    { 3.5, 2.0 },
-    { 4.5, 1.0 },
-    { 5.5, 0.5 },
+    { 1.7, 4.41 },
+    { 2.0, 2.94 },
+    { 2.6, 2.06 }, // FEV1 测量点
+    { 3.5, 1.18 },
+    { 4.5, 0.59 },
+    { 5.5, 0.29 },
     { 6.2, 0.0 }, // 6.2s 时流量为零
 
     // 延长至15秒
@@ -2391,6 +2390,10 @@ double ATS24CurveGenerator::calculateFlow (double t, const ATS24CurveParams &par
 
     // 计算插值结果
     double result = h00 * v1 + h10 * (t2 - t1) * m1 + h01 * v2 + h11 * (t2 - t1) * m2;
+
+    if (params.FEFmax > 0.0 && result > params.FEFmax) {
+        return params.FEFmax;
+    }
 
     return result;
 }

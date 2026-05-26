@@ -28,5 +28,20 @@ int main()
         return 1;
     }
 
+    if (!nearlyEqual(applyVolumeFlowLinearCompensation(2.0, 0.994), 2.0 / 0.994)) {
+        std::cerr << "flow linear compensation formula mismatch" << std::endl;
+        return 1;
+    }
+
+    if (!nearlyEqual(applyVolumeFlowLinearCompensation(-2.0, 0.994), -2.0 / 0.994)) {
+        std::cerr << "negative flow compensation did not preserve direction" << std::endl;
+        return 1;
+    }
+
+    if (!nearlyEqual(applyVolumeFlowLinearCompensation(2.0, 0.0), 2.0)) {
+        std::cerr << "invalid slope changed flow command" << std::endl;
+        return 1;
+    }
+
     return 0;
 }

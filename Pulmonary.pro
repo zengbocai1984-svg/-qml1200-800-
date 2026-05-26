@@ -12,13 +12,17 @@ HEADERS += \
     Common/ObjectPool.h \
     Common/ATS24CurveGenerator.h \
     Common/ATS26CurveGenerator.h \
+    Common/ATS26CurveSource.h \
     Common/C1C13CurveGenerator.h \
+    Common/CurveSpeedCalibration.h \
+    Common/CurveMotorCommand.h \
     Common/VolumeTimeIntegrator.h \
     Common/ATS26CurveCalibration.h \
     Common/ATS26HybridController.h \
     Common/ATS26HardcodedCurves.h \
     Common/ATS24HardcodedCurves.h \
     Common/AppController.h \
+    Common/ResetTargetSelection.h \
     Common/VolumeTravelCompensation.h \
     Common/WifiManager.h
 

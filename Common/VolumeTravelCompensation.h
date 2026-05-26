@@ -13,4 +13,13 @@ inline double applyVolumeTravelLinearCompensation(double expectedTravelMm, doubl
     return std::max(0.0, correctedTravelMm);
 }
 
+inline double applyVolumeFlowLinearCompensation(double targetFlow, double measuredSlope)
+{
+    if (measuredSlope <= 0.0) {
+        return targetFlow;
+    }
+
+    return targetFlow / measuredSlope;
+}
+
 #endif // VOLUMETRAVELCOMPENSATION_H

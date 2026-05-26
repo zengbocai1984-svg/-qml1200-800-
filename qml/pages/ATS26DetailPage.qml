@@ -700,7 +700,12 @@ Item {
                                 anchors.fill: parent
                                 onClicked: {
                                     isRunning = false;
-                                    if (appCore) appCore.requestCalibration(detailPage.calibrationSpeedRpm);
+                                    if (appCore) {
+                                        if (detailPage.chartMode === 3)
+                                            appCore.requestCalibration(detailPage.calibrationSpeedRpm);
+                                        else
+                                            appCore.requestCurveCalibration(detailPage.calibrationSpeedRpm);
+                                    }
                                 }
                             }
 
