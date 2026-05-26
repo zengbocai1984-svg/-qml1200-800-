@@ -5,6 +5,7 @@
 #include "ATS26CurveGenerator.h"
 #include "ATS26HardcodedCurves.h"
 #include "C1C13CurveGenerator.h"
+#include "VolumeTravelCompensation.h"
 #include <QDebug>
 #include <QVariantList>
 #include <QVariantMap>
@@ -37,7 +38,7 @@ const double DEFAULT_POSITION_PULSES_PER_MOTOR_REV = 10000.0;
 const int DEFAULT_VOLUME_POSITION_SPEED_RPM = 200;
 const int VOLUME_POSITION_SEGMENT = 1;
 const int VOLUME_POSITION_ACCEL_DECEL_MS = 200;
-const double VOLUME_START_DEADBAND_MM = 5.0;
+const double VOLUME_START_DEADBAND_MM = 1.0;
 const double VOLUME_START_LIMIT_MARGIN_MM = 28.0;
 const double VOLUME_TARGET_TOLERANCE_MM = 0.05;
 const double ABSOLUTE_POSITION_LIMIT_GUARD_MM = 12.0;
@@ -48,6 +49,12 @@ const char ACTUATOR_STATE_FILE[] = "/actuator_state.ini";
 const double DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR = 1.0;
 const double MIN_VOLUME_TRAVEL_CORRECTION_FACTOR = 0.2;
 const double MAX_VOLUME_TRAVEL_CORRECTION_FACTOR = 5.0;
+const double DEFAULT_VOLUME_TRAVEL_LINEAR_SLOPE = 1.0;
+const double MIN_VOLUME_TRAVEL_LINEAR_SLOPE = 0.2;
+const double MAX_VOLUME_TRAVEL_LINEAR_SLOPE = 5.0;
+const double DEFAULT_VOLUME_TRAVEL_LINEAR_OFFSET_MM = 0.0;
+const double MIN_VOLUME_TRAVEL_LINEAR_OFFSET_MM = -100.0;
+const double MAX_VOLUME_TRAVEL_LINEAR_OFFSET_MM = 100.0;
 const double DEFAULT_PEF_CORRECTION_FACTOR = 1.0;
 const double MIN_PEF_CORRECTION_FACTOR = 0.5;
 const double MAX_PEF_CORRECTION_FACTOR = 1.5;
@@ -354,8 +361,21 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
         return;
     }
 
-    // Volume -> piston travel -> screw revolutions -> motor revolutions -> position command pulses.
-    const double distanceMm = (volumeLiters * 1000000.0) / (M_PI * pow(diameterMm / 2.0, 2));
+    // Volume -> piston travel -> linear compensation -> screw revolutions -> motor revolutions -> position command pulses.
+    const double requestedDistanceMm = (volumeLiters * 1000000.0) / (M_PI * pow(diameterMm / 2.0, 2));
+    bool linearSlopeOk = false;
+    const double configuredLinearSlope = getConfigItem(configPath, "Calibration", "volume_travel_linear_slope").toDouble(&linearSlopeOk);
+    const double volumeTravelLinearSlope = qBound(MIN_VOLUME_TRAVEL_LINEAR_SLOPE,
+                                                  (linearSlopeOk && configuredLinearSlope > 0.0) ? configuredLinearSlope : DEFAULT_VOLUME_TRAVEL_LINEAR_SLOPE,
+                                                  MAX_VOLUME_TRAVEL_LINEAR_SLOPE);
+    bool linearOffsetOk = false;
+    const double configuredLinearOffsetMm = getConfigItem(configPath, "Calibration", "volume_travel_linear_offset_mm").toDouble(&linearOffsetOk);
+    const double volumeTravelLinearOffsetMm = qBound(MIN_VOLUME_TRAVEL_LINEAR_OFFSET_MM,
+                                                     linearOffsetOk ? configuredLinearOffsetMm : DEFAULT_VOLUME_TRAVEL_LINEAR_OFFSET_MM,
+                                                     MAX_VOLUME_TRAVEL_LINEAR_OFFSET_MM);
+    const double distanceMm = applyVolumeTravelLinearCompensation(requestedDistanceMm,
+                                                                  volumeTravelLinearSlope,
+                                                                  volumeTravelLinearOffsetMm);
     const double screwRevolutions = distanceMm / screwLeadMm;
     const double motorRevolutions = screwRevolutions * reductionRatio;
     const int32_t positionPulses = static_cast<int32_t>(std::lround(motorRevolutions * pulsesPerMotorRev));
@@ -445,7 +465,8 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
     }
 
     qDebug() << "Calibration volume speed closed-loop:"
-             << "DistanceMm:" << distanceMm
+             << "RequestedDistanceMm:" << requestedDistanceMm
+             << "CommandDistanceMm:" << distanceMm
              << "ScrewRev:" << screwRevolutions
              << "MotorRev:" << motorRevolutions
              << "Pulses:" << positionPulses
@@ -454,16 +475,21 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
              << "Target:" << targetPosition
              << "UnitsPerMm:" << encoderUnitsPerMm
              << "VolumeCorrection:" << volumeTravelCorrectionFactor
+             << "LinearSlope:" << volumeTravelLinearSlope
+             << "LinearOffsetMm:" << volumeTravelLinearOffsetMm
              << "EffectiveUnitsPerMm:" << effectiveEncoderUnitsPerMm
              << "SpeedRpm:" << boundedSpeedRpm;
 
-    emit calibrationLogAdded(QString("容积校准: %1L, 起始%2, 目标%3, 内径%4mm, 行程%5mm, 修正%6, 速度%7rpm")
+    emit calibrationLogAdded(QString("容积校准: %1L, 起始%2, 目标%3, 内径%4mm, 理论%5mm, 下发%6mm, 修正%7, 线性%8/%9mm, 速度%10rpm")
                              .arg(volumeLiters, 0, 'f', 3)
                              .arg(startPosition)
                              .arg(targetPosition)
                              .arg(diameterMm, 0, 'f', 2)
+                             .arg(requestedDistanceMm, 0, 'f', 2)
                              .arg(distanceMm, 0, 'f', 2)
                              .arg(volumeTravelCorrectionFactor, 0, 'f', 4)
+                             .arg(volumeTravelLinearSlope, 0, 'f', 4)
+                             .arg(volumeTravelLinearOffsetMm, 0, 'f', 2)
                              .arg(boundedSpeedRpm));
 
     auto driveToPosition = [&](int32_t target, const QString &stageName, int timeoutMs, int stopToleranceUnits, int maxSpeedRpm) {
@@ -1473,6 +1499,18 @@ Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
         volumeTravelCorrectionFactor = DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR;
     }
     volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR, volumeTravelCorrectionFactor, MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+    bool linearSlopeOk = false;
+    double volumeTravelLinearSlope = getConfigItem(configPath, "Calibration", "volume_travel_linear_slope").toDouble(&linearSlopeOk);
+    if (!linearSlopeOk || volumeTravelLinearSlope <= 0.0) {
+        volumeTravelLinearSlope = DEFAULT_VOLUME_TRAVEL_LINEAR_SLOPE;
+    }
+    volumeTravelLinearSlope = qBound(MIN_VOLUME_TRAVEL_LINEAR_SLOPE, volumeTravelLinearSlope, MAX_VOLUME_TRAVEL_LINEAR_SLOPE);
+    bool linearOffsetOk = false;
+    double volumeTravelLinearOffsetMm = getConfigItem(configPath, "Calibration", "volume_travel_linear_offset_mm").toDouble(&linearOffsetOk);
+    if (!linearOffsetOk) {
+        volumeTravelLinearOffsetMm = DEFAULT_VOLUME_TRAVEL_LINEAR_OFFSET_MM;
+    }
+    volumeTravelLinearOffsetMm = qBound(MIN_VOLUME_TRAVEL_LINEAR_OFFSET_MM, volumeTravelLinearOffsetMm, MAX_VOLUME_TRAVEL_LINEAR_OFFSET_MM);
 
     QVariantMap map;
     map["oneSpeedValue"] = params.oneSpeedValue;
@@ -1485,6 +1523,8 @@ Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
     map["smoothingNormal"] = params.smoothingNormal;
     map["smoothingCritical"] = params.smoothingCritical;
     map["volumeTravelCorrectionFactor"] = volumeTravelCorrectionFactor;
+    map["volumeTravelLinearSlope"] = volumeTravelLinearSlope;
+    map["volumeTravelLinearOffsetMm"] = volumeTravelLinearOffsetMm;
     return map;
 }
 
@@ -1505,6 +1545,14 @@ Q_INVOKABLE void AppController::saveCalibrationParams(QVariantMap paramsMap)
                                                        paramsMap["volumeTravelCorrectionFactor"].toDouble(),
                                                        MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
     setConfigItem(configPath, "Calibration", "volume_travel_correction_factor", QString::number(volumeTravelCorrectionFactor, 'f', 4));
+    const double volumeTravelLinearSlope = qBound(MIN_VOLUME_TRAVEL_LINEAR_SLOPE,
+                                                  paramsMap["volumeTravelLinearSlope"].toDouble(),
+                                                  MAX_VOLUME_TRAVEL_LINEAR_SLOPE);
+    setConfigItem(configPath, "Calibration", "volume_travel_linear_slope", QString::number(volumeTravelLinearSlope, 'f', 4));
+    const double volumeTravelLinearOffsetMm = qBound(MIN_VOLUME_TRAVEL_LINEAR_OFFSET_MM,
+                                                     paramsMap["volumeTravelLinearOffsetMm"].toDouble(),
+                                                     MAX_VOLUME_TRAVEL_LINEAR_OFFSET_MM);
+    setConfigItem(configPath, "Calibration", "volume_travel_linear_offset_mm", QString::number(volumeTravelLinearOffsetMm, 'f', 2));
 
     // For compatibility
     setConfigItem(configPath, "System", "one_speed", paramsMap["oneSpeedValue"].toString());

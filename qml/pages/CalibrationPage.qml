@@ -18,7 +18,9 @@ Item {
         lookAheadTime: 0.30,
         smoothingNormal: 0.60,
         smoothingCritical: 0.30,
-        volumeTravelCorrectionFactor: 1.0000
+        volumeTravelCorrectionFactor: 1.0000,
+        volumeTravelLinearSlope: 1.0000,
+        volumeTravelLinearOffsetMm: 0.00
     })
 
     property int motorSpeed: 300
@@ -197,6 +199,18 @@ Item {
                     value: params.volumeTravelCorrectionFactor.toFixed(4)
                     unit: "倍"
                     onEdited: params.volumeTravelCorrectionFactor = newVal
+                }
+                ParamInput {
+                    label: "行程线性斜率"
+                    value: params.volumeTravelLinearSlope.toFixed(4)
+                    unit: ""
+                    onEdited: params.volumeTravelLinearSlope = newVal
+                }
+                ParamInput {
+                    label: "行程固定偏移"
+                    value: params.volumeTravelLinearOffsetMm.toFixed(2)
+                    unit: "mm"
+                    onEdited: params.volumeTravelLinearOffsetMm = newVal
                 }
             }
 

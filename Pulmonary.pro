@@ -19,6 +19,7 @@ HEADERS += \
     Common/ATS26HardcodedCurves.h \
     Common/ATS24HardcodedCurves.h \
     Common/AppController.h \
+    Common/VolumeTravelCompensation.h \
     Common/WifiManager.h
 
 SOURCES += \
