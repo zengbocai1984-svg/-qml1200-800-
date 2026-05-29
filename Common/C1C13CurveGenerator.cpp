@@ -9,6 +9,132 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+namespace
+{
+double c1c13PeakTime(int curveNumber)
+{
+    switch (curveNumber)
+    {
+    case 1: return 0.210;
+    case 2: return 0.080;
+    case 3: return 0.075;
+    case 4: return 0.605;
+    case 5: return 0.200;
+    case 6: return 0.205;
+    case 7: return 0.210;
+    case 8: return 0.210;
+    case 9: return 0.080;
+    case 10: return 0.080;
+    case 11: return 0.595;
+    case 12: return 0.210;
+    case 13: return 0.205;
+    default: return 0.200;
+    }
+}
+
+double smoothstep(double u)
+{
+    u = std::max(0.0, std::min(1.0, u));
+    return 3.0 * u * u - 2.0 * u * u * u;
+}
+
+double smoothstepIntegral(double t, double tPeak, double peakFlow)
+{
+    const double tr = std::max(0.0, std::min(t, tPeak));
+    if (tPeak <= 0.0)
+        return 0.0;
+    return peakFlow * (tr * tr * tr / (tPeak * tPeak)
+                       - tr * tr * tr * tr / (2.0 * tPeak * tPeak * tPeak));
+}
+
+double exponentialVolume(double initialFlow, double tau, double duration)
+{
+    if (initialFlow <= 0.0 || duration <= 0.0)
+        return 0.0;
+    if (tau <= 1e-9)
+        return 0.0;
+    return initialFlow * tau * (1.0 - std::exp(-duration / tau));
+}
+
+double solveFiniteExponentialTau(double initialFlow, double duration, double targetVolume)
+{
+    if (initialFlow <= 0.0 || duration <= 0.0 || targetVolume <= 0.0)
+        return 1e-6;
+
+    const double maxVolume = initialFlow * duration;
+    if (targetVolume >= maxVolume)
+        return 1e6;
+
+    double low = 1e-6;
+    double high = 1e6;
+    for (int i = 0; i < 96; ++i)
+    {
+        const double mid = (low + high) * 0.5;
+        const double volume = exponentialVolume(initialFlow, mid, duration);
+        if (volume < targetVolume)
+            low = mid;
+        else
+            high = mid;
+    }
+    return high;
+}
+
+double calculateConstrainedC1C13Flow(double t, const C1C13CurveParams &params)
+{
+    if (t <= 0.0 || t >= params.totalTime)
+        return 0.0;
+
+    const double tPeak = c1c13PeakTime(params.curveNumber);
+    if (t < tPeak)
+        return params.PEF * smoothstep(t / tPeak);
+
+    const double riseVolume = params.PEF * tPeak * 0.5;
+    const double firstDecayDuration = std::max(0.0, 1.0 - tPeak);
+    const double firstDecayVolume = std::max(0.0, params.FEV1 - riseVolume);
+    const double firstTau = solveFiniteExponentialTau(params.PEF, firstDecayDuration, firstDecayVolume);
+
+    if (t < 1.0)
+        return params.PEF * std::exp(-(t - tPeak) / firstTau);
+
+    const double flowAtOne = params.PEF * std::exp(-firstDecayDuration / firstTau);
+    const double tailDuration = std::max(0.0, params.totalTime - 1.0);
+    const double tailVolume = std::max(0.0, params.FVC - params.FEV1);
+    const double minimumTailFlow = tailDuration > 0.0 ? (tailVolume / tailDuration) * 1.01 : 0.0;
+    const double tailInitialFlow = std::min(params.PEF, std::max(flowAtOne, minimumTailFlow));
+    const double tailTau = solveFiniteExponentialTau(tailInitialFlow, tailDuration, tailVolume);
+    return tailInitialFlow * std::exp(-(t - 1.0) / tailTau);
+}
+
+double calculateConstrainedC1C13Volume(double t, const C1C13CurveParams &params)
+{
+    if (t <= 0.0)
+        return 0.0;
+
+    const double clampedTime = std::min(t, params.totalTime);
+    const double tPeak = c1c13PeakTime(params.curveNumber);
+    if (clampedTime < tPeak)
+        return smoothstepIntegral(clampedTime, tPeak, params.PEF);
+
+    const double riseVolume = params.PEF * tPeak * 0.5;
+    const double firstDecayDuration = std::max(0.0, 1.0 - tPeak);
+    const double firstDecayVolume = std::max(0.0, params.FEV1 - riseVolume);
+    const double firstTau = solveFiniteExponentialTau(params.PEF, firstDecayDuration, firstDecayVolume);
+
+    if (clampedTime < 1.0)
+    {
+        return riseVolume + exponentialVolume(params.PEF, firstTau, clampedTime - tPeak);
+    }
+
+    const double flowAtOne = params.PEF * std::exp(-firstDecayDuration / firstTau);
+    const double tailDuration = std::max(0.0, params.totalTime - 1.0);
+    const double tailVolume = std::max(0.0, params.FVC - params.FEV1);
+    const double minimumTailFlow = tailDuration > 0.0 ? (tailVolume / tailDuration) * 1.01 : 0.0;
+    const double tailInitialFlow = std::min(params.PEF, std::max(flowAtOne, minimumTailFlow));
+    const double tailTau = solveFiniteExponentialTau(tailInitialFlow, tailDuration, tailVolume);
+    return params.FEV1 + exponentialVolume(tailInitialFlow, tailTau, clampedTime - 1.0);
+}
+}
+
 // 起始和结束类型常量定义
 #define START_SLOW 0
 #define START_RAPID 1
@@ -272,6 +398,9 @@ double C1C13CurveGenerator::applyStartEndCorrection (double flow, double t, cons
 
 double C1C13CurveGenerator::calculateFlow (double t, const C1C13CurveParams &params)
 {
+    if (params.curveNumber >= 1 && params.curveNumber <= 13)
+        return calculateConstrainedC1C13Flow(t, params);
+
     // ── C1 专用精确曲线（指数衰减 + 平滑上升段）──────────────────────
     if (params.curveNumber == 1)
     {
@@ -634,6 +763,9 @@ double C1C13CurveGenerator::calculateFlow (double t, const C1C13CurveParams &par
 
 double C1C13CurveGenerator::calculateVolume (double t, const C1C13CurveParams &params)
 {
+    if (params.curveNumber >= 1 && params.curveNumber <= 13)
+        return calculateConstrainedC1C13Volume(t, params);
+
     // 通过对流量积分计算容积
     double dt          = 0.01; // 积分步长
     double volume      = 0.0;

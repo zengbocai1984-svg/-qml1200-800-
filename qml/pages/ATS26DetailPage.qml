@@ -704,7 +704,7 @@ Item {
                                         if (detailPage.chartMode === 3)
                                             appCore.requestCalibration(detailPage.calibrationSpeedRpm);
                                         else
-                                            appCore.requestCurveCalibration(detailPage.calibrationSpeedRpm);
+                                            appCore.requestSelectedCurveCalibration(26, waveIndex + 1, detailPage.calibrationSpeedRpm);
                                     }
                                 }
                             }

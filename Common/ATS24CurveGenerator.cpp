@@ -9,6 +9,76 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+namespace {
+double solveExponentialTau(double initialFlow, double duration, double targetVolume)
+{
+    if (initialFlow <= 0.0 || duration <= 0.0 || targetVolume <= 0.0) {
+        return 0.0;
+    }
+
+    const double maxVolume = initialFlow * duration;
+    if (targetVolume >= maxVolume) {
+        return 1.0e9;
+    }
+
+    double low = 1.0e-6;
+    double high = 10.0;
+    auto areaForTau = [initialFlow, duration](double tau) {
+        return initialFlow * tau * (1.0 - std::exp(-duration / tau));
+    };
+
+    while (areaForTau(high) < targetVolume && high < 1.0e8) {
+        high *= 2.0;
+    }
+
+    for (int i = 0; i < 80; ++i) {
+        const double mid = (low + high) * 0.5;
+        if (areaForTau(mid) < targetVolume) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    return (low + high) * 0.5;
+}
+
+double calculateAts24ConstrainedExpiration(double t, const ATS24CurveParams &params)
+{
+    const double startTime = 12.28;
+    const double peakTime = 12.38;
+    const double riseDuration = peakTime - startTime;
+    const double firstSecondDuration = 1.0;
+    const double firstSecondAfterPeak = firstSecondDuration - riseDuration;
+
+    if (t < startTime) {
+        return 0.0;
+    }
+    if (t < peakTime) {
+        const double progress = (t - startTime) / riseDuration;
+        return params.FEFmax * std::sin(M_PI * 0.5 * progress);
+    }
+
+    const double riseVolume = params.FEFmax * riseDuration * 2.0 / M_PI;
+    const double firstSecondDecayVolume = std::max(0.0, params.FEV1 - riseVolume);
+    const double fastTau = solveExponentialTau(params.FEFmax, firstSecondAfterPeak, firstSecondDecayVolume);
+    const double elapsedAfterPeak = t - peakTime;
+
+    if (elapsedAfterPeak <= firstSecondAfterPeak) {
+        return params.FEFmax * std::exp(-elapsedAfterPeak / fastTau);
+    }
+
+    const double flowAtFirstSecond = params.FEFmax * std::exp(-firstSecondAfterPeak / fastTau);
+    const double tailVolume = std::max(0.0, params.FVC - params.FEV1);
+    const double tailDuration = std::max(0.0, params.totalTime - (startTime + firstSecondDuration));
+    const double tailTau = solveExponentialTau(flowAtFirstSecond, tailDuration, tailVolume);
+    if (tailTau <= 0.0) {
+        return 0.0;
+    }
+
+    return flowAtFirstSecond * std::exp(-(elapsedAfterPeak - firstSecondAfterPeak) / tailTau);
+}
+}
+
 // 存储ATS-24-1号曲线的标准数据点 - 严格按照ATS24标准表格第一条曲线参数
 // 标准参数：FVC=6.00L, ATS FVC=5.97L, FEV1=6.00L, Peak Flow=6.49L/s, FEF25-75%=3.37L/s, Time=20.0s
 // 最终精调版本：再减少衰减段流量约10%以达到精确的FVC=6.00L
@@ -1347,7 +1417,7 @@ static const std::vector<std::pair<double, double>> s_ats24_16_data = {
     { 15.0, 0.0 }
 };
 
-// 标准参数：FVC=5.85L, FEV1=5.45L, FEV1/FVC%=93.2%, Peak Flow=5.26L/s, Time=6.2s
+// 标准参数：FVC=5.85L, FEV1=2.60L, FEV1/FVC%=44.5%, Peak Flow=5.26L/s, Time=19.9s
 static const std::vector<std::pair<double, double>> s_ats24_17_data = {
     // 前段波浪线阶段 (0-1.0s)
     { 0.0, 0.05 },
@@ -1754,9 +1824,9 @@ ATS24CurveParams ATS24CurveGenerator::getCurveParams (int curveNumber)
         params.totalTime = 18.0;  // 总时间 (s) - 扩展以包含11秒潮气呼吸+爆发呼气
         break;
     case 17:
-        // ATS24第十七条曲线参数 - 修正为ATS官方标准值 ✅
+        // ATS24第十七条曲线参数 - 注意表中的5.45是ATS FVC/FEV1.0列，不是FEV1列
         params.FVC       = 5.85; // FVC (L) - 修正: 4.44 → 5.85 ✅
-        params.FEV1      = 5.45; // FEV1 (L) - 修正: 3.70 → 5.45 ✅
+        params.FEV1      = 2.60; // FEV1 (L) - ATS标准表右侧FEV1列
         params.FEFmax    = 5.26; // 峰值流量 (L/s) - 修正: 8.95 → 5.26 ✅
         params.FEF2575   = 1.15; // FEF25-75% (L/s) - 新增ATS标准参数 ✅
         params.totalTime = 32.0; // 总时间 (s) - 扩展以包含11秒潮气呼吸+长呼气期
@@ -1926,6 +1996,10 @@ std::vector<std::pair<double, double>> ATS24CurveGenerator::generateFlowVolumeDa
 // 根据数据驱动模型计算流量 - 使用Catmull-Rom样条插值确保平滑性
 double ATS24CurveGenerator::calculateFlow (double t, const ATS24CurveParams &params)
 {
+    if (params.curveNumber >= 1 && params.curveNumber <= 24 && t >= 12.28) {
+        return calculateAts24ConstrainedExpiration(t, params);
+    }
+
     // ---------------------------------------------------------
     // 针对 Curve 1 的特殊优化 (ATS24-1)
     // 11.1s 深吸气峰值，12.28s 恢复到 0
@@ -2244,7 +2318,7 @@ double ATS24CurveGenerator::calculateFlow (double t, const ATS24CurveParams &par
             // 使用各曲线的PEF值，确保在12.38s达到峰值
             return params.FEFmax * std::sin(3.1415926535 * 0.5 * progress);
         }
-        
+
         // 5. 爆发呼气 (12.38s onwards)
         // 根据曲线编号设置时间平移，确保与标准数据表中的PEF位置对齐
         double table_pef_time = 1.7;  

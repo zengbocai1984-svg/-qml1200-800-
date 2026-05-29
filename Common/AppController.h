@@ -6,6 +6,7 @@
 #include <functional>
 #include "MotorController.h"
 #include "LungFunctionCalculator.h"
+#include "CurveResetPlanner.h"
 
 // 将 AppController 封装为管理底层逻辑向 QML 暴露的唯一上下文
 class AppController : public QObject
@@ -35,6 +36,7 @@ public:
     Q_INVOKABLE void stopMotor();
     Q_INVOKABLE void requestCalibration(int speedRpm = -1);
     Q_INVOKABLE void requestCurveCalibration(int speedRpm = -1);
+    Q_INVOKABLE void requestSelectedCurveCalibration(int type, int param, int speedRpm = -1);
 
     // ATS-24 Preview Data
     Q_INVOKABLE QVariantList getATS24PreviewData(int waveIndex, int mode);
@@ -123,12 +125,13 @@ private:
     void finishStartupAutoCalibration(bool success, const QString &message);
     int32_t getConfiguredResetPosition() const;
     bool readConfiguredCurveResetPosition(int32_t &resetPosition, QString &errorMessage) const;
+    bool calculateSelectedCurveResetPosition(int type, int param, int32_t &resetPosition, QString &message) const;
     bool readConfiguredVolumeStartPosition(int32_t &startPosition, QString &errorMessage) const;
     bool readConfiguredPositionLimits(int32_t &minPosition, int32_t &maxPosition) const;
     void requestResetToPosition(int32_t targetPosition, const QString &resetName, int speedRpm);
     int absolutePositionGuardUnits(int fallbackToleranceUnits) const;
     bool isAbsolutePositionUsable(int32_t position, QString &errorMessage, int toleranceUnits, bool rejectSuspiciousZero, bool checkHardwareLimits);
-    bool readStableAbsolutePosition(const QString &stageName, int32_t &position, QString &errorMessage, int toleranceUnits);
+    bool readStableAbsolutePosition(const QString &stageName, int32_t &position, QString &errorMessage, int toleranceUnits, bool checkHardwareLimits = true);
     bool moveMotorToAbsolutePosition(int32_t targetPosition, const QString &stageName, int speedRpm, int timeoutMs, int toleranceUnits);
     bool shouldUseATS26HardcodedControl() const;
     void executeATS26HardcodedFlowTimeControl();
@@ -137,6 +140,8 @@ private:
     double applyPefCorrection(double targetFlow) const;
     double readVolumeTravelLinearSlope() const;
     double applyCurveSpeedTravelCorrection(double targetFlow) const;
+    double readCurveResetUnitsPerLiter() const;
+    CurveMotionExtents calculateCurveMotionExtents(int type, int param) const;
     bool readPersistedActuatorCoverExtended(bool fallback) const;
     void setActuatorCoverExtended(bool extended, const QString &reason = QString());
     bool ensureActuatorExtendedBeforeMotorRun(const QString &runName, const std::function<void()> &action);

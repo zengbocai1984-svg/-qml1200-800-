@@ -53,14 +53,16 @@ Window {
                     Image {
                         anchors.centerIn: parent
                         width: 100; height: 100
-                        source: "qrc:/logo1.png"
+                        source: Theme.isDarkMode ? "qrc:/device_logo_dark.png" : "qrc:/device_logo_light.png"
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                     }
                 }
 
                 NavigationButton {
-                    iconSource: "qrc:/nav_ats24.png"
+                    iconSourceLight: "qrc:/device_nav_ats24_light.png"
+                    iconSourceDark: "qrc:/device_nav_ats24_dark.png"
+                    iconSourceActive: "qrc:/device_nav_ats24_active.png"
                     text: "ATS-24"
                     isActive: currentPage === "ATS24Page"
                     onClicked: {
@@ -70,7 +72,9 @@ Window {
                 }
 
                 NavigationButton {
-                    iconSource: "qrc:/nav_ats26.png"
+                    iconSourceLight: "qrc:/device_nav_ats26_light.png"
+                    iconSourceDark: "qrc:/device_nav_ats26_dark.png"
+                    iconSourceActive: "qrc:/device_nav_ats26_active.png"
                     text: "ATS-26"
                     isActive: currentPage === "ATS26Page"
                     onClicked: {
@@ -80,7 +84,9 @@ Window {
                 }
 
                 NavigationButton {
-                    iconSource: "qrc:/nav_c1_c13.png"
+                    iconSourceLight: "qrc:/device_nav_c1_c13_light.png"
+                    iconSourceDark: "qrc:/device_nav_c1_c13_dark.png"
+                    iconSourceActive: "qrc:/device_nav_c1_c13_active.png"
                     text: "C1-C13"
                     isActive: currentPage === "C1C13Page"
                     onClicked: {
@@ -90,7 +96,9 @@ Window {
                 }
 
                 NavigationButton {
-                    iconSource: "qrc:/nav_calib.png"
+                    iconSourceLight: "qrc:/device_nav_calib_light.png"
+                    iconSourceDark: "qrc:/device_nav_calib_dark.png"
+                    iconSourceActive: "qrc:/device_nav_calib_active.png"
                     text: "CALIB"
                     isActive: currentPage === "CalibrationPage"
                     onClicked: {
@@ -101,7 +109,9 @@ Window {
                 Item { Layout.fillHeight: true } // Spacer
 
                 NavigationButton {
-                    iconSource: "qrc:/nav_settings.png"
+                    iconSourceLight: "qrc:/device_nav_settings_light.png"
+                    iconSourceDark: "qrc:/device_nav_settings_dark.png"
+                    iconSourceActive: "qrc:/device_nav_settings_active.png"
                     text: "SETTINGS"
                     isActive: currentPage === "CustomizePage"
                     onClicked: {

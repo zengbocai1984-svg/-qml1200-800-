@@ -67,6 +67,40 @@ static const ATS26StandardParams ATS26_PARAMS[26] = {
     { 11.595, 4.315, 50.8, 2.7200 }
 };
 
+namespace
+{
+double ats26ExponentialVolume(double initialFlow, double tau, double duration)
+{
+    if (initialFlow <= 0.0 || tau <= 1e-9 || duration <= 0.0)
+        return 0.0;
+    return initialFlow * tau * (1.0 - std::exp(-duration / tau));
+}
+
+double solveATS26FirstSecondDecay(double peakFlow, double decayDuration, double targetVolume)
+{
+    if (peakFlow <= 0.0 || decayDuration <= 0.0 || targetVolume <= 0.0)
+        return 1e-6;
+
+    const double maxVolume = peakFlow * decayDuration;
+    if (targetVolume >= maxVolume)
+        return 1e6;
+
+    double low = 1e-6;
+    double high = 1e6;
+    for (int i = 0; i < 96; ++i)
+    {
+        const double mid = (low + high) * 0.5;
+        const double volume = ats26ExponentialVolume(peakFlow, mid, decayDuration);
+        if (volume < targetVolume)
+            low = mid;
+        else
+            high = mid;
+    }
+
+    return high;
+}
+}
+
 // ============================================================================
 // 构造函数和析构函数
 // ============================================================================
@@ -333,11 +367,9 @@ double ATS26CurveGenerator::calculateFlow (int curveNumber, double time)
     const ATS26StandardParams &params      = ATS26_PARAMS[curveNumber - 1];
     double                     PEF         = params.PEF;
     double                     riseTimeSec = params.RiseTime / 1000.0; // 转换为秒
-    double                     decay       = params.decay;
 
     // 波形时间参数
     const double EXP_START = 12.0; // 呼气开始时间（增加潮汐呼吸时长）
-    double       peakTime  = EXP_START + riseTimeSec;
 
     // ========== 1. 前段波浪线 (0 - 11.0s) ==========
     // 模拟正常呼吸的潮气量波动
@@ -369,6 +401,11 @@ double ATS26CurveGenerator::calculateFlow (int curveNumber, double time)
 
     double fullRiseTime   = riseTimeSec * 1.541;
     double actualPeakTime = EXP_START + fullRiseTime;
+    const double riseVolume = PEF * fullRiseTime * 2.0 / M_PI;
+    const double firstSecondDecayDuration = std::max(0.0, 1.0 - fullRiseTime);
+    const double firstSecondDecayVolume = std::max(0.0, params.FEV1 - riseVolume);
+    const double decayTau = solveATS26FirstSecondDecay(PEF, firstSecondDecayDuration, firstSecondDecayVolume);
+    const double decay = 1.0 / decayTau;
 
     if (time >= EXP_START && time < actualPeakTime)
     {

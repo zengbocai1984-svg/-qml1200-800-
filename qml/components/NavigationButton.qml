@@ -7,6 +7,9 @@ Button {
     id: control
     property bool isActive: false
     property string iconSource: ""
+    property string iconSourceLight: iconSource
+    property string iconSourceDark: iconSource
+    property string iconSourceActive: iconSource
 
     Layout.fillWidth: true
     Layout.preferredHeight: 110
@@ -28,11 +31,14 @@ Button {
                 width: 54
                 height: 54
                 anchors.horizontalCenter: parent.horizontalCenter
-                source: control.iconSource
+                source: control.isActive
+                        ? (control.iconSourceActive !== "" ? control.iconSourceActive : control.iconSource)
+                        : (Theme.isDarkMode
+                           ? (control.iconSourceDark !== "" ? control.iconSourceDark : control.iconSource)
+                           : (control.iconSourceLight !== "" ? control.iconSourceLight : control.iconSource))
                 fillMode: Image.PreserveAspectFit
                 smooth: true
-                // In linuxfb, we use opacity to show "inactive" state
-                opacity: control.isActive ? 1.0 : 0.7
+                opacity: 1.0
             }
 
             Text {
