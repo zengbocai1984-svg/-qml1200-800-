@@ -19,6 +19,8 @@
 static void initAttributes ()
 {
     QGuiApplication::setAttribute (Qt::AA_ShareOpenGLContexts);
+    QGuiApplication::setAttribute (Qt::AA_SynthesizeMouseForUnhandledTouchEvents);
+    QGuiApplication::setAttribute (Qt::AA_SynthesizeTouchForUnhandledMouseEvents);
 }
 Q_CONSTRUCTOR_FUNCTION (initAttributes)
 #endif
@@ -28,6 +30,8 @@ int main (int argc, char *argv[])
 // 在Windows上仍然保留这个设置，以保持一致性
 #ifdef Q_OS_WIN
     QGuiApplication::setAttribute (Qt::AA_ShareOpenGLContexts);
+    QGuiApplication::setAttribute (Qt::AA_SynthesizeMouseForUnhandledTouchEvents);
+    QGuiApplication::setAttribute (Qt::AA_SynthesizeTouchForUnhandledMouseEvents);
 #endif
 
     QGuiApplication app (argc, argv);

@@ -24,6 +24,7 @@
 #include <QTimer>
 #include <QDateTime>
 #include <QFile>
+#include <QDir>
 #include <QTextStream>
 #include <QSettings>
 #include <QElapsedTimer>
@@ -57,6 +58,7 @@ const int ABSOLUTE_POSITION_SAMPLE_COUNT = 3;
 const int ABSOLUTE_POSITION_SAMPLE_DELAY_MS = 30;
 const int ABSOLUTE_POSITION_MAX_SAMPLE_SPREAD_UNITS = 1200;
 const char ACTUATOR_STATE_FILE[] = "/actuator_state.ini";
+const int DEFAULT_SCREEN_BRIGHTNESS_PERCENT = 100;
 const double DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR = 1.0;
 const double MIN_VOLUME_TRAVEL_CORRECTION_FACTOR = 0.2;
 const double MAX_VOLUME_TRAVEL_CORRECTION_FACTOR = 5.0;
@@ -69,6 +71,40 @@ const double MAX_VOLUME_TRAVEL_LINEAR_OFFSET_MM = 100.0;
 const double DEFAULT_PEF_CORRECTION_FACTOR = 1.0;
 const double MIN_PEF_CORRECTION_FACTOR = 0.5;
 const double MAX_PEF_CORRECTION_FACTOR = 1.5;
+
+QString backlightDirectory()
+{
+    const QDir backlightRoot("/sys/class/backlight");
+    const QStringList entries = backlightRoot.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    if (entries.isEmpty()) {
+        return QString();
+    }
+
+    for (const QString &entry : entries) {
+        const QString dir = backlightRoot.filePath(entry);
+        if (QFile::exists(dir + "/brightness") && QFile::exists(dir + "/max_brightness")) {
+            return dir;
+        }
+    }
+    return QString();
+}
+
+bool readIntFile(const QString &path, int &value)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return false;
+    }
+
+    bool ok = false;
+    const int parsed = QString::fromUtf8(file.readAll()).trimmed().toInt(&ok);
+    if (!ok) {
+        return false;
+    }
+
+    value = parsed;
+    return true;
+}
 }
 
 AppController::AppController(QObject *parent)
@@ -102,6 +138,9 @@ AppController::AppController(QObject *parent)
     m_actuatorCoverExtended = readPersistedActuatorCoverExtended(false);
     setConfigItem(ACTUATOR_STATE_FILE, "Actuator", "cover_extended", m_actuatorCoverExtended ? "true" : "false");
     qDebug() << "AppController: persisted actuator cover state extended =" << m_actuatorCoverExtended;
+#if defined(Q_OS_LINUX) || defined(Q_OS_UNIX)
+    setScreenBrightness(DEFAULT_SCREEN_BRIGHTNESS_PERCENT);
+#endif
 
     m_simTimer->setTimerType(Qt::PreciseTimer);
     connect(m_simTimer, &QTimer::timeout, this, &AppController::onSimulationTimeout);
@@ -1982,6 +2021,51 @@ Q_INVOKABLE void AppController::resetDefaultCalibration()
      map["smoothingCritical"] = params.smoothingCritical;
      saveCalibrationParams(map);
      emit calibrationLogAdded("已恢复默认配置");
+}
+
+int AppController::getScreenBrightness() const
+{
+    const QString dir = backlightDirectory();
+    if (dir.isEmpty()) {
+        qWarning() << "Screen brightness read failed: no backlight device";
+        return 100;
+    }
+
+    int brightness = 0;
+    int maxBrightness = 0;
+    if (!readIntFile(dir + "/brightness", brightness) || !readIntFile(dir + "/max_brightness", maxBrightness) || maxBrightness <= 0) {
+        qWarning() << "Screen brightness read failed:" << dir;
+        return 100;
+    }
+
+    return qBound(1, ((maxBrightness - brightness) * 100 + maxBrightness / 2) / maxBrightness, 100);
+}
+
+bool AppController::setScreenBrightness(int percent)
+{
+    const QString dir = backlightDirectory();
+    if (dir.isEmpty()) {
+        qWarning() << "Screen brightness write failed: no backlight device";
+        return false;
+    }
+
+    int maxBrightness = 0;
+    if (!readIntFile(dir + "/max_brightness", maxBrightness) || maxBrightness <= 0) {
+        qWarning() << "Screen brightness write failed: invalid max_brightness:" << dir;
+        return false;
+    }
+
+    const int boundedPercent = qBound(1, percent, 100);
+    const int rawBrightness = qBound(0, (maxBrightness * (100 - boundedPercent) + 50) / 100, maxBrightness);
+    QFile file(dir + "/brightness");
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        qWarning() << "Screen brightness write failed:" << file.fileName() << file.errorString();
+        return false;
+    }
+
+    QTextStream stream(&file);
+    stream << rawBrightness << '\n';
+    return stream.status() == QTextStream::Ok;
 }
 
 Q_INVOKABLE void AppController::motorEnable()

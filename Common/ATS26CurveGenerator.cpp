@@ -383,20 +383,23 @@ double ATS26CurveGenerator::calculateFlow (int curveNumber, double time)
     }
 
     // ========== 2. 深吸气段 (11.0 - 12.0s) ==========
-    // 模拟用力吸气到肺总量 - 使用平滑的正弦函数
+    // 与 ATS24 保持一致：先快速到达最大吸气流量，再平滑回到 0。
     if (time >= 11.0 && time < EXP_START)
     {
-        double tNorm    = (time - 11.0) / 1.0; // 归一化到 [0, 1]
-        double sineWave = sin (M_PI * tNorm);
+        const double deepStart = 11.0;
+        const double peakTime = 11.1;
+        const double peakInhaleFlow = -2.5;
 
-        // 深度调制: 最大深度 2.5 L/s 的负向偏移
-        double depth = -2.5 * sineWave;
+        if (time <= peakTime)
+        {
+            double progress = (time - deepStart) / (peakTime - deepStart);
+            progress = std::max (0.0, std::min (1.0, progress));
+            return peakInhaleFlow * sin (M_PI * 0.5 * progress);
+        }
 
-        // 加上基线偏移，使起点和终点平滑过渡
-        // 起点偏移: -0.3 L/s (逐渐过渡到 0)
-        double startOffset = -0.3 * (1.0 - tNorm);
-
-        return depth + startOffset;
+        double progress = (time - peakTime) / (EXP_START - peakTime);
+        progress = std::max (0.0, std::min (1.0, progress));
+        return peakInhaleFlow * cos (M_PI * 0.5 * progress);
     }
 
     double fullRiseTime   = riseTimeSec * 1.541;

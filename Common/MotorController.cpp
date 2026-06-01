@@ -2,6 +2,55 @@
 #include "CurveSpeedCalibration.h"
 #include <QSignalBlocker>
 
+namespace
+{
+bool readMotorConfiguredPositionLimits (int32_t &minPosition, int32_t &maxPosition)
+{
+    bool posOk = false;
+    bool negOk = false;
+    const qint64 positiveLimit = getConfigItem ("/config.ini", "Calibration", "pos_limit").toLongLong (&posOk);
+    const qint64 negativeLimit = getConfigItem ("/config.ini", "Calibration", "neg_limit").toLongLong (&negOk);
+    if (!posOk || !negOk)
+    {
+        return false;
+    }
+
+    minPosition = static_cast<int32_t> (qMin (positiveLimit, negativeLimit));
+    maxPosition = static_cast<int32_t> (qMax (positiveLimit, negativeLimit));
+    return true;
+}
+
+void readMotorSafePositionRange (int32_t &minPosition, int32_t &maxPosition)
+{
+    if (readMotorConfiguredPositionLimits (minPosition, maxPosition))
+    {
+        return;
+    }
+
+    minPosition = MIN_NEGATIVE_POSITION;
+    maxPosition = MAX_POSITIVE_POSITION;
+}
+
+int32_t readMotorMiddlePosition ()
+{
+    bool resetOk = false;
+    const qint64 resetPosition = getConfigItem ("/config.ini", "Calibration", "reset_pos").toLongLong (&resetOk);
+    if (resetOk)
+    {
+        return static_cast<int32_t> (resetPosition);
+    }
+
+    int32_t minPosition = 0;
+    int32_t maxPosition = 0;
+    if (readMotorConfiguredPositionLimits (minPosition, maxPosition))
+    {
+        return static_cast<int32_t> ((static_cast<qint64> (minPosition) + static_cast<qint64> (maxPosition)) / 2);
+    }
+
+    return MIDDLE_POSITION;
+}
+}
+
 MotorController::MotorController (QObject *parent) : QObject (parent), m_isRunning (false)
 {
     m_serialPort   = std::unique_ptr<QSerialPort> (new QSerialPort ());
@@ -1082,10 +1131,9 @@ QString MotorController::getLimitSwitchStatus ()
 // 位置安全检查函数
 bool MotorController::isPositionSafe (int32_t position)
 {
-    // 检查位置是否在安全范围内
-    // 使用实际的硬件限位位置值
-    int32_t minPosition = MIN_NEGATIVE_POSITION; // 反向限位的绝对编码器位置
-    int32_t maxPosition = MAX_POSITIVE_POSITION; // 正向绝对位置最大值
+    int32_t minPosition = 0;
+    int32_t maxPosition = 0;
+    readMotorSafePositionRange (minPosition, maxPosition);
 
     bool safe = (position >= minPosition && position <= maxPosition);
 
@@ -1117,8 +1165,9 @@ bool MotorController::isCurrentPositionSafe ()
 
 QString MotorController::getPositionSafetyInfo (int32_t position)
 {
-    int32_t minPosition = MIN_NEGATIVE_POSITION; // 反向限位的绝对编码器位置
-    int32_t maxPosition = MAX_POSITIVE_POSITION; // 正向绝对位置最大值
+    int32_t minPosition = 0;
+    int32_t maxPosition = 0;
+    readMotorSafePositionRange (minPosition, maxPosition);
 
     bool softwareSafe = isPositionSafe (position);
     bool hardwareSafe = !isAnyLimitActive ();
@@ -2248,8 +2297,12 @@ bool MotorController::moveToPosition (int32_t targetPosition)
             int32_t currentPos = getCurrentAbsolutePosition();
             bool gettingWorse = false;
             
-            if (currentPos > MAX_POSITIVE_POSITION && speed > 0) gettingWorse = true; // 正向超限且继续正向移动
-            if (currentPos < MIN_NEGATIVE_POSITION && speed < 0) gettingWorse = true; // 负向超限且继续负向移动
+            int32_t minPosition = 0;
+            int32_t maxPosition = 0;
+            readMotorSafePositionRange (minPosition, maxPosition);
+
+            if (currentPos > maxPosition && speed > 0) gettingWorse = true; // 正向超限且继续正向移动
+            if (currentPos < minPosition && speed < 0) gettingWorse = true; // 负向超限且继续负向移动
             
             if (gettingWorse) {
                  cout << "检测到软件限位触发且方向错误，停止移动";
@@ -2333,8 +2386,7 @@ bool MotorController::moveToPosition (int32_t targetPosition)
 // 移动到中间位置
 bool MotorController::moveToMiddlePosition ()
 {
-    // cout << "开始移动到中间位置:" << MIDDLE_POSITION;
-    return moveToPosition (MIDDLE_POSITION);
+    return moveToPosition (readMotorMiddlePosition ());
 }
 
 // 启动实时监控

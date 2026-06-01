@@ -9,6 +9,13 @@ Item {
     width: parent ? parent.width : 0
     height: parent ? parent.height : 0
     property Item passwordKeyboardTarget: null
+    property int screenBrightness: 100
+    property bool brightnessReady: false
+
+    Component.onCompleted: {
+        screenBrightness = appCore.getScreenBrightness()
+        brightnessReady = true
+    }
 
     // ── background ─────────────────────────────────────────────────────────
     Rectangle { anchors.fill: parent; color: Theme.backgroundColor }
@@ -316,6 +323,83 @@ Item {
                         color: Theme.textMuted; font.pixelSize: 13
                         Layout.alignment: Qt.AlignHCenter
                         visible: networkListModel.count === 0 && !wifiManager.scanning
+                    }
+                }
+            }
+
+            // ══ SECTION: Screen Brightness ══════════════════════════════════
+            Rectangle {
+                Layout.leftMargin: 32; Layout.rightMargin: 32
+                Layout.fillWidth: true
+                Layout.preferredHeight: brightnessContent.implicitHeight + 32
+                color: Theme.panelColor; radius: Theme.defaultRadius
+                border.color: Theme.borderDark; border.width: 1
+
+                ColumnLayout {
+                    id: brightnessContent
+                    anchors { fill: parent; margins: 16 }
+                    spacing: 14
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { text: "屏幕亮度"; color: Theme.textMuted; font.pixelSize: 13; font.weight: Font.Medium }
+                        Item { Layout.fillWidth: true }
+                        Text {
+                            text: page.screenBrightness + "%"
+                            color: Theme.primaryColor
+                            font.bold: true
+                            font.pixelSize: 16
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 14
+
+                        Text { text: "低"; color: Theme.textMuted; font.pixelSize: 12; Layout.preferredWidth: 24 }
+
+                        Slider {
+                            id: brightnessSlider
+                            Layout.fillWidth: true
+                            from: 1
+                            to: 100
+                            stepSize: 1
+                            value: page.screenBrightness
+
+                            onMoved: {
+                                page.screenBrightness = Math.round(value)
+                                appCore.setScreenBrightness(page.screenBrightness)
+                            }
+
+                            background: Rectangle {
+                                x: brightnessSlider.leftPadding
+                                y: brightnessSlider.topPadding + brightnessSlider.availableHeight / 2 - height / 2
+                                width: brightnessSlider.availableWidth
+                                height: 8
+                                radius: 4
+                                color: Theme.borderDark
+
+                                Rectangle {
+                                    width: brightnessSlider.visualPosition * parent.width
+                                    height: parent.height
+                                    radius: 4
+                                    color: Theme.primaryColor
+                                }
+                            }
+
+                            handle: Rectangle {
+                                x: brightnessSlider.leftPadding + brightnessSlider.visualPosition * (brightnessSlider.availableWidth - width)
+                                y: brightnessSlider.topPadding + brightnessSlider.availableHeight / 2 - height / 2
+                                width: 26
+                                height: 26
+                                radius: 13
+                                color: "white"
+                                border.color: Theme.primaryColor
+                                border.width: 2
+                            }
+                        }
+
+                        Text { text: "高"; color: Theme.textMuted; font.pixelSize: 12; Layout.preferredWidth: 24 }
                     }
                 }
             }

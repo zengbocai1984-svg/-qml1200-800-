@@ -17,11 +17,10 @@
 // 高频速度指令不做固定阻塞等待，避免卡住UI线程。
 #define MOTOR_DELAY 0
 
-// 位置限制常量
-// 位置限制常量
-#define MAX_POSITIVE_POSITION 91015417//91162579 // 正向绝对位置最大值 (实测91163079 - 500)
-#define MIN_NEGATIVE_POSITION 90636964//90778548 // 反向限位的绝对编码器位置 (实测90778048 + 500)
-#define MIDDLE_POSITION 90731577       // 中间位置 (复位目标位置)
+// 位置限制兜底值；实际设备限位必须优先使用 /config.ini 中的 Calibration.pos_limit/neg_limit。
+#define MAX_POSITIVE_POSITION 655819551 // 正向（吸气）硬件限位绝对编码器位置 fallback
+#define MIN_NEGATIVE_POSITION 655292362 // 反向（呼气）硬件限位绝对编码器位置 fallback
+#define MIDDLE_POSITION 655555956       // 中间位置 fallback
 
 // DI输入逻辑：多数伺服为“有效为低”（NPN下拉），置1表示未触发
 #define DI_ACTIVE_LOW 1

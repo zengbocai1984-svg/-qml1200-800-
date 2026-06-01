@@ -73,6 +73,8 @@ public:
     Q_INVOKABLE bool isActuatorCoverExtended() const;
     Q_INVOKABLE QVariantMap getActuatorLimitStatus();
     Q_INVOKABLE void startStartupAutoCalibration();
+    Q_INVOKABLE int getScreenBrightness() const;
+    Q_INVOKABLE bool setScreenBrightness(int percent);
 
 signals:
     void connectionChanged(bool connected);
