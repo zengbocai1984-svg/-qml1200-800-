@@ -437,12 +437,6 @@ Item {
                             Text { text: "标准呼吸模拟器"; color: Theme.textMain; font.bold: true; font.pixelSize: 22 }
                             Text { text: "Standard Breathing Simulator"; color: Theme.textMuted; font.pixelSize: 14 }
                         }
-                        Item { Layout.fillWidth: true }
-                        Image {
-                            width: 80; height: 80
-                            source: "qrc:/erweima.png"
-                            fillMode: Image.PreserveAspectFit
-                        }
                     }
 
                     Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderDark; Layout.topMargin: 16; Layout.bottomMargin: 16 }
@@ -450,9 +444,7 @@ Item {
                     // Info rows
                     Repeater {
                         model: [
-                            { label: "软件版本",  value: "v2.0.3 " },
-                            { label: "公司名称",  value: "四川淯源仪器有限公司" },
-                            { label: "联系电话",  value: "17002812306/17381804496" }
+                            { label: "软件版本",  value: "V2.1.1" }
                         ]
                         RowLayout {
                             Layout.fillWidth: true

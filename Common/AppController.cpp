@@ -48,8 +48,18 @@ const int VOLUME_POSITION_ACCEL_DECEL_MS = 200;
 const int DEFAULT_CURVE_CONTROL_PERIOD_MS = 10;
 const int MIN_CURVE_CONTROL_PERIOD_MS = 5;
 const int MAX_CURVE_CONTROL_PERIOD_MS = 50;
+const int DEFAULT_CURVE_SPEED_COMMAND_INTERVAL_MS = 10;
+const int MIN_CURVE_SPEED_COMMAND_INTERVAL_MS = 10;
+const int MAX_CURVE_SPEED_COMMAND_INTERVAL_MS = 50;
+const int DEFAULT_MEASURED_FLOW_SAMPLE_INTERVAL_MS = 125;
+const int MIN_MEASURED_FLOW_SAMPLE_INTERVAL_MS = 100;
+const int MAX_MEASURED_FLOW_SAMPLE_INTERVAL_MS = 2000;
+const int MEASURED_FLOW_READ_TIMEOUT_MS = 20;
+const double DEFAULT_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE = 1.0;
+const double MIN_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE = 0.1;
+const double MAX_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE = 20.0;
 const int CURVE_SPEED_DIAG_INTERVAL_MS = 250;
-const double VOLUME_START_DEADBAND_MM = 1.0;
+const double VOLUME_START_DEADBAND_MM = 0.10;
 const double VOLUME_START_LIMIT_MARGIN_MM = SAFE_VOLUME_START_LIMIT_MARGIN_MM;
 const double VOLUME_TARGET_TOLERANCE_MM = 0.05;
 const double ABSOLUTE_POSITION_LIMIT_GUARD_MM = 12.0;
@@ -57,6 +67,9 @@ const double CURVE_RESET_LIMIT_GUARD_LITERS = 1.5;
 const int ABSOLUTE_POSITION_SAMPLE_COUNT = 3;
 const int ABSOLUTE_POSITION_SAMPLE_DELAY_MS = 30;
 const int ABSOLUTE_POSITION_MAX_SAMPLE_SPREAD_UNITS = 1200;
+const int LIMIT_RELEASE_SPEED_RPM = 80;
+const int LIMIT_RELEASE_TIMEOUT_MS = 3500;
+const int LIMIT_RELEASE_POLL_MS = 50;
 const char ACTUATOR_STATE_FILE[] = "/actuator_state.ini";
 const int DEFAULT_SCREEN_BRIGHTNESS_PERCENT = 100;
 const double DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR = 1.0;
@@ -105,6 +118,19 @@ bool readIntFile(const QString &path, int &value)
     value = parsed;
     return true;
 }
+
+double flowFromMotorSpeedMilliRpmCommand(int32_t motorSpeedMilliRpm, int oneSpeedValue)
+{
+    if (oneSpeedValue <= 0) {
+        return 0.0;
+    }
+    return -static_cast<double>(motorSpeedMilliRpm) / 1000.0 / static_cast<double>(oneSpeedValue);
+}
+
+double measuredFlowFromMotorSpeedMilliRpmCommand(int32_t motorSpeedMilliRpm, int oneSpeedValue, double volumeTravelLinearSlope)
+{
+    return flowFromMotorSpeedMilliRpmCommand(motorSpeedMilliRpm, oneSpeedValue) * volumeTravelLinearSlope;
+}
 }
 
 AppController::AppController(QObject *parent)
@@ -115,12 +141,15 @@ AppController::AppController(QObject *parent)
       m_actuatorSafetyTimer(new QTimer(this)),
       m_actuatorPrepareTimer(new QTimer(this)),
       m_actuatorLimitPollTimer(new QTimer(this)),
+      m_measuredFlowTimer(new QTimer(this)),
       m_currentTime(0.0),
       m_currentTargetFlow(0.0),
+      m_currentMeasuredFlow(0.0),
       m_totalSimTime(0.0),
       m_currentWaveIndex(0),
       m_currentSimType(0),
       m_lastCommandedSpeed(0),
+      m_lastCurveSpeedCommandMs(0),
       m_lastCurveSpeedDiagMs(0),
       m_curveSpeedDiagSamples(0),
       m_startupCalibrationInProgress(false),
@@ -144,6 +173,8 @@ AppController::AppController(QObject *parent)
 
     m_simTimer->setTimerType(Qt::PreciseTimer);
     connect(m_simTimer, &QTimer::timeout, this, &AppController::onSimulationTimeout);
+    m_measuredFlowTimer->setTimerType(Qt::CoarseTimer);
+    connect(m_measuredFlowTimer, &QTimer::timeout, this, &AppController::onMeasuredFlowSampleTimeout);
     m_actuatorSafetyTimer->setSingleShot(true);
     connect(m_actuatorSafetyTimer, &QTimer::timeout, this, [this]() {
         if (m_actuatorDirection == 0) {
@@ -201,7 +232,7 @@ double AppController::currentVolume() const
 
 double AppController::currentFlow() const
 {
-    return m_currentTargetFlow;
+    return m_currentMeasuredFlow;
 }
 
 bool AppController::startMotor(int type, int param)
@@ -228,7 +259,9 @@ void AppController::startMotorAfterActuatorReady(int type, int param)
     m_currentSimType = type;
     m_currentTime = 0.0;
     m_currentTargetFlow = 0.0;
-    m_lastCommandedSpeed = 0;
+    resetMeasuredFlowTracking();
+    resetCurveSpeedCommandTracking();
+    m_volumeTravelLinearSlope = readVolumeTravelLinearSlope();
     m_lastCurveSpeedDiagMs = 0;
     m_curveSpeedDiagSamples = 0;
     
@@ -267,6 +300,7 @@ void AppController::startMotorAfterActuatorReady(int type, int param)
                                             MAX_CURVE_CONTROL_PERIOD_MS);
     qDebug() << "Curve speed control period:" << curveControlPeriodMs << "ms";
     m_simTimer->start(curveControlPeriodMs);
+    startMeasuredFlowSampling();
     
     emit currentTimeChanged(m_currentTime);
 }
@@ -279,24 +313,26 @@ void AppController::onSimulationTimeout()
     if (m_currentTime >= m_totalSimTime) {
         m_currentTime = m_totalSimTime;
         m_simTimer->stop();
+        stopMeasuredFlowSampling();
         if (m_motorController) {
             m_motorController->setMotorSpeed(0);
             // m_motorController->disableMotor(); // Keep enabled for reset? Or disable.
             m_motorController->startMotorMonitoring();
         }
         m_currentTargetFlow = 0.0;
-        m_lastCommandedSpeed = 0;
+        resetCurveSpeedCommandTracking();
+        resetMeasuredFlowTracking();
         emit currentTimeChanged(m_currentTime);
-        emit flowChanged(m_currentTargetFlow);
+        emit flowChanged(m_currentMeasuredFlow);
         emit simulationFinished();
         qDebug() << "Simulation completed.";
         return;
     }
 
+    emit currentTimeChanged(m_currentTime);
+
     if (shouldUseATS26HardcodedControl()) {
         executeATS26HardcodedFlowTimeControl();
-        emit currentTimeChanged(m_currentTime);
-        emit flowChanged(m_currentTargetFlow);
         return;
     }
     
@@ -327,19 +363,21 @@ void AppController::onSimulationTimeout()
         }
 
         const double correctedTargetFlow = applyCurveSpeedTravelCorrection(applyPefCorrection(targetFlow));
-        const int16_t motorSpeed = calculateCurveMotorSpeedCommand(correctedTargetFlow, oneSpeedValue);
+        const int32_t motorSpeedMilliRpm = calculateCurveMotorSpeedMilliRpmCommand(correctedTargetFlow, oneSpeedValue);
 
-        if (motorSpeed != m_lastCommandedSpeed) {
-            m_motorController->setMotorSpeed(motorSpeed);
-            m_lastCommandedSpeed = motorSpeed;
+        sendCurveMotorSpeedCommand(motorSpeedMilliRpm);
+        const bool actualSpeedSamplingActive = m_measuredFlowTimer && m_measuredFlowTimer->isActive();
+        if (!actualSpeedSamplingActive) {
+            m_currentMeasuredFlow = measuredFlowFromMotorSpeedMilliRpmCommand(motorSpeedMilliRpm, oneSpeedValue, m_volumeTravelLinearSlope);
+            emit flowChanged(m_currentMeasuredFlow);
         }
-        logCurveSpeedDiagnostic(applyPefCorrection(targetFlow), correctedTargetFlow, oneSpeedValue, motorSpeed);
+        logCurveSpeedDiagnostic(applyPefCorrection(targetFlow), correctedTargetFlow, oneSpeedValue, motorSpeedMilliRpm);
+    } else {
+        m_currentMeasuredFlow = applyPefCorrection(targetFlow);
+        emit flowChanged(m_currentMeasuredFlow);
     }
 
     m_currentTargetFlow = applyPefCorrection(targetFlow);
-    
-    emit currentTimeChanged(m_currentTime);
-    emit flowChanged(m_currentTargetFlow);
 }
 
 void AppController::stopMotor()
@@ -352,14 +390,16 @@ void AppController::stopMotor()
     }
 
     m_simTimer->stop();
+    stopMeasuredFlowSampling();
     if (m_motorController) {
         m_motorController->setMotorSpeed(0);
         m_motorController->disableMotor();
         m_motorController->startMotorMonitoring();
     }
     m_currentTargetFlow = 0.0;
-    m_lastCommandedSpeed = 0;
-    emit flowChanged(m_currentTargetFlow);
+    resetMeasuredFlowTracking();
+    resetCurveSpeedCommandTracking();
+    emit flowChanged(m_currentMeasuredFlow);
     emit simulationFinished();
 }
 
@@ -811,6 +851,11 @@ void AppController::requestResetToPosition(int32_t targetPosition, const QString
     emit calibrationLogAdded(QString("%1速度: %2 rpm").arg(resetName).arg(resetSpeed));
 
     m_motorController->stopMotorMonitoring();
+    if (!recoverFromActiveLimitForReset(resetName, resetSpeed, toleranceUnits)) {
+        m_motorController->startMotorMonitoring();
+        return;
+    }
+
     int32_t currentPosition = 0;
     QString currentPositionError;
     if (!readStableAbsolutePosition(resetName + "超时计算", currentPosition, currentPositionError, toleranceUnits, false)) {
@@ -1386,6 +1431,120 @@ bool AppController::readStableAbsolutePosition(const QString &stageName, int32_t
     return true;
 }
 
+bool AppController::recoverFromActiveLimitForReset(const QString &resetName, int speedRpm, int toleranceUnits)
+{
+    if (!m_motorController) {
+        emit calibrationLogAdded(resetName + "失败: 电机控制器不可用");
+        return false;
+    }
+
+    const bool positiveLimitActive = m_motorController->isPositiveLimitActive();
+    const bool negativeLimitActive = m_motorController->isNegativeLimitActive();
+    if (!positiveLimitActive && !negativeLimitActive) {
+        return true;
+    }
+    if (positiveLimitActive && negativeLimitActive) {
+        emit calibrationLogAdded(resetName + "失败: 正反硬件限位同时触发，禁止自动复位");
+        m_motorController->setMotorSpeed(0);
+        m_motorController->disableMotor();
+        return false;
+    }
+
+    int32_t startPosition = 0;
+    QString startPositionError;
+    if (!readStableAbsolutePosition(resetName + "限位退出", startPosition, startPositionError, toleranceUnits, false)) {
+        emit calibrationLogAdded(resetName + "失败: " + startPositionError);
+        return false;
+    }
+
+    const int releaseSpeed = qBound(20, qMin(qMax(20, speedRpm), LIMIT_RELEASE_SPEED_RPM), 300);
+    const int commandSpeed = positiveLimitActive ? -releaseSpeed : releaseSpeed;
+    emit calibrationLogAdded(QString("%1: 检测到%2硬件限位，先以%3rpm退出限位")
+                                 .arg(resetName)
+                                 .arg(positiveLimitActive ? "正向" : "反向")
+                                 .arg(commandSpeed));
+
+    m_motorController->setMotorSpeed(0);
+    m_motorController->disableMotor();
+    QThread::msleep(100);
+    m_motorController->faultReset();
+
+    if (!m_motorController->setSpeedMode()) {
+        emit calibrationLogAdded(resetName + "失败: 限位退出时切换速度模式失败");
+        return false;
+    }
+    if (!m_motorController->setMotorSpeed(static_cast<int16_t>(commandSpeed))) {
+        emit calibrationLogAdded(resetName + "失败: 限位退出速度指令发送失败");
+        return false;
+    }
+    if (!m_motorController->startTurn()) {
+        emit calibrationLogAdded(resetName + "失败: 限位退出时驱动器启动失败");
+        return false;
+    }
+
+    QElapsedTimer timer;
+    timer.start();
+    bool released = false;
+    bool failed = false;
+    int32_t lastPosition = startPosition;
+    QElapsedTimer progressTimer;
+    progressTimer.start();
+
+    while (timer.elapsed() < LIMIT_RELEASE_TIMEOUT_MS) {
+        QCoreApplication::processEvents();
+
+        const bool stillBlocked = positiveLimitActive
+                                      ? m_motorController->isPositiveLimitActive()
+                                      : m_motorController->isNegativeLimitActive();
+        const bool oppositeBlocked = positiveLimitActive
+                                         ? m_motorController->isNegativeLimitActive()
+                                         : m_motorController->isPositiveLimitActive();
+        if (!stillBlocked) {
+            released = true;
+            break;
+        }
+        if (oppositeBlocked) {
+            failed = true;
+            emit calibrationLogAdded(resetName + "失败: 限位退出时触发另一侧硬件限位");
+            break;
+        }
+
+        const int32_t currentPosition = m_motorController->getCurrentAbsolutePosition();
+        if (currentPosition == -1) {
+            failed = true;
+            emit calibrationLogAdded(resetName + "失败: 限位退出时无法读取当前位置");
+            break;
+        }
+        if (std::abs(currentPosition - lastPosition) >= qMax(200, toleranceUnits / 8)) {
+            lastPosition = currentPosition;
+            progressTimer.restart();
+        } else if (progressTimer.elapsed() > 1500) {
+            failed = true;
+            emit calibrationLogAdded(resetName + "失败: 限位退出时位置无有效变化");
+            break;
+        }
+
+        QThread::msleep(LIMIT_RELEASE_POLL_MS);
+    }
+
+    m_motorController->setMotorSpeed(0);
+    QThread::msleep(50);
+    m_motorController->disableMotor();
+
+    if (released) {
+        const int32_t endPosition = m_motorController->getCurrentAbsolutePosition();
+        emit calibrationLogAdded(QString("%1: 限位已释放，位置%2 -> %3")
+                                     .arg(resetName)
+                                     .arg(startPosition)
+                                     .arg(endPosition));
+        return true;
+    }
+    if (!failed) {
+        emit calibrationLogAdded(resetName + "失败: 限位退出超时");
+    }
+    return false;
+}
+
 bool AppController::moveMotorToAbsolutePosition(int32_t targetPosition, const QString &stageName, int speedRpm, int timeoutMs, int toleranceUnits)
 {
     if (!m_motorController) {
@@ -1540,20 +1699,64 @@ void AppController::executeATS26HardcodedFlowTimeControl()
         oneSpeedValue = 543;
     }
 
-    const int16_t motorSpeed = calculateCurveMotorSpeedCommand(correctedTargetFlow, oneSpeedValue);
+    const int32_t motorSpeedMilliRpm = calculateCurveMotorSpeedMilliRpmCommand(correctedTargetFlow, oneSpeedValue);
 
-    if (m_motorController && motorSpeed != m_lastCommandedSpeed) {
-        m_motorController->setMotorSpeed(motorSpeed);
-        m_lastCommandedSpeed = motorSpeed;
+    sendCurveMotorSpeedCommand(motorSpeedMilliRpm);
+    const bool actualSpeedSamplingActive = m_measuredFlowTimer && m_measuredFlowTimer->isActive();
+    if (!actualSpeedSamplingActive) {
+        m_currentMeasuredFlow = measuredFlowFromMotorSpeedMilliRpmCommand(motorSpeedMilliRpm, oneSpeedValue, m_volumeTravelLinearSlope);
+        emit flowChanged(m_currentMeasuredFlow);
     }
     if (m_motorController) {
-        logCurveSpeedDiagnostic(displayTargetFlow, correctedTargetFlow, oneSpeedValue, motorSpeed);
+        logCurveSpeedDiagnostic(displayTargetFlow, correctedTargetFlow, oneSpeedValue, motorSpeedMilliRpm);
     }
 
     m_currentTargetFlow = displayTargetFlow;
 }
 
-void AppController::logCurveSpeedDiagnostic(double displayTargetFlow, double correctedTargetFlow, uint16_t oneSpeedValue, int16_t motorSpeed)
+int AppController::curveSpeedCommandIntervalMs() const
+{
+    bool ok = false;
+    const int configuredInterval = getConfigItem("/config.ini", "Calibration", "curve_speed_command_interval_ms").toInt(&ok);
+    return qBound(MIN_CURVE_SPEED_COMMAND_INTERVAL_MS,
+                  (ok && configuredInterval > 0) ? configuredInterval : DEFAULT_CURVE_SPEED_COMMAND_INTERVAL_MS,
+                  MAX_CURVE_SPEED_COMMAND_INTERVAL_MS);
+}
+
+bool AppController::sendCurveMotorSpeedCommand(int32_t motorSpeedMilliRpm)
+{
+    if (!m_motorController) {
+        return false;
+    }
+    if (motorSpeedMilliRpm == m_lastCommandedSpeed) {
+        return true;
+    }
+
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    const bool forceCommand = m_lastCurveSpeedCommandMs <= 0
+                              || m_lastCommandedSpeed == 0
+                              || motorSpeedMilliRpm == 0
+                              || ((motorSpeedMilliRpm > 0) != (m_lastCommandedSpeed > 0));
+    if (!forceCommand && (nowMs - m_lastCurveSpeedCommandMs) < curveSpeedCommandIntervalMs()) {
+        return true;
+    }
+
+    if (!m_motorController->setMotorSpeedMilliRpm(motorSpeedMilliRpm)) {
+        return false;
+    }
+
+    m_lastCommandedSpeed = motorSpeedMilliRpm;
+    m_lastCurveSpeedCommandMs = nowMs;
+    return true;
+}
+
+void AppController::resetCurveSpeedCommandTracking()
+{
+    m_lastCommandedSpeed = 0;
+    m_lastCurveSpeedCommandMs = 0;
+}
+
+void AppController::logCurveSpeedDiagnostic(double displayTargetFlow, double correctedTargetFlow, uint16_t oneSpeedValue, int32_t motorSpeedMilliRpm)
 {
     if (!m_motorController) {
         return;
@@ -1576,7 +1779,7 @@ void AppController::logCurveSpeedDiagnostic(double displayTargetFlow, double cor
                .arg(displayTargetFlow, 0, 'f', 3)
                .arg(correctedTargetFlow, 0, 'f', 3)
                .arg(oneSpeedValue)
-               .arg(motorSpeed);
+               .arg(static_cast<double>(motorSpeedMilliRpm) / 1000.0, 0, 'f', 3);
 }
 
 double AppController::readPefCorrectionFactor() const
@@ -1640,6 +1843,87 @@ double AppController::readCurveResetUnitsPerLiter() const
         unitsPerLiter = 32596.0;
     }
     return unitsPerLiter / readVolumeTravelLinearSlope();
+}
+
+bool AppController::isMeasuredFlowActualSpeedSamplingEnabled() const
+{
+    const QString configured = getConfigItem("/config.ini", "Calibration", "measured_flow_actual_speed_enabled").trimmed().toLower();
+    if (configured.isEmpty()) {
+        return false;
+    }
+    return configured == "true" || configured == "1" || configured == "yes";
+}
+
+int AppController::measuredFlowSampleIntervalMs() const
+{
+    bool ok = false;
+    const int configuredInterval = getConfigItem("/config.ini", "Calibration", "measured_flow_sample_interval_ms").toInt(&ok);
+    return qBound(MIN_MEASURED_FLOW_SAMPLE_INTERVAL_MS,
+                  (ok && configuredInterval > 0) ? configuredInterval : DEFAULT_MEASURED_FLOW_SAMPLE_INTERVAL_MS,
+                  MAX_MEASURED_FLOW_SAMPLE_INTERVAL_MS);
+}
+
+double AppController::measuredFlowSpeedToCommandScale() const
+{
+    bool ok = false;
+    const double configuredScale = getConfigItem("/config.ini", "Calibration", "measured_flow_speed_to_command_scale").toDouble(&ok);
+    return qBound(MIN_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE,
+                  (ok && configuredScale > 0.0) ? configuredScale : DEFAULT_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE,
+                  MAX_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE);
+}
+
+void AppController::resetMeasuredFlowTracking()
+{
+    m_currentMeasuredFlow = 0.0;
+}
+
+void AppController::startMeasuredFlowSampling()
+{
+    if (!m_measuredFlowTimer) {
+        return;
+    }
+
+    stopMeasuredFlowSampling();
+    if (!m_motorController || !m_motorController->isConnected()) {
+        return;
+    }
+    if (!isMeasuredFlowActualSpeedSamplingEnabled()) {
+        qDebug() << "Measured flow actual-speed sampling disabled; using command-derived realtime flow";
+        return;
+    }
+
+    const int intervalMs = measuredFlowSampleIntervalMs();
+    m_measuredFlowTimer->setInterval(intervalMs);
+    m_measuredFlowTimer->start();
+    qDebug() << "Measured flow actual-speed sampling interval:" << intervalMs << "ms, read timeout:" << MEASURED_FLOW_READ_TIMEOUT_MS << "ms";
+}
+
+void AppController::stopMeasuredFlowSampling()
+{
+    if (m_measuredFlowTimer && m_measuredFlowTimer->isActive()) {
+        m_measuredFlowTimer->stop();
+    }
+}
+
+void AppController::onMeasuredFlowSampleTimeout()
+{
+    if (!m_motorController || !m_motorController->isConnected() || !m_simTimer->isActive()) {
+        return;
+    }
+
+    uint16_t oneSpeedValue = m_motorController->getOneSpeedValue();
+    if (oneSpeedValue == 0) {
+        oneSpeedValue = 195;
+    }
+
+    bool speedOk = false;
+    const double actualSpeedRpm = m_motorController->getCurrentHighPrecisionSpeedRpmFast(MEASURED_FLOW_READ_TIMEOUT_MS, &speedOk);
+    if (!speedOk) {
+        return;
+    }
+    const double actualCommandEquivalentSpeed = actualSpeedRpm * measuredFlowSpeedToCommandScale();
+    m_currentMeasuredFlow = (-actualCommandEquivalentSpeed / static_cast<double>(oneSpeedValue)) * m_volumeTravelLinearSlope;
+    emit flowChanged(m_currentMeasuredFlow);
 }
 
 CurveMotionExtents AppController::calculateCurveMotionExtents(int type, int param) const
@@ -1876,6 +2160,10 @@ Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
         volumeTravelLinearOffsetMm = DEFAULT_VOLUME_TRAVEL_LINEAR_OFFSET_MM;
     }
     volumeTravelLinearOffsetMm = qBound(MIN_VOLUME_TRAVEL_LINEAR_OFFSET_MM, volumeTravelLinearOffsetMm, MAX_VOLUME_TRAVEL_LINEAR_OFFSET_MM);
+    bool positiveLimitOk = false;
+    const qint64 positiveLimitPosition = getConfigItem(configPath, "Calibration", "pos_limit").toLongLong(&positiveLimitOk);
+    bool negativeLimitOk = false;
+    const qint64 negativeLimitPosition = getConfigItem(configPath, "Calibration", "neg_limit").toLongLong(&negativeLimitOk);
 
     QVariantMap map;
     map["oneSpeedValue"] = params.oneSpeedValue;
@@ -1890,6 +2178,8 @@ Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
     map["volumeTravelCorrectionFactor"] = volumeTravelCorrectionFactor;
     map["volumeTravelLinearSlope"] = volumeTravelLinearSlope;
     map["volumeTravelLinearOffsetMm"] = volumeTravelLinearOffsetMm;
+    map["positiveLimitPosition"] = positiveLimitOk ? positiveLimitPosition : 0;
+    map["negativeLimitPosition"] = negativeLimitOk ? negativeLimitPosition : 0;
     return map;
 }
 
@@ -1919,6 +2209,14 @@ Q_INVOKABLE void AppController::saveCalibrationParams(QVariantMap paramsMap)
                                                      paramsMap["volumeTravelLinearOffsetMm"].toDouble(),
                                                      MAX_VOLUME_TRAVEL_LINEAR_OFFSET_MM);
     setConfigItem(configPath, "Calibration", "volume_travel_linear_offset_mm", QString::number(volumeTravelLinearOffsetMm, 'f', 2));
+    if (paramsMap.contains("positiveLimitPosition")) {
+        setConfigItem(configPath, "Calibration", "pos_limit",
+                      QString::number(paramsMap["positiveLimitPosition"].toLongLong()));
+    }
+    if (paramsMap.contains("negativeLimitPosition")) {
+        setConfigItem(configPath, "Calibration", "neg_limit",
+                      QString::number(paramsMap["negativeLimitPosition"].toLongLong()));
+    }
 
     // For compatibility
     setConfigItem(configPath, "System", "one_speed", paramsMap["oneSpeedValue"].toString());
@@ -1991,10 +2289,15 @@ Q_INVOKABLE QVariantMap AppController::getMotorStatus()
     if (m_motorController && m_motorController->isConnected()) {
         const int32_t position = m_motorController->getCurrentAbsolutePosition();
         QString positionError;
-        const bool positionValid = isAbsolutePositionUsable(position, positionError, 0, true, false);
-        map["position"] = positionValid ? QVariant(position) : QVariant(QString("无效"));
+        const bool positionReadable = (position != -1);
+        const bool positionInConfiguredRange = positionReadable && isAbsolutePositionUsable(position, positionError, 0, true, false);
+        if (!positionReadable) {
+            positionError = "无法读取绝对位置";
+        }
+        map["position"] = positionReadable ? QVariant(position) : QVariant(QString("无效"));
         map["rawPosition"] = position;
-        map["positionValid"] = positionValid;
+        map["positionValid"] = positionReadable;
+        map["positionInConfiguredRange"] = positionInConfiguredRange;
         map["positionError"] = positionError;
         map["speed"] = m_motorController->getCurrentSpeedRpm();
         map["posLimit"] = m_motorController->isPositiveLimitActive();
@@ -2126,12 +2429,10 @@ Q_INVOKABLE void AppController::motorReset()
     qDebug() << "QML Request motorReset";
     autoConnectMotor();
     if (m_motorController && m_motorController->isConnected()) {
-        m_motorController->setMotorSpeed(0);
-        m_motorController->disableMotor();
-        m_motorController->modeChange2Position();
-        m_motorController->moveToPosition(0);
+        requestResetToPosition(getConfiguredResetPosition(), "电机复位", DEFAULT_VOLUME_POSITION_SPEED_RPM);
     } else {
         qDebug() << "motorReset: 串口未连接";
+        emit calibrationLogAdded("电机复位失败: 串口未连接");
     }
 }
 

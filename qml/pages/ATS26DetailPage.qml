@@ -34,6 +34,9 @@ Item {
     property double visualRunStartMs: 0
     property Item calibrationKeyboardTarget: null
     property bool calibrationSpeedLoaded: false
+    property var measuredFlowData: []
+    property int maxMeasuredFlowSamples: 3000
+    property double lastMeasuredFlowSampleTime: -1
 
     onCalibrationSpeedRpmChanged: {
         if (calibrationSpeedLoaded && appCore) {
@@ -90,6 +93,28 @@ Item {
         canvas.requestPaint()
     }
 
+    function resetMeasuredFlowData() {
+        measuredFlowData = []
+        lastMeasuredFlowSampleTime = -1
+        canvas.requestPaint()
+    }
+
+    function appendMeasuredFlowSample(flow) {
+        if (!isRunning || chartMode !== 0)
+            return
+        if (lastMeasuredFlowSampleTime >= 0 && Math.abs(currentTime - lastMeasuredFlowSampleTime) < 0.005)
+            return
+
+        var nextData = measuredFlowData.slice()
+        nextData.push({ "x": currentTime, "y": flow })
+        if (nextData.length > maxMeasuredFlowSamples) {
+            nextData = nextData.slice(nextData.length - maxMeasuredFlowSamples)
+        }
+        measuredFlowData = nextData
+        lastMeasuredFlowSampleTime = currentTime
+        canvas.requestPaint()
+    }
+
     function updateCurveData() {
         if (!appCore) return
         var data = appCore.getATS26PreviewData(waveIndex, chartMode)
@@ -135,6 +160,9 @@ Item {
         function onSimulationFinished() {
             isRunning = false
             syncVisualCursor()
+        }
+        function onFlowChanged(flow) {
+            detailPage.appendMeasuredFlowSample(flow)
         }
     }
 
@@ -349,17 +377,47 @@ Item {
                                 else ctx.lineTo(px, py)
                             }
                             ctx.stroke()
-                            
-                            if (isRunning || displayTime > 0) {
-                                var curX = (displayTime - minX) * width / rangeX
+
+                            function drawMeasuredFlowCurve() {
+                                if (detailPage.chartMode !== 0 || !detailPage.measuredFlowData || detailPage.measuredFlowData.length < 2)
+                                    return
+
                                 ctx.beginPath()
-                                ctx.strokeStyle = Theme.accentGreen
-                                ctx.setLineDash([5, 5])
-                                ctx.moveTo(curX, 0)
-                                ctx.lineTo(curX, height)
+                                ctx.strokeStyle = "#00C853"
+                                ctx.lineWidth = 2.5
+                                ctx.lineCap = "round"
+                                ctx.lineJoin = "round"
+
+                                function measuredToCanvas(pt) {
+                                    return {
+                                        "x": (pt.x - minX) * width / rangeX,
+                                        "y": (maxY - pt.y) * height / rangeY
+                                    }
+                                }
+
+                                var firstMeasured = measuredToCanvas(detailPage.measuredFlowData[0])
+                                ctx.moveTo(firstMeasured.x, firstMeasured.y)
+                                for (var mi = 1; mi < detailPage.measuredFlowData.length; mi++) {
+                                    var measuredPt = measuredToCanvas(detailPage.measuredFlowData[mi])
+                                    if (mi < detailPage.measuredFlowData.length - 1) {
+                                        var nextMeasuredPt = measuredToCanvas(detailPage.measuredFlowData[mi + 1])
+                                        ctx.quadraticCurveTo(measuredPt.x, measuredPt.y,
+                                                             (measuredPt.x + nextMeasuredPt.x) / 2,
+                                                             (measuredPt.y + nextMeasuredPt.y) / 2)
+                                    } else {
+                                        ctx.lineTo(measuredPt.x, measuredPt.y)
+                                    }
+                                }
+                                var lastMeasuredData = detailPage.measuredFlowData[detailPage.measuredFlowData.length - 1]
+                                if (detailPage.isRunning && detailPage.displayTime > lastMeasuredData.x) {
+                                    var followX = (Math.min(detailPage.displayTime, maxX) - minX) * width / rangeX
+                                    var lastMeasuredCanvas = measuredToCanvas(lastMeasuredData)
+                                    ctx.lineTo(followX, lastMeasuredCanvas.y)
+                                }
                                 ctx.stroke()
-                                ctx.setLineDash([])
                             }
+
+                            drawMeasuredFlowCurve()
                         }
                     }
                     }
@@ -619,7 +677,9 @@ Item {
                                         }
                                     } else {
                                         if (appCore) {
+                                            detailPage.resetMeasuredFlowData();
                                             isRunning = appCore.startMotor(26, waveIndex + 1);
+                                            if (!isRunning) detailPage.resetMeasuredFlowData();
                                             if (isRunning) detailPage.startVisualCursor();
                                         }
                                     }

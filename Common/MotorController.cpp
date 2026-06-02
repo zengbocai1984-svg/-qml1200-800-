@@ -1,5 +1,6 @@
 ﻿#include "MotorController.h"
 #include "CurveSpeedCalibration.h"
+#include <QElapsedTimer>
 #include <QSignalBlocker>
 
 namespace
@@ -149,7 +150,11 @@ bool MotorController::modeChange2Speed ()
     bool result = sendCommandWithClearBuffer (cmd, 300);
     if (result)
     {
-        cout << "切换为速度模式 成功";
+        result = writeRegister16 (0x06, 0x02, 4, 300);
+    }
+    if (result)
+    {
+        cout << "切换为速度模式 成功，速度来源=通讯给定";
     }
     else
     {
@@ -274,27 +279,22 @@ bool MotorController::softwareReset ()
 // 故障复位
 bool MotorController::faultReset ()
 {
-    QByteArray cmd;
-    cmd.resize (8);
-    cmd[0] = 0x01;
-    cmd[1] = 0x06;
-    cmd[2] = 0x0d;
-    cmd[3] = 0x01;
-    cmd[4] = 0x00;
-    cmd[5] = 0x01;
-    // 计算CRC校验码
-    QByteArray crcBytes = calculateCRC (cmd.left (6));
-    cmd[6]              = crcBytes[0]; // CRC低字节
-    cmd[7]              = crcBytes[1]; // CRC高字节
+    setMotorSpeed (0);
+    disableMotor ();
+    QThread::msleep (100);
 
-    bool result = sendCommandWithClearBuffer (cmd, 300);
+    const bool resetHigh = writeRegister16 (0x0d, 0x01, 1, 300);
+    QThread::msleep (100);
+    const bool resetLow = writeRegister16 (0x0d, 0x01, 0, 300);
+
+    const bool result = resetHigh && resetLow;
     if (result)
     {
         cout << "故障复位成功";
     }
     else
     {
-        cout << "故障复位失败";
+        cout << "故障复位失败: 置位=" << resetHigh << "复位=" << resetLow;
     }
     return result;
 }
@@ -329,7 +329,7 @@ bool MotorController::isConnected () const
 }
 
 // 读取电机状态值（通用函数）
-QByteArray MotorController::readMotorStatus (uint8_t regHighByte, uint8_t regLowByte, uint16_t wordCount)
+QByteArray MotorController::readMotorStatus (uint8_t regHighByte, uint8_t regLowByte, uint16_t wordCount, int timeoutMs)
 {
     QByteArray result; // 统一返回路径
 
@@ -386,14 +386,17 @@ QByteArray MotorController::readMotorStatus (uint8_t regHighByte, uint8_t regLow
     m_serialPort->waitForBytesWritten (100);
     m_serialPort->flush ();
 
-    // 等待响应（最多1500ms）
+    // 等待响应。默认保持原有1500ms行为，实时曲线采样传入短超时避免拖住控制循环。
     QByteArray response;
-    int        timeoutMs = 1500;
-    int        elapsedMs = 0;
+    const int  boundedTimeoutMs = qMax (1, timeoutMs);
+    QElapsedTimer timeoutTimer;
+    timeoutTimer.start ();
 
-    while (elapsedMs < timeoutMs)
+    while (timeoutTimer.elapsed () < boundedTimeoutMs)
     {
-        if (m_serialPort->waitForReadyRead (50))
+        const int remainingMs = boundedTimeoutMs - static_cast<int> (timeoutTimer.elapsed ());
+        const int waitMs      = qBound (1, remainingMs, 50);
+        if (m_serialPort->waitForReadyRead (waitMs))
         {
             response.append (m_serialPort->readAll ());
 
@@ -439,9 +442,6 @@ QByteArray MotorController::readMotorStatus (uint8_t regHighByte, uint8_t regLow
                 }
             }
         }
-
-        QThread::msleep (10);
-        elapsedMs += 10;
     }
 
     if (result.isEmpty () && response.isEmpty ())
@@ -482,6 +482,11 @@ QByteArray MotorController::readActualSpeed ()
     return readMotorStatus (0x0B, 0x00, 1); // 读取H0b.00寄存器，1字长（16位有符号值）
 }
 
+QByteArray MotorController::readActualSpeedFast (int timeoutMs)
+{
+    return readMotorStatus (0x0B, 0x00, 1, timeoutMs);
+}
+
 // 便捷函数：读取绝对位置计数器 (H0b.07)
 QByteArray MotorController::readAbsolutePosition ()
 {
@@ -504,6 +509,11 @@ QByteArray MotorController::readInternalFaultCode ()
 QByteArray MotorController::readHighPrecisionSpeed ()
 {
     return readMotorStatus (0x0B, 0x37, 2); // 读取H0b.55寄存器，地址0x0B37，2字长（32位有符号值）
+}
+
+QByteArray MotorController::readHighPrecisionSpeedFast (int timeoutMs)
+{
+    return readMotorStatus (0x0B, 0x37, 2, timeoutMs);
 }
 
 // 便捷函数：读取DI输入信号状态 (H0b.03, 地址0x0B03)
@@ -662,6 +672,25 @@ int16_t MotorController::getCurrentSpeedRpm ()
     return parseSpeedToRpm (speedData);
 }
 
+int16_t MotorController::getCurrentSpeedRpmFast (int timeoutMs, bool *ok)
+{
+    QByteArray speedData = readActualSpeedFast (timeoutMs);
+    if (speedData.isEmpty ())
+    {
+        if (ok)
+        {
+            *ok = false;
+        }
+        return 0;
+    }
+
+    if (ok)
+    {
+        *ok = true;
+    }
+    return parseSpeedToRpm (speedData);
+}
+
 // 直接获取当前高精度转速rpm值（0.1rpm精度）
 float MotorController::getCurrentHighPrecisionSpeedRpm ()
 {
@@ -672,6 +701,25 @@ float MotorController::getCurrentHighPrecisionSpeedRpm ()
         return 0.0f;
     }
 
+    return parseHighPrecisionSpeedToRpm (speedData);
+}
+
+float MotorController::getCurrentHighPrecisionSpeedRpmFast (int timeoutMs, bool *ok)
+{
+    QByteArray speedData = readHighPrecisionSpeedFast (timeoutMs);
+    if (speedData.isEmpty ())
+    {
+        if (ok)
+        {
+            *ok = false;
+        }
+        return 0.0f;
+    }
+
+    if (ok)
+    {
+        *ok = true;
+    }
     return parseHighPrecisionSpeedToRpm (speedData);
 }
 
@@ -2153,7 +2201,11 @@ bool MotorController::setSpeedMode ()
     bool result = sendCommandWithClearBuffer (cmd, MOTOR_DELAY);
     if (result)
     {
-        // cout << "设置速度模式成功";
+        result = writeRegister16 (0x06, 0x02, 4, MOTOR_DELAY);
+    }
+    if (result)
+    {
+        // cout << "设置速度模式成功，速度来源=通讯给定";
     }
     else
     {
@@ -2165,25 +2217,16 @@ bool MotorController::setSpeedMode ()
 // 设置目标速度
 bool MotorController::setMotorSpeed (int16_t speed)
 {
-    // 设置目标速度：H06.03
-    QByteArray cmd;
-    cmd.resize (8);
-    cmd[0] = 0x01;                // 设备地址
-    cmd[1] = 0x06;                // 功能码：写单个寄存器
-    cmd[2] = 0x06;                // 寄存器地址高字节 (H06.03)
-    cmd[3] = 0x03;                // 寄存器地址低字节
-    cmd[4] = (speed >> 8) & 0xFF; // 速度高字节
-    cmd[5] = speed & 0xFF;        // 速度低字节
+    return setMotorSpeedMilliRpm (static_cast<int32_t> (speed) * 1000);
+}
 
-    // 计算CRC校验码
-    QByteArray crcBytes = calculateCRC (cmd.left (6));
-    cmd[6]              = crcBytes[0]; // CRC低字节
-    cmd[7]              = crcBytes[1]; // CRC高字节
-
-    bool result = sendCommandWithClearBuffer (cmd, MOTOR_DELAY);
+bool MotorController::setMotorSpeedMilliRpm (int32_t milliRpm)
+{
+    const int32_t boundedMilliRpm = qBound (-9000000, milliRpm, 9000000);
+    bool result = writeRegister32LowWordFirst (0x31, 0x09, boundedMilliRpm, MOTOR_DELAY);
     if (result)
     {
-        // cout << "设置电机速度成功，速度值:" << speed;
+        // cout << "设置电机速度成功，速度值(0.001rpm):" << boundedMilliRpm;
     }
     else
     {

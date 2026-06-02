@@ -20,7 +20,9 @@ Item {
         smoothingCritical: 0.30,
         volumeTravelCorrectionFactor: 1.0000,
         volumeTravelLinearSlope: 1.0000,
-        volumeTravelLinearOffsetMm: 0.00
+        volumeTravelLinearOffsetMm: 0.00,
+        positiveLimitPosition: 0,
+        negativeLimitPosition: 0
     })
 
     property int motorSpeed: 300
@@ -29,6 +31,7 @@ Item {
         position: 0,
         rawPosition: 0,
         positionValid: true,
+        positionInConfiguredRange: true,
         positionError: "",
         speed: 0,
         posLimit: false,
@@ -46,6 +49,32 @@ Item {
         retractedGpio: 243
     })
 
+    function loadCalibrationParams() {
+        var nextParams = {}
+        for (var key in params) {
+            nextParams[key] = params[key]
+        }
+        var loadedParams = appCore.getCalibrationParams()
+        if (loadedParams) {
+            for (var loadedKey in loadedParams) {
+                nextParams[loadedKey] = loadedParams[loadedKey]
+            }
+        }
+        params = nextParams
+    }
+
+    function setCalibrationParam(name, value, saveNow) {
+        var nextParams = {}
+        for (var key in params) {
+            nextParams[key] = params[key]
+        }
+        nextParams[name] = value
+        params = nextParams
+        if (saveNow) {
+            appCore.saveCalibrationParams(params)
+        }
+    }
+
 
     Timer {
         id: statusTimer
@@ -59,8 +88,7 @@ Item {
     }
 
     Component.onCompleted: {
-        var p = appCore.getCalibrationParams()
-        if (p) params = p
+        loadCalibrationParams()
         actuatorLimitStatus = appCore.getActuatorLimitStatus()
     }
 
@@ -103,9 +131,20 @@ Item {
                             Text { text: "当前绝对位置"; color: Theme.textMuted; font.pixelSize: 12; Layout.fillWidth: true }
                             Text {
                                 text: motorStatus.connected ? motorStatus.position : "---"
-                                color: motorStatus.positionValid === false ? "#C62828" : Theme.textMain; font.bold: true; font.pixelSize: 20
+                                color: motorStatus.positionValid === false
+                                       ? "#C62828"
+                                       : (motorStatus.positionInConfiguredRange === false ? "#FF9F43" : Theme.textMain)
+                                font.bold: true; font.pixelSize: 20
                                 horizontalAlignment: Text.AlignRight
                             }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: motorStatus.connected && motorStatus.positionError !== ""
+                            text: motorStatus.positionError
+                            color: motorStatus.positionValid === false ? "#C62828" : "#FF9F43"
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
                         }
                         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderDark; opacity: 0.5 }
                         RowLayout {
@@ -140,81 +179,104 @@ Item {
             // CALIBRATION PARAMETERS GRID
             Text { text: "校准参数配置"; color: Theme.textMain; font.bold: true; font.pixelSize: 16 }
 
-            GridLayout {
+            Flickable {
+                id: paramFlick
                 Layout.fillWidth: true
-                columns: 2
-                rowSpacing: 16
-                columnSpacing: 16
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: width
+                contentHeight: paramGrid.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: contentHeight > height
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                ParamInput { 
-                    label: "速度转换系数"
-                    value: params.oneSpeedValue
-                    unit: "单位/Lps"
-                    onEdited: params.oneSpeedValue = newVal 
-                }
-                ParamInput { 
-                    label: "容积转换系数"
-                    value: params.oneCricleValue
-                    unit: "单位/L"
-                    onEdited: params.oneCricleValue = newVal 
-                }
-                ParamInput { 
-                    label: "控制周期"
-                    value: params.controlPeriod
-                    unit: "ms"
-                    onEdited: params.controlPeriod = newVal 
-                }
-                ParamInput { 
-                    label: "位置校正 Kp"
-                    value: params.positionKp.toFixed(5)
-                    unit: ""
-                    onEdited: params.positionKp = newVal 
-                }
-                ParamInput { 
-                    label: "最大补偿量"
-                    value: params.maxCorrection.toFixed(2)
-                    unit: "L/s"
-                    onEdited: params.maxCorrection = newVal 
-                }
-                ParamInput { 
-                    label: "位置读取间隔"
-                    value: params.positionReadInterval
-                    unit: "周期"
-                    onEdited: params.positionReadInterval = newVal 
-                }
-                ParamInput { 
-                    label: "前馈补偿时间"
-                    value: params.lookAheadTime.toFixed(2)
-                    unit: "s"
-                    onEdited: params.lookAheadTime = newVal 
-                }
-                ParamInput { 
-                    label: "平滑系数 (常规)"
-                    value: params.smoothingNormal.toFixed(2)
-                    unit: ""
-                    onEdited: params.smoothingNormal = newVal 
-                }
-                ParamInput {
-                    label: "容积行程修正"
-                    value: params.volumeTravelCorrectionFactor.toFixed(4)
-                    unit: "倍"
-                    onEdited: params.volumeTravelCorrectionFactor = newVal
-                }
-                ParamInput {
-                    label: "行程线性斜率"
-                    value: params.volumeTravelLinearSlope.toFixed(4)
-                    unit: ""
-                    onEdited: params.volumeTravelLinearSlope = newVal
-                }
-                ParamInput {
-                    label: "行程固定偏移"
-                    value: params.volumeTravelLinearOffsetMm.toFixed(2)
-                    unit: "mm"
-                    onEdited: params.volumeTravelLinearOffsetMm = newVal
+                GridLayout {
+                    id: paramGrid
+                    width: paramFlick.width - 10
+                    columns: 2
+                    rowSpacing: 12
+                    columnSpacing: 12
+
+                    ParamInput {
+                        label: "速度转换系数"
+                        value: params.oneSpeedValue
+                        unit: "单位/Lps"
+                        onEdited: setCalibrationParam("oneSpeedValue", newVal)
+                    }
+                    ParamInput {
+                        label: "容积转换系数"
+                        value: params.oneCricleValue
+                        unit: "单位/L"
+                        onEdited: setCalibrationParam("oneCricleValue", newVal)
+                    }
+                    ParamInput {
+                        label: "控制周期"
+                        value: params.controlPeriod
+                        unit: "ms"
+                        onEdited: setCalibrationParam("controlPeriod", newVal)
+                    }
+                    ParamInput {
+                        label: "位置校正 Kp"
+                        value: params.positionKp.toFixed(5)
+                        unit: ""
+                        onEdited: setCalibrationParam("positionKp", newVal)
+                    }
+                    ParamInput {
+                        label: "最大补偿量"
+                        value: params.maxCorrection.toFixed(2)
+                        unit: "L/s"
+                        onEdited: setCalibrationParam("maxCorrection", newVal)
+                    }
+                    ParamInput {
+                        label: "位置读取间隔"
+                        value: params.positionReadInterval
+                        unit: "周期"
+                        onEdited: setCalibrationParam("positionReadInterval", newVal)
+                    }
+                    ParamInput {
+                        label: "前馈补偿时间"
+                        value: params.lookAheadTime.toFixed(2)
+                        unit: "s"
+                        onEdited: setCalibrationParam("lookAheadTime", newVal)
+                    }
+                    ParamInput {
+                        label: "平滑系数 (常规)"
+                        value: params.smoothingNormal.toFixed(2)
+                        unit: ""
+                        onEdited: setCalibrationParam("smoothingNormal", newVal)
+                    }
+                    ParamInput {
+                        label: "容积行程修正"
+                        value: params.volumeTravelCorrectionFactor.toFixed(4)
+                        unit: "倍"
+                        onEdited: setCalibrationParam("volumeTravelCorrectionFactor", newVal)
+                    }
+                    ParamInput {
+                        label: "行程线性斜率"
+                        value: params.volumeTravelLinearSlope.toFixed(4)
+                        unit: ""
+                        onEdited: setCalibrationParam("volumeTravelLinearSlope", newVal)
+                    }
+                    ParamInput {
+                        label: "行程固定偏移"
+                        value: params.volumeTravelLinearOffsetMm.toFixed(2)
+                        unit: "mm"
+                        onEdited: setCalibrationParam("volumeTravelLinearOffsetMm", newVal)
+                    }
+                    ParamInput {
+                        label: "前进限位编码"
+                        value: params.positiveLimitPosition
+                        unit: "绝对值"
+                        onEdited: setCalibrationParam("positiveLimitPosition", Math.round(newVal), true)
+                    }
+                    ParamInput {
+                        label: "后退限位编码"
+                        value: params.negativeLimitPosition
+                        unit: "绝对值"
+                        onEdited: setCalibrationParam("negativeLimitPosition", Math.round(newVal), true)
+                    }
                 }
             }
-
-            Item { Layout.fillHeight: true }
         }
 
         // RIGHT COLUMN: Controls & Logs
@@ -568,47 +630,6 @@ Item {
 
                     Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderDark }
 
-                    // ─── 其他操作 ───────────────────
-                    Text { text: "其他操作"; color: Theme.textMuted; font.pixelSize: 12; font.weight: Font.Medium }
-
-                    // 2x2 button grid
-                    Column {
-                        Layout.fillWidth: true
-                        spacing: 10
-                        Row {
-                            width: parent.width
-                            spacing: 10
-                            Rectangle {
-                                width: (parent.width - 10) / 2; height: 64; radius: 8
-                                scale: middleMA.pressed ? 0.92 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 150 } }
-                                
-                                color: middleMA.pressed ? Theme.primaryColor : Theme.backgroundColor
-                                border.color: Theme.borderDark; border.width: 1
-                                Row { anchors.centerIn: parent; spacing: 8
-                                    Text { text: "🎯"; font.pixelSize: 24; color: middleMA.pressed ? "white" : Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
-                                    Text { text: "移至中间"; color: middleMA.pressed ? "white" : Theme.textMain; font.bold: true; font.pixelSize: 16; anchors.verticalCenter: parent.verticalCenter }
-                                }
-                                MouseArea { id: middleMA; anchors.fill: parent; onClicked: appCore.moveToMiddle() }
-                            }
-                            Rectangle {
-                                width: (parent.width - 10) / 2; height: 64; radius: 8
-                                scale: testRunMA.pressed ? 0.92 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 150 } }
-                                
-                                color: testRunMA.pressed ? Theme.primaryColor : Theme.backgroundColor
-                                border.color: Theme.borderDark; border.width: 1
-                                Row { anchors.centerIn: parent; spacing: 8
-                                    Text { text: "⚡"; font.pixelSize: 24; color: testRunMA.pressed ? "white" : Theme.primaryColor; anchors.verticalCenter: parent.verticalCenter }
-                                    Text { text: "测试运行"; color: testRunMA.pressed ? "white" : Theme.textMain; font.bold: true; font.pixelSize: 16; anchors.verticalCenter: parent.verticalCenter }
-                                }
-                                MouseArea { id: testRunMA; anchors.fill: parent; onClicked: appCore.testRun() }
-                            }
-                        }
-                    }
-
-                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderDark }
-
                     // Save button
                     Rectangle {
                         Layout.fillWidth: true; height: 64; radius: 8
@@ -627,7 +648,7 @@ Item {
                             width: (parent.width - 10) / 2; height: 64; radius: 8
                             color: Theme.backgroundColor; border.color: Theme.borderDark; border.width: 1
                             Text { anchors.centerIn: parent; text: "重载配置"; color: Theme.textMain; font.bold: true; font.pixelSize: 16 }
-                            MouseArea { anchors.fill: parent; onClicked: params = appCore.getCalibrationParams(); onPressed: parent.scale = 0.97; onReleased: parent.scale = 1.0 }
+                            MouseArea { anchors.fill: parent; onClicked: loadCalibrationParams(); onPressed: parent.scale = 0.97; onReleased: parent.scale = 1.0 }
                         }
                         Rectangle {
                             width: (parent.width - 10) / 2; height: 64; radius: 8
@@ -637,7 +658,7 @@ Item {
                                 anchors.fill: parent 
                                 onClicked: {
                                     appCore.resetDefaultCalibration()
-                                    params = appCore.getCalibrationParams()
+                                    loadCalibrationParams()
                                 }
                                 onPressed: parent.scale = 0.97
                                 onReleased: parent.scale = 1.0
@@ -766,7 +787,7 @@ Item {
         x: (calibrationPage.width - width) / 2
         y: (calibrationPage.height - height) / 2
         width: 340
-        height: 460
+        height: 520
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -817,7 +838,7 @@ Item {
                 rowSpacing: 12
                 
                 Repeater {
-                    model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "Back"]
+                    model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "±", ".", "0", "Back"]
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 52
@@ -840,6 +861,14 @@ Item {
                                 if (modelData === "Back") {
                                     if (keypad.currentValue.length > 0)
                                         keypad.currentValue = keypad.currentValue.substring(0, keypad.currentValue.length - 1)
+                                } else if (modelData === "±") {
+                                    if (keypad.currentValue.length === 0 || keypad.currentValue === "0") {
+                                        keypad.currentValue = "-"
+                                    } else if (keypad.currentValue.charAt(0) === "-") {
+                                        keypad.currentValue = keypad.currentValue.substring(1)
+                                    } else {
+                                        keypad.currentValue = "-" + keypad.currentValue
+                                    }
                                 } else if (modelData === ".") {
                                     if (!keypad.currentValue.includes("."))
                                         keypad.currentValue += "."
@@ -881,7 +910,8 @@ Item {
                     Layout.preferredHeight: 50
                     text: "确认"
                     onClicked: {
-                        if (keypad.callback) keypad.callback(parseFloat(keypad.currentValue))
+                        var parsedValue = parseFloat(keypad.currentValue)
+                        if (keypad.callback && !isNaN(parsedValue)) keypad.callback(parsedValue)
                         keypad.close()
                     }
                     background: Rectangle {

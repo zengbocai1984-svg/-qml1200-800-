@@ -93,17 +93,19 @@ class MotorController : public QObject
     bool isRunning () const;
 
     // 读取电机状态值（通用函数）
-    QByteArray readMotorStatus (uint8_t regHighByte, uint8_t regLowByte, uint16_t wordCount = 2);
+    QByteArray readMotorStatus (uint8_t regHighByte, uint8_t regLowByte, uint16_t wordCount = 2, int timeoutMs = 1500);
 
     // 便捷函数：读取常用寄存器
     QByteArray readCurrentMode ();        // 读取当前运行模式 (H02.02)
     QByteArray readMotorSpeed ();         // 读取当前速度值 (H06.03)
     QByteArray readMotorPosition ();      // 读取当前位置值 (H05.07)
     QByteArray readActualSpeed ();        // 读取实际电机转速 (H0b.00)
+    QByteArray readActualSpeedFast (int timeoutMs);
     QByteArray readAbsolutePosition ();   // 读取绝对位置计数器 (H0b.07)
     QByteArray readFaultRecord ();        // 读取故障记录 (H0b.33, 地址0x0B33)
     QByteArray readInternalFaultCode ();  // 读取内部故障码 (H0b.45, 地址0x0B45)
     QByteArray readHighPrecisionSpeed (); // 读取高精度实际转速 (H0b.55, 地址0x0B37)
+    QByteArray readHighPrecisionSpeedFast (int timeoutMs);
     QByteArray readDIInputStatus ();      // 读取DI输入信号状态 (H0b.03, 地址0x0B03)
     QByteArray readSystemStatus ();       // 读取系统状态 (H0b.05, 地址0x0B05)
     QByteArray readEncoderTemperature (); // 读取编码器温度 (H0b.42, 地址0x0B42)
@@ -131,9 +133,11 @@ class MotorController : public QObject
 
     // 直接获取当前转速rpm值
     int16_t getCurrentSpeedRpm ();
+    int16_t getCurrentSpeedRpmFast (int timeoutMs, bool *ok = nullptr);
 
     // 直接获取当前高精度转速rpm值（0.1rpm精度）
     float getCurrentHighPrecisionSpeedRpm ();
+    float getCurrentHighPrecisionSpeedRpmFast (int timeoutMs, bool *ok = nullptr);
 
     // 直接获取当前绝对位置值
     int32_t getCurrentAbsolutePosition ();
@@ -229,8 +233,9 @@ class MotorController : public QObject
     bool startMultiPositionTurn ();
 
     // 速度模式控制函数
-    bool setSpeedMode ();               // 设置运行模式为速度模式 (H02.00 = 0)
-    bool setMotorSpeed (int16_t speed); // 设置目标速度 (H06.03)
+    bool setSpeedMode ();               // 设置运行模式为速度模式 (H02.00 = 0, H06.02 = 4)
+    bool setMotorSpeed (int16_t speed); // 设置目标速度，单位rpm
+    bool setMotorSpeedMilliRpm (int32_t milliRpm); // 设置目标速度，单位0.001rpm (H31.09)
     // enableMotor() 和 disableMotor() 已在上面声明 (第67行和第70行)
     bool moveToPosition (int32_t targetPosition); // 基于速度模式的位置控制
     bool moveToMiddlePosition ();                 // 移动到中间位置

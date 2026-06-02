@@ -90,6 +90,7 @@ private slots:
     // 连接到底层信号的槽函数以实时更新
     void onMotorStatusUpdated();
     void onSimulationTimeout();
+    void onMeasuredFlowSampleTimeout();
 
 private:
     MotorController* m_motorController;
@@ -99,12 +100,15 @@ private:
     QTimer* m_actuatorSafetyTimer;
     QTimer* m_actuatorPrepareTimer;
     QTimer* m_actuatorLimitPollTimer;
+    QTimer* m_measuredFlowTimer;
     double  m_currentTime;
     double  m_currentTargetFlow;
+    double  m_currentMeasuredFlow;
     double  m_totalSimTime;
     int     m_currentWaveIndex;
     int     m_currentSimType;
     int     m_lastCommandedSpeed;
+    qint64  m_lastCurveSpeedCommandMs;
     qint64  m_lastCurveSpeedDiagMs;
     int     m_curveSpeedDiagSamples;
     qint64  m_simStartTime;
@@ -134,15 +138,25 @@ private:
     int absolutePositionGuardUnits(int fallbackToleranceUnits) const;
     bool isAbsolutePositionUsable(int32_t position, QString &errorMessage, int toleranceUnits, bool rejectSuspiciousZero, bool checkHardwareLimits);
     bool readStableAbsolutePosition(const QString &stageName, int32_t &position, QString &errorMessage, int toleranceUnits, bool checkHardwareLimits = true);
+    bool recoverFromActiveLimitForReset(const QString &resetName, int speedRpm, int toleranceUnits);
     bool moveMotorToAbsolutePosition(int32_t targetPosition, const QString &stageName, int speedRpm, int timeoutMs, int toleranceUnits);
     bool shouldUseATS26HardcodedControl() const;
     void executeATS26HardcodedFlowTimeControl();
-    void logCurveSpeedDiagnostic(double displayTargetFlow, double correctedTargetFlow, uint16_t oneSpeedValue, int16_t motorSpeed);
+    int curveSpeedCommandIntervalMs() const;
+    bool sendCurveMotorSpeedCommand(int32_t motorSpeedMilliRpm);
+    void resetCurveSpeedCommandTracking();
+    void logCurveSpeedDiagnostic(double displayTargetFlow, double correctedTargetFlow, uint16_t oneSpeedValue, int32_t motorSpeedMilliRpm);
     double readPefCorrectionFactor() const;
     double applyPefCorrection(double targetFlow) const;
     double readVolumeTravelLinearSlope() const;
     double applyCurveSpeedTravelCorrection(double targetFlow) const;
     double readCurveResetUnitsPerLiter() const;
+    bool isMeasuredFlowActualSpeedSamplingEnabled() const;
+    int measuredFlowSampleIntervalMs() const;
+    double measuredFlowSpeedToCommandScale() const;
+    void resetMeasuredFlowTracking();
+    void startMeasuredFlowSampling();
+    void stopMeasuredFlowSampling();
     CurveMotionExtents calculateCurveMotionExtents(int type, int param) const;
     bool readPersistedActuatorCoverExtended(bool fallback) const;
     void setActuatorCoverExtended(bool extended, const QString &reason = QString());
