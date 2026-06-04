@@ -15,14 +15,16 @@ Item {
         positionKp: 0.0005,
         maxCorrection: 0.5,
         positionReadInterval: 5,
-        lookAheadTime: 0.30,
-        smoothingNormal: 0.60,
         smoothingCritical: 0.30,
+        curvePefHoldMs: 80,
+        curvePefRampMs: 40,
         volumeTravelCorrectionFactor: 1.0000,
         volumeTravelLinearSlope: 1.0000,
         volumeTravelLinearOffsetMm: 0.00,
         positiveLimitPosition: 0,
-        negativeLimitPosition: 0
+        negativeLimitPosition: 0,
+        softwarePositiveLimitPosition: 0,
+        softwareNegativeLimitPosition: 0
     })
 
     property int motorSpeed: 300
@@ -234,16 +236,28 @@ Item {
                         onEdited: setCalibrationParam("positionReadInterval", newVal)
                     }
                     ParamInput {
-                        label: "前馈补偿时间"
-                        value: params.lookAheadTime.toFixed(2)
-                        unit: "s"
-                        onEdited: setCalibrationParam("lookAheadTime", newVal)
+                        label: "PEF保持时间"
+                        value: params.curvePefHoldMs
+                        unit: "ms"
+                        onEdited: setCalibrationParam("curvePefHoldMs", Math.round(newVal), true)
                     }
                     ParamInput {
-                        label: "平滑系数 (常规)"
-                        value: params.smoothingNormal.toFixed(2)
-                        unit: ""
-                        onEdited: setCalibrationParam("smoothingNormal", newVal)
+                        label: "PEF上升时间"
+                        value: params.curvePefRampMs
+                        unit: "ms"
+                        onEdited: setCalibrationParam("curvePefRampMs", Math.round(newVal), true)
+                    }
+                    ParamInput {
+                        label: "正向软件限位"
+                        value: params.softwarePositiveLimitPosition
+                        unit: "绝对值"
+                        onEdited: setCalibrationParam("softwarePositiveLimitPosition", Math.round(newVal), true)
+                    }
+                    ParamInput {
+                        label: "反向软件限位"
+                        value: params.softwareNegativeLimitPosition
+                        unit: "绝对值"
+                        onEdited: setCalibrationParam("softwareNegativeLimitPosition", Math.round(newVal), true)
                     }
                     ParamInput {
                         label: "容积行程修正"
@@ -539,7 +553,7 @@ Item {
                             MouseArea {
                                 id: actuatorRetractMA
                                 anchors.fill: parent
-                                onClicked: appCore.actuatorRetract()
+                                onClicked: retractActuatorConfirmDialog.open()
                             }
                         }
 
@@ -639,6 +653,24 @@ Item {
                             Text { text: "保存配置"; color: "white"; font.bold: true; font.pixelSize: 16; anchors.verticalCenter: parent.verticalCenter }
                         }
                         MouseArea { anchors.fill: parent; onClicked: appCore.saveCalibrationParams(params); onPressed: parent.scale = 0.97; onReleased: parent.scale = 1.0 }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true; height: 56; radius: 8
+                        color: "#FF9F43"; border.color: "#FF9F43"; border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "下发软件限位"
+                            color: "white"
+                            font.bold: true
+                            font.pixelSize: 15
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: softwareLimitConfirmDialog.open()
+                            onPressed: parent.scale = 0.97
+                            onReleased: parent.scale = 1.0
+                        }
                     }
 
                     Row {
@@ -777,6 +809,120 @@ Item {
     }
 
     // NUMERIC KEYPAD POPUP
+    Dialog {
+        id: retractActuatorConfirmDialog
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        z: 2500
+        x: (calibrationPage.width - width) / 2
+        y: (calibrationPage.height - height) / 2
+        width: 430
+
+        background: Rectangle {
+            color: Theme.panelColor
+            radius: 8
+            border.color: Theme.borderDark
+            border.width: 1
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 18
+            Text {
+                text: "确认收回推杆"
+                color: Theme.textMain
+                font.pixelSize: 20
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            Text {
+                text: "确认后将先控制电机退到后退限位，再收缩推杆。"
+                color: Theme.textMuted
+                font.pixelSize: 15
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Button {
+                    text: "取消"
+                    Layout.fillWidth: true
+                    onClicked: retractActuatorConfirmDialog.close()
+                }
+                Button {
+                    text: "确认"
+                    Layout.fillWidth: true
+                    onClicked: {
+                        retractActuatorConfirmDialog.close()
+                        if (appCore) appCore.actuatorRetract()
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: softwareLimitConfirmDialog
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        z: 2500
+        x: (calibrationPage.width - width) / 2
+        y: (calibrationPage.height - height) / 2
+        width: 460
+
+        background: Rectangle {
+            color: Theme.panelColor
+            radius: 8
+            border.color: Theme.borderDark
+            border.width: 1
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 18
+            Text {
+                text: "确认下发软件限位"
+                color: Theme.textMain
+                font.pixelSize: 20
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            Text {
+                text: "将通过485写入驱动器 H0A.41/H0A.43，并设置 H0A.40=1 立即生效。下发前会停止并失能电机。"
+                color: Theme.textMuted
+                font.pixelSize: 14
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            Text {
+                text: "正向: " + params.softwarePositiveLimitPosition + "\n反向: " + params.softwareNegativeLimitPosition
+                color: Theme.primaryColor
+                font.pixelSize: 16
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Button {
+                    text: "取消"
+                    Layout.fillWidth: true
+                    onClicked: softwareLimitConfirmDialog.close()
+                }
+                Button {
+                    text: "确认下发"
+                    Layout.fillWidth: true
+                    onClicked: {
+                        softwareLimitConfirmDialog.close()
+                        if (appCore) {
+                            appCore.saveCalibrationParams(params)
+                            appCore.applyDriveSoftwareLimits()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Popup {
         id: keypad
         property string targetLabel: ""

@@ -434,8 +434,8 @@ Item {
                         }
                         ColumnLayout {
                             spacing: 4
-                            Text { text: "标准呼吸模拟器"; color: Theme.textMain; font.bold: true; font.pixelSize: 22 }
-                            Text { text: "Standard Breathing Simulator"; color: Theme.textMuted; font.pixelSize: 14 }
+                            Text { text: "肺功能仪校准装置"; color: Theme.textMain; font.bold: true; font.pixelSize: 22 }
+                            Text { text: "Pulmonary Function Calibration Device"; color: Theme.textMuted; font.pixelSize: 14 }
                         }
                     }
 

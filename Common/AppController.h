@@ -17,6 +17,7 @@ class AppController : public QObject
     Q_PROPERTY(double currentFlow READ currentFlow NOTIFY flowChanged)
     Q_PROPERTY(double currentTime READ currentTime NOTIFY currentTimeChanged)
     Q_PROPERTY(bool actuatorCoverExtended READ isActuatorCoverExtended NOTIFY actuatorCoverExtendedChanged)
+    Q_PROPERTY(bool curveStartResetInProgress READ isCurveStartResetInProgress NOTIFY curveStartResetInProgressChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -30,6 +31,7 @@ public:
     double currentVolume() const;
     double currentFlow() const;
     double currentTime() const { return m_currentTime; }
+    bool isCurveStartResetInProgress() const { return m_curveStartResetInProgress; }
 
     Q_INVOKABLE bool startMotor(int type, int param);
     Q_INVOKABLE bool runCalibrationVolume(double volumeLiters, double cylinderDiameterMm, int speedRpm);
@@ -53,10 +55,15 @@ public:
     // Calibration
     Q_INVOKABLE QVariantMap getCalibrationParams();
     Q_INVOKABLE void saveCalibrationParams(QVariantMap params);
+    Q_INVOKABLE bool applyDriveSoftwareLimits();
     Q_INVOKABLE int getVolumePositionSpeedRpm() const;
     Q_INVOKABLE void saveVolumePositionSpeedRpm(int speedRpm);
+    Q_INVOKABLE double getVolumeTravelCorrectionFactor(double volumeLiters) const;
+    Q_INVOKABLE void saveVolumeTravelCorrectionFactor(double volumeLiters, double factor);
     Q_INVOKABLE double getPefCorrectionFactor() const;
     Q_INVOKABLE void savePefCorrectionFactor(double factor);
+    Q_INVOKABLE double getCurvePefCorrectionFactor(int type, int param) const;
+    Q_INVOKABLE void saveCurvePefCorrectionFactor(int type, int param, double factor);
     Q_INVOKABLE void moveToMiddle();
     Q_INVOKABLE void testRun();
     Q_INVOKABLE QVariantMap getMotorStatus();
@@ -85,6 +92,7 @@ signals:
     void calibrationLogAdded(QString message);
     void actuatorRunBlocked(QString message);
     void actuatorCoverExtendedChanged(bool extended);
+    void curveStartResetInProgressChanged(bool inProgress);
 
 private slots:
     // 连接到底层信号的槽函数以实时更新
@@ -118,9 +126,32 @@ private:
     bool    m_actuatorCoverExtended;
     bool    m_waitingActuatorForMotorStart;
     bool    m_volumeCalibrationRunning;
+    bool    m_resetMotionInProgress;
+    bool    m_curveStartResetInProgress;
     qint64  m_actuatorPrepareStartTime;
     double  m_pefCorrectionFactor;
     double  m_volumeTravelLinearSlope;
+    double  m_curvePefPeakFlow;
+    double  m_conditionedTargetFlow;
+    double  m_conditionedPeakFlow;
+    double  m_curvePefPeakHoldUntilTime;
+    double  m_lastPefConditioningTime;
+    int     m_curvePefHoldMs;
+    int     m_curvePefRampMs;
+    double  m_curvePefHoldThresholdRatio;
+    double  m_rawPefMaxFlow;
+    double  m_conditionedPefMaxFlow;
+    int     m_pefHoldTriggeredSamples;
+    int     m_pefRampLimitedSamples;
+    qint64  m_lastCurveTimerTickMs;
+    int     m_curveTimerSamples;
+    qint64  m_curveMaxTimerIntervalMs;
+    int     m_curveSpeedCommandAttempts;
+    int     m_curveSpeedCommandWrites;
+    int     m_curveSpeedCommandFailures;
+    qint64  m_lastCurveSpeedCommandWriteMs;
+    qint64  m_curveMaxSpeedCommandIntervalMs;
+    int     m_curvePeakWindowCommandWrites;
     std::function<void()> m_pendingMotorStartAction;
 
     void autoConnectMotor();
@@ -140,6 +171,9 @@ private:
     bool readStableAbsolutePosition(const QString &stageName, int32_t &position, QString &errorMessage, int toleranceUnits, bool checkHardwareLimits = true);
     bool recoverFromActiveLimitForReset(const QString &resetName, int speedRpm, int toleranceUnits);
     bool moveMotorToAbsolutePosition(int32_t targetPosition, const QString &stageName, int speedRpm, int timeoutMs, int toleranceUnits);
+    bool ensureCurveResetPositionBeforeStart(int type, int param);
+    void setCurveStartResetInProgress(bool inProgress);
+    bool moveMotorToReverseLimitBeforeActuatorRetract();
     bool shouldUseATS26HardcodedControl() const;
     void executeATS26HardcodedFlowTimeControl();
     int curveSpeedCommandIntervalMs() const;
@@ -147,7 +181,16 @@ private:
     void resetCurveSpeedCommandTracking();
     void logCurveSpeedDiagnostic(double displayTargetFlow, double correctedTargetFlow, uint16_t oneSpeedValue, int32_t motorSpeedMilliRpm);
     double readPefCorrectionFactor() const;
+    double readPefCorrectionFactor(int type, int param) const;
     double applyPefCorrection(double targetFlow) const;
+    void resetPefPeakConditioning(int type, int param);
+    double estimateCurvePefPeakFlow(int type, int param) const;
+    double applyPefPeakConditioning(double displayTargetFlow);
+    void logPefPeakConditioningSummary(const QString &reason);
+    void resetCurveTimingStats();
+    void updateCurveTimingStats(bool speedCommandAttempted, bool speedCommandSent, bool speedCommandOk);
+    void logCurveTimingSummary(const QString &reason);
+    double readVolumeTravelCorrectionFactor(double volumeLiters) const;
     double readVolumeTravelLinearSlope() const;
     double applyCurveSpeedTravelCorrection(double targetFlow) const;
     double readCurveResetUnitsPerLiter() const;

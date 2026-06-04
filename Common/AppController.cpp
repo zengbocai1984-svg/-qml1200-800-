@@ -55,10 +55,19 @@ const int DEFAULT_MEASURED_FLOW_SAMPLE_INTERVAL_MS = 125;
 const int MIN_MEASURED_FLOW_SAMPLE_INTERVAL_MS = 100;
 const int MAX_MEASURED_FLOW_SAMPLE_INTERVAL_MS = 2000;
 const int MEASURED_FLOW_READ_TIMEOUT_MS = 20;
+const int DEFAULT_CURVE_PEF_HOLD_MS = 80;
+const int MIN_CURVE_PEF_HOLD_MS = 0;
+const int MAX_CURVE_PEF_HOLD_MS = 200;
+const int DEFAULT_CURVE_PEF_RAMP_MS = 40;
+const int MIN_CURVE_PEF_RAMP_MS = 0;
+const int MAX_CURVE_PEF_RAMP_MS = 200;
+const double DEFAULT_CURVE_PEF_HOLD_THRESHOLD_RATIO = 0.90;
+const double MIN_CURVE_PEF_HOLD_THRESHOLD_RATIO = 0.50;
+const double MAX_CURVE_PEF_HOLD_THRESHOLD_RATIO = 1.00;
 const double DEFAULT_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE = 1.0;
 const double MIN_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE = 0.1;
 const double MAX_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE = 20.0;
-const int CURVE_SPEED_DIAG_INTERVAL_MS = 250;
+const int CURVE_SPEED_DIAG_INTERVAL_MS = 1000;
 const double VOLUME_START_DEADBAND_MM = 0.10;
 const double VOLUME_START_LIMIT_MARGIN_MM = SAFE_VOLUME_START_LIMIT_MARGIN_MM;
 const double VOLUME_TARGET_TOLERANCE_MM = 0.05;
@@ -82,8 +91,49 @@ const double DEFAULT_VOLUME_TRAVEL_LINEAR_OFFSET_MM = 0.0;
 const double MIN_VOLUME_TRAVEL_LINEAR_OFFSET_MM = -100.0;
 const double MAX_VOLUME_TRAVEL_LINEAR_OFFSET_MM = 100.0;
 const double DEFAULT_PEF_CORRECTION_FACTOR = 1.0;
-const double MIN_PEF_CORRECTION_FACTOR = 0.5;
-const double MAX_PEF_CORRECTION_FACTOR = 1.5;
+
+QString pefCorrectionConfigKey(int type, int param)
+{
+    if (type <= 0 || param <= 0) {
+        return QStringLiteral("pef_correction_factor");
+    }
+    return QStringLiteral("pef_correction_factor_%1_%2").arg(type).arg(param);
+}
+
+double sanitizePefCorrectionFactor(double factor)
+{
+    return (std::isfinite(factor) && factor > 0.0) ? factor : DEFAULT_PEF_CORRECTION_FACTOR;
+}
+
+QString volumeTravelCorrectionConfigKey(double volumeLiters)
+{
+    if (!std::isfinite(volumeLiters) || volumeLiters <= 0.0) {
+        return QStringLiteral("volume_travel_correction_factor");
+    }
+
+    const double roundedVolume = std::round(volumeLiters);
+    if (std::abs(volumeLiters - roundedVolume) < 0.001) {
+        return QStringLiteral("volume_travel_correction_factor_%1l").arg(static_cast<int>(roundedVolume));
+    }
+
+    QString keyVolume = QString::number(volumeLiters, 'f', 3);
+    while (keyVolume.endsWith('0')) {
+        keyVolume.chop(1);
+    }
+    if (keyVolume.endsWith('.')) {
+        keyVolume.chop(1);
+    }
+    keyVolume.replace('.', '_');
+    return QStringLiteral("volume_travel_correction_factor_%1l").arg(keyVolume);
+}
+
+double sanitizeVolumeTravelCorrectionFactor(double factor)
+{
+    if (!std::isfinite(factor) || factor <= 0.0) {
+        return DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR;
+    }
+    return qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR, factor, MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+}
 
 QString backlightDirectory()
 {
@@ -158,9 +208,32 @@ AppController::AppController(QObject *parent)
       m_actuatorCoverExtended(false),
       m_waitingActuatorForMotorStart(false),
       m_volumeCalibrationRunning(false),
+      m_resetMotionInProgress(false),
+      m_curveStartResetInProgress(false),
       m_actuatorPrepareStartTime(0),
       m_pefCorrectionFactor(DEFAULT_PEF_CORRECTION_FACTOR),
-      m_volumeTravelLinearSlope(DEFAULT_VOLUME_TRAVEL_LINEAR_SLOPE)
+      m_volumeTravelLinearSlope(DEFAULT_VOLUME_TRAVEL_LINEAR_SLOPE),
+      m_curvePefPeakFlow(0.0),
+      m_conditionedTargetFlow(0.0),
+      m_conditionedPeakFlow(0.0),
+      m_curvePefPeakHoldUntilTime(0.0),
+      m_lastPefConditioningTime(-1.0),
+      m_curvePefHoldMs(DEFAULT_CURVE_PEF_HOLD_MS),
+      m_curvePefRampMs(DEFAULT_CURVE_PEF_RAMP_MS),
+      m_curvePefHoldThresholdRatio(DEFAULT_CURVE_PEF_HOLD_THRESHOLD_RATIO),
+      m_rawPefMaxFlow(0.0),
+      m_conditionedPefMaxFlow(0.0),
+      m_pefHoldTriggeredSamples(0),
+      m_pefRampLimitedSamples(0),
+      m_lastCurveTimerTickMs(0),
+      m_curveTimerSamples(0),
+      m_curveMaxTimerIntervalMs(0),
+      m_curveSpeedCommandAttempts(0),
+      m_curveSpeedCommandWrites(0),
+      m_curveSpeedCommandFailures(0),
+      m_lastCurveSpeedCommandWriteMs(0),
+      m_curveMaxSpeedCommandIntervalMs(0),
+      m_curvePeakWindowCommandWrites(0)
 {
     m_pefCorrectionFactor = readPefCorrectionFactor();
     m_volumeTravelLinearSlope = readVolumeTravelLinearSlope();
@@ -244,6 +317,11 @@ bool AppController::startMotor(int type, int param)
         emit calibrationLogAdded("启动自动标定中，暂不能运行曲线");
         return false;
     }
+    if (m_resetMotionInProgress) {
+        qWarning() << "startMotor ignored: reset motion in progress";
+        emit calibrationLogAdded("复位尚未完成，暂不能运行曲线");
+        return false;
+    }
 
     return ensureActuatorExtendedBeforeMotorRun(QString("曲线运行 %1-%2").arg(type).arg(param), [this, type, param]() {
         startMotorAfterActuatorReady(type, param);
@@ -253,15 +331,30 @@ bool AppController::startMotor(int type, int param)
 void AppController::startMotorAfterActuatorReady(int type, int param)
 {
     qDebug() << "startMotorAfterActuatorReady: type=" << type << "param=" << param;
+    if (m_resetMotionInProgress) {
+        qWarning() << "startMotorAfterActuatorReady ignored: reset motion in progress";
+        emit calibrationLogAdded("复位尚未完成，已取消曲线启动");
+        emit simulationFinished();
+        return;
+    }
     autoConnectMotor();
+
+    if (!ensureCurveResetPositionBeforeStart(type, param)) {
+        qWarning() << "startMotorAfterActuatorReady aborted: curve reset position not reached";
+        emit simulationFinished();
+        return;
+    }
     
     m_currentWaveIndex = param - 1; // 1-based to 0-based
     m_currentSimType = type;
     m_currentTime = 0.0;
     m_currentTargetFlow = 0.0;
+    m_pefCorrectionFactor = readPefCorrectionFactor(type, param);
     resetMeasuredFlowTracking();
     resetCurveSpeedCommandTracking();
+    resetCurveTimingStats();
     m_volumeTravelLinearSlope = readVolumeTravelLinearSlope();
+    resetPefPeakConditioning(type, param);
     m_lastCurveSpeedDiagMs = 0;
     m_curveSpeedDiagSamples = 0;
     
@@ -308,6 +401,7 @@ void AppController::startMotorAfterActuatorReady(int type, int param)
 void AppController::onSimulationTimeout()
 {
     qint64 now = QDateTime::currentMSecsSinceEpoch();
+    updateCurveTimingStats(false, false, true);
     m_currentTime = (now - m_simStartTime) / 1000.0;
     
     if (m_currentTime >= m_totalSimTime) {
@@ -320,6 +414,8 @@ void AppController::onSimulationTimeout()
             m_motorController->startMotorMonitoring();
         }
         m_currentTargetFlow = 0.0;
+        logCurveTimingSummary("finished");
+        logPefPeakConditioningSummary("finished");
         resetCurveSpeedCommandTracking();
         resetMeasuredFlowTracking();
         emit currentTimeChanged(m_currentTime);
@@ -356,13 +452,16 @@ void AppController::onSimulationTimeout()
          targetFlow = ATS24CurveGenerator::calculateFlow(m_currentTime, params);
     }
     
+    const double displayTargetFlow = applyPefCorrection(targetFlow);
+    const double conditionedDisplayFlow = applyPefPeakConditioning(displayTargetFlow);
+
     if (m_motorController) {
         uint16_t oneSpeedValue = m_motorController->getOneSpeedValue();
         if (oneSpeedValue == 0) {
             oneSpeedValue = 195;
         }
 
-        const double correctedTargetFlow = applyCurveSpeedTravelCorrection(applyPefCorrection(targetFlow));
+        const double correctedTargetFlow = applyCurveSpeedTravelCorrection(conditionedDisplayFlow);
         const int32_t motorSpeedMilliRpm = calculateCurveMotorSpeedMilliRpmCommand(correctedTargetFlow, oneSpeedValue);
 
         sendCurveMotorSpeedCommand(motorSpeedMilliRpm);
@@ -371,19 +470,20 @@ void AppController::onSimulationTimeout()
             m_currentMeasuredFlow = measuredFlowFromMotorSpeedMilliRpmCommand(motorSpeedMilliRpm, oneSpeedValue, m_volumeTravelLinearSlope);
             emit flowChanged(m_currentMeasuredFlow);
         }
-        logCurveSpeedDiagnostic(applyPefCorrection(targetFlow), correctedTargetFlow, oneSpeedValue, motorSpeedMilliRpm);
+        logCurveSpeedDiagnostic(conditionedDisplayFlow, correctedTargetFlow, oneSpeedValue, motorSpeedMilliRpm);
     } else {
-        m_currentMeasuredFlow = applyPefCorrection(targetFlow);
+        m_currentMeasuredFlow = conditionedDisplayFlow;
         emit flowChanged(m_currentMeasuredFlow);
     }
 
-    m_currentTargetFlow = applyPefCorrection(targetFlow);
+    m_currentTargetFlow = conditionedDisplayFlow;
 }
 
 void AppController::stopMotor()
 {
     qDebug() << "QML Request stopMotor";
     m_volumeCalibrationRunning = false;
+    setCurveStartResetInProgress(false);
     if (m_waitingActuatorForMotorStart) {
         abortPendingMotorStart("运行前推杆准备已手动停止");
         return;
@@ -391,6 +491,8 @@ void AppController::stopMotor()
 
     m_simTimer->stop();
     stopMeasuredFlowSampling();
+    logCurveTimingSummary("stopped");
+    logPefPeakConditioningSummary("stopped");
     if (m_motorController) {
         m_motorController->setMotorSpeed(0);
         m_motorController->disableMotor();
@@ -409,6 +511,11 @@ bool AppController::runCalibrationVolume(double volumeLiters, double diameterMm,
 
     if (m_startupCalibrationInProgress) {
         qWarning() << "runCalibrationVolume ignored: startup auto calibration in progress";
+        return false;
+    }
+    if (m_resetMotionInProgress) {
+        qWarning() << "runCalibrationVolume ignored: reset motion in progress";
+        emit calibrationLogAdded("复位尚未完成，暂不能运行容积模式");
         return false;
     }
     if (m_volumeCalibrationRunning) {
@@ -441,6 +548,13 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
             emit simulationFinished();
         });
     };
+
+    if (m_resetMotionInProgress) {
+        qWarning() << "runCalibrationVolumeAfterActuatorReady ignored: reset motion in progress";
+        emit calibrationLogAdded("复位尚未完成，已取消容积模式启动");
+        finishVolumeCalibration();
+        return;
+    }
 
     autoConnectMotor();
 
@@ -499,11 +613,7 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
         encoderUnitsOk = encoderUnitsPerMm > 0.0;
         qWarning() << "encoder_units_per_mm unavailable; use calculated motor command units per mm:" << encoderUnitsPerMm;
     }
-    bool volumeCorrectionOk = false;
-    const double configuredVolumeCorrectionFactor = getConfigItem(configPath, "Calibration", "volume_travel_correction_factor").toDouble(&volumeCorrectionOk);
-    const double volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
-                                                       (volumeCorrectionOk && configuredVolumeCorrectionFactor > 0.0) ? configuredVolumeCorrectionFactor : DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR,
-                                                       MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+    const double volumeTravelCorrectionFactor = readVolumeTravelCorrectionFactor(volumeLiters);
     const double effectiveEncoderUnitsPerMm = encoderUnitsPerMm * volumeTravelCorrectionFactor;
     auto readConfiguredInt = [&configPath](const QString &key, int32_t &value) {
         bool ok = false;
@@ -830,6 +940,22 @@ void AppController::requestSelectedCurveCalibration(int type, int param, int spe
 
 void AppController::requestResetToPosition(int32_t targetPosition, const QString &resetName, int speedRpm)
 {
+    if (m_resetMotionInProgress) {
+        qWarning() << resetName << "ignored: reset motion already in progress";
+        emit calibrationLogAdded("复位失败: 上一次复位尚未完成");
+        return;
+    }
+    if (m_simTimer && m_simTimer->isActive()) {
+        emit calibrationLogAdded(resetName + ": 先停止当前曲线运行");
+        stopMotor();
+    }
+
+    struct ResetMotionGuard {
+        bool &flag;
+        explicit ResetMotionGuard(bool &value) : flag(value) { flag = true; }
+        ~ResetMotionGuard() { flag = false; }
+    } resetGuard(m_resetMotionInProgress);
+
     const QString configPath = "/config.ini";
     bool encoderUnitsOk = false;
     double encoderUnitsPerMm = getConfigItem(configPath, "Calibration", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
@@ -1680,6 +1806,227 @@ bool AppController::moveMotorToAbsolutePosition(int32_t targetPosition, const QS
     return false;
 }
 
+bool AppController::ensureCurveResetPositionBeforeStart(int type, int param)
+{
+    if (m_resetMotionInProgress) {
+        emit calibrationLogAdded("曲线启动失败: 复位动作尚未完成");
+        return false;
+    }
+
+    autoConnectMotor();
+    if (!m_motorController || !m_motorController->isConnected()) {
+        emit calibrationLogAdded("曲线启动失败: 电机控制器未连接，无法检查复位位置");
+        return false;
+    }
+
+    int32_t resetPosition = 0;
+    QString resetMessage;
+    if (!calculateSelectedCurveResetPosition(type, param, resetPosition, resetMessage)) {
+        QString fallbackError;
+        if (!readConfiguredCurveResetPosition(resetPosition, fallbackError)) {
+            emit calibrationLogAdded(QString("曲线启动失败: 未能计算复位位置，%1，%2")
+                                         .arg(resetMessage)
+                                         .arg(fallbackError));
+            return false;
+        }
+        emit calibrationLogAdded(QString("曲线%1-%2动态复位点计算失败: %3，使用配置复位点%4")
+                                     .arg(type)
+                                     .arg(param)
+                                     .arg(resetMessage)
+                                     .arg(resetPosition));
+    }
+
+    const QString configPath = "/config.ini";
+    bool encoderUnitsOk = false;
+    double encoderUnitsPerMm = getConfigItem(configPath, "Calibration", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+    if (!encoderUnitsOk || encoderUnitsPerMm <= 0.0) {
+        encoderUnitsPerMm = getConfigItem(configPath, "System", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+    }
+    bool volumeCorrectionOk = false;
+    const double configuredVolumeCorrectionFactor = getConfigItem(configPath, "Calibration", "volume_travel_correction_factor").toDouble(&volumeCorrectionOk);
+    const double volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       (volumeCorrectionOk && configuredVolumeCorrectionFactor > 0.0) ? configuredVolumeCorrectionFactor : DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+    const double unitsPerMm = (encoderUnitsOk && encoderUnitsPerMm > 0.0 ? encoderUnitsPerMm : 653.8816) * volumeTravelCorrectionFactor;
+    const int toleranceUnits = qMax(100, static_cast<int>(std::lround(VOLUME_START_DEADBAND_MM * unitsPerMm)));
+
+    int32_t currentPosition = 0;
+    QString currentPositionError;
+    m_motorController->stopMotorMonitoring();
+    if (!readStableAbsolutePosition(QString("曲线%1-%2启动复位检查").arg(type).arg(param),
+                                    currentPosition,
+                                    currentPositionError,
+                                    toleranceUnits,
+                                    false)) {
+        m_motorController->startMotorMonitoring();
+        emit calibrationLogAdded("曲线启动失败: " + currentPositionError);
+        return false;
+    }
+
+    const int32_t positionError = std::abs(resetPosition - currentPosition);
+    if (positionError <= toleranceUnits) {
+        emit calibrationLogAdded(QString("曲线%1-%2启动检查: 已在复位位置，误差%3")
+                                     .arg(type)
+                                     .arg(param)
+                                     .arg(positionError));
+        return true;
+    }
+
+    bool speedOk = false;
+    const int configuredSpeed = getConfigItem(configPath, "Calibration", "volume_position_speed_rpm").toInt(&speedOk);
+    const int resetSpeed = qBound(20,
+                                  (speedOk && configuredSpeed > 0) ? configuredSpeed : DEFAULT_VOLUME_POSITION_SPEED_RPM,
+                                  6000);
+
+    bool screwLeadOk = false;
+    const double configuredScrewLeadMm = getConfigItem(configPath, "Calibration", "screw_lead_mm").toDouble(&screwLeadOk);
+    const double screwLeadMm = (screwLeadOk && configuredScrewLeadMm > 0.0) ? configuredScrewLeadMm : DEFAULT_SCREW_LEAD_MM;
+    bool reductionRatioOk = false;
+    const double configuredReductionRatio = getConfigItem(configPath, "Calibration", "total_reduction_ratio").toDouble(&reductionRatioOk);
+    const double reductionRatio = (reductionRatioOk && configuredReductionRatio > 0.0) ? configuredReductionRatio : DEFAULT_TOTAL_REDUCTION_RATIO;
+    const double resetDistanceMm = static_cast<double>(positionError) / qMax(1.0, unitsPerMm);
+    const double estimatedMotorRevolutions = resetDistanceMm / screwLeadMm * reductionRatio;
+    const int resetTimeoutMs = qMax(30000, static_cast<int>(std::ceil((estimatedMotorRevolutions / qMax(1, resetSpeed)) * 60.0 * 1000.0 + 10000.0)));
+
+    struct ResetMotionGuard {
+        bool &flag;
+        explicit ResetMotionGuard(bool &value) : flag(value) { flag = true; }
+        ~ResetMotionGuard() { flag = false; }
+    } resetGuard(m_resetMotionInProgress);
+
+    emit calibrationLogAdded(QString("曲线%1-%2启动前自动复位: 当前%3，目标%4，速度%5 rpm")
+                                 .arg(type)
+                                 .arg(param)
+                                 .arg(currentPosition)
+                                 .arg(resetPosition)
+                                 .arg(resetSpeed));
+    setCurveStartResetInProgress(true);
+    QCoreApplication::processEvents();
+
+    const bool reached = moveMotorToAbsolutePosition(resetPosition,
+                                                     QString("曲线%1-%2启动前自动复位").arg(type).arg(param),
+                                                     resetSpeed,
+                                                     resetTimeoutMs,
+                                                     toleranceUnits);
+    setCurveStartResetInProgress(false);
+    if (!reached) {
+        m_motorController->startMotorMonitoring();
+        emit calibrationLogAdded("曲线启动失败: 自动复位未到位，已取消运行");
+        return false;
+    }
+
+    emit calibrationLogAdded(QString("曲线%1-%2启动前自动复位完成，开始曲线运行").arg(type).arg(param));
+    return true;
+}
+
+void AppController::setCurveStartResetInProgress(bool inProgress)
+{
+    if (m_curveStartResetInProgress == inProgress) {
+        return;
+    }
+    m_curveStartResetInProgress = inProgress;
+    emit curveStartResetInProgressChanged(inProgress);
+}
+
+bool AppController::moveMotorToReverseLimitBeforeActuatorRetract()
+{
+    if (m_resetMotionInProgress) {
+        qWarning() << "actuator retract pre-move ignored: reset motion in progress";
+        emit calibrationLogAdded("推杆收缩失败: 电机复位动作尚未完成");
+        return false;
+    }
+
+    if (m_simTimer && m_simTimer->isActive()) {
+        emit calibrationLogAdded("推杆收缩前先停止当前曲线运行");
+        stopMotor();
+    }
+
+    autoConnectMotor();
+    if (!m_motorController || !m_motorController->isConnected()) {
+        emit calibrationLogAdded("推杆收缩失败: 电机控制器未连接，无法先退到后退限位");
+        return false;
+    }
+
+    if (m_motorController->isPositiveLimitActive() && m_motorController->isNegativeLimitActive()) {
+        emit calibrationLogAdded("推杆收缩失败: 正反硬件限位同时触发");
+        return false;
+    }
+    if (m_motorController->isNegativeLimitActive()) {
+        emit calibrationLogAdded("推杆收缩前检查: 电机已在后退硬件限位");
+        return true;
+    }
+
+    bool negOk = false;
+    const qint64 configuredNegativeLimit = getConfigItem("/config.ini", "Calibration", "neg_limit").toLongLong(&negOk);
+    if (!negOk) {
+        emit calibrationLogAdded("推杆收缩失败: 未配置后退限位绝对编码值(neg_limit)");
+        return false;
+    }
+
+    bool encoderUnitsOk = false;
+    double encoderUnitsPerMm = getConfigItem("/config.ini", "Calibration", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+    if (!encoderUnitsOk || encoderUnitsPerMm <= 0.0) {
+        encoderUnitsPerMm = getConfigItem("/config.ini", "System", "encoder_units_per_mm").toDouble(&encoderUnitsOk);
+    }
+
+    bool volumeCorrectionOk = false;
+    const double configuredVolumeCorrectionFactor = getConfigItem("/config.ini", "Calibration", "volume_travel_correction_factor").toDouble(&volumeCorrectionOk);
+    const double volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       (volumeCorrectionOk && configuredVolumeCorrectionFactor > 0.0) ? configuredVolumeCorrectionFactor : DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR,
+                                                       MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
+    const double unitsPerMm = (encoderUnitsOk && encoderUnitsPerMm > 0.0 ? encoderUnitsPerMm : 653.8816) * volumeTravelCorrectionFactor;
+    const int toleranceUnits = qMax(100, static_cast<int>(std::lround(VOLUME_START_DEADBAND_MM * unitsPerMm)));
+
+    bool speedOk = false;
+    const int configuredSpeed = getConfigItem("/config.ini", "Calibration", "volume_position_speed_rpm").toInt(&speedOk);
+    const int retractPrepareSpeed = qBound(20, (speedOk && configuredSpeed > 0) ? configuredSpeed : DEFAULT_VOLUME_POSITION_SPEED_RPM, 6000);
+
+    int32_t currentPosition = 0;
+    QString currentPositionError;
+    if (!readStableAbsolutePosition("推杆收缩前位置检查", currentPosition, currentPositionError, toleranceUnits, false)) {
+        emit calibrationLogAdded("推杆收缩失败: " + currentPositionError);
+        return false;
+    }
+
+    bool screwLeadOk = false;
+    const double configuredScrewLeadMm = getConfigItem("/config.ini", "Calibration", "screw_lead_mm").toDouble(&screwLeadOk);
+    const double screwLeadMm = (screwLeadOk && configuredScrewLeadMm > 0.0) ? configuredScrewLeadMm : DEFAULT_SCREW_LEAD_MM;
+    bool reductionRatioOk = false;
+    const double configuredReductionRatio = getConfigItem("/config.ini", "Calibration", "total_reduction_ratio").toDouble(&reductionRatioOk);
+    const double reductionRatio = (reductionRatioOk && configuredReductionRatio > 0.0) ? configuredReductionRatio : DEFAULT_TOTAL_REDUCTION_RATIO;
+    const double moveDistanceMm = std::abs(static_cast<double>(currentPosition - configuredNegativeLimit)) / qMax(1.0, unitsPerMm);
+    const double estimatedMotorRevolutions = moveDistanceMm / screwLeadMm * reductionRatio;
+    const int timeoutMs = qMax(30000, static_cast<int>(std::ceil((estimatedMotorRevolutions / qMax(1, retractPrepareSpeed)) * 60.0 * 1000.0 + 10000.0)));
+
+    struct ResetMotionGuard {
+        bool &flag;
+        explicit ResetMotionGuard(bool &value) : flag(value) { flag = true; }
+        ~ResetMotionGuard() { flag = false; }
+    } resetGuard(m_resetMotionInProgress);
+
+    emit calibrationLogAdded(QString("推杆收缩前: 电机先退到后退限位%1，速度%2 rpm")
+                                 .arg(configuredNegativeLimit)
+                                 .arg(retractPrepareSpeed));
+    m_motorController->stopMotorMonitoring();
+    const bool reached = moveMotorToAbsolutePosition(static_cast<int32_t>(configuredNegativeLimit),
+                                                     "推杆收缩前退到后退限位",
+                                                     retractPrepareSpeed,
+                                                     timeoutMs,
+                                                     toleranceUnits);
+    m_motorController->startMotorMonitoring();
+
+    if (reached) {
+        return true;
+    }
+    if (m_motorController->isNegativeLimitActive()) {
+        emit calibrationLogAdded("推杆收缩前: 已检测到后退硬件限位，允许收缩推杆");
+        return true;
+    }
+
+    emit calibrationLogAdded("推杆收缩失败: 电机未能退到后退限位，已取消推杆收缩");
+    return false;
+}
+
 bool AppController::shouldUseATS26HardcodedControl() const
 {
     const int curveIndex = m_currentWaveIndex + 1;
@@ -1693,7 +2040,8 @@ void AppController::executeATS26HardcodedFlowTimeControl()
     const int curveIndex = m_currentWaveIndex + 1;
     const double targetFlow = ATS26HardcodedCurves::instance()->getFlow(curveIndex, m_currentTime);
     const double displayTargetFlow = applyPefCorrection(targetFlow);
-    const double correctedTargetFlow = applyCurveSpeedTravelCorrection(displayTargetFlow);
+    const double conditionedDisplayFlow = applyPefPeakConditioning(displayTargetFlow);
+    const double correctedTargetFlow = applyCurveSpeedTravelCorrection(conditionedDisplayFlow);
     uint16_t oneSpeedValue = m_motorController ? m_motorController->getOneSpeedValue() : 0;
     if (oneSpeedValue == 0) {
         oneSpeedValue = 543;
@@ -1708,10 +2056,10 @@ void AppController::executeATS26HardcodedFlowTimeControl()
         emit flowChanged(m_currentMeasuredFlow);
     }
     if (m_motorController) {
-        logCurveSpeedDiagnostic(displayTargetFlow, correctedTargetFlow, oneSpeedValue, motorSpeedMilliRpm);
+        logCurveSpeedDiagnostic(conditionedDisplayFlow, correctedTargetFlow, oneSpeedValue, motorSpeedMilliRpm);
     }
 
-    m_currentTargetFlow = displayTargetFlow;
+    m_currentTargetFlow = conditionedDisplayFlow;
 }
 
 int AppController::curveSpeedCommandIntervalMs() const
@@ -1725,26 +2073,34 @@ int AppController::curveSpeedCommandIntervalMs() const
 
 bool AppController::sendCurveMotorSpeedCommand(int32_t motorSpeedMilliRpm)
 {
+    const bool peakWindowActive = m_curvePefPeakFlow > 0.0
+                                  && m_conditionedTargetFlow >= m_curvePefPeakFlow * m_curvePefHoldThresholdRatio;
     if (!m_motorController) {
+        updateCurveTimingStats(true, false, false);
         return false;
     }
-    if (motorSpeedMilliRpm == m_lastCommandedSpeed) {
+    if (motorSpeedMilliRpm == m_lastCommandedSpeed && !peakWindowActive) {
+        updateCurveTimingStats(true, false, true);
         return true;
     }
 
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     const bool forceCommand = m_lastCurveSpeedCommandMs <= 0
+                              || peakWindowActive
                               || m_lastCommandedSpeed == 0
                               || motorSpeedMilliRpm == 0
                               || ((motorSpeedMilliRpm > 0) != (m_lastCommandedSpeed > 0));
     if (!forceCommand && (nowMs - m_lastCurveSpeedCommandMs) < curveSpeedCommandIntervalMs()) {
+        updateCurveTimingStats(true, false, true);
         return true;
     }
 
     if (!m_motorController->setMotorSpeedMilliRpm(motorSpeedMilliRpm)) {
+        updateCurveTimingStats(true, true, false);
         return false;
     }
 
+    updateCurveTimingStats(true, true, true);
     m_lastCommandedSpeed = motorSpeedMilliRpm;
     m_lastCurveSpeedCommandMs = nowMs;
     return true;
@@ -1786,10 +2142,17 @@ double AppController::readPefCorrectionFactor() const
 {
     bool ok = false;
     const double value = getConfigItem("/config.ini", "Calibration", "pef_correction_factor").toDouble(&ok);
-    if (!ok || value <= 0.0) {
-        return DEFAULT_PEF_CORRECTION_FACTOR;
+    return ok ? sanitizePefCorrectionFactor(value) : DEFAULT_PEF_CORRECTION_FACTOR;
+}
+
+double AppController::readPefCorrectionFactor(int type, int param) const
+{
+    bool ok = false;
+    const double value = getConfigItem("/config.ini", "Calibration", pefCorrectionConfigKey(type, param)).toDouble(&ok);
+    if (ok) {
+        return sanitizePefCorrectionFactor(value);
     }
-    return qBound(MIN_PEF_CORRECTION_FACTOR, value, MAX_PEF_CORRECTION_FACTOR);
+    return readPefCorrectionFactor();
 }
 
 double AppController::applyPefCorrection(double targetFlow) const
@@ -1798,6 +2161,230 @@ double AppController::applyPefCorrection(double targetFlow) const
         return targetFlow;
     }
     return targetFlow * m_pefCorrectionFactor;
+}
+
+void AppController::resetPefPeakConditioning(int type, int param)
+{
+    bool holdOk = false;
+    const int configuredHoldMs = getConfigItem("/config.ini", "Calibration", "curve_pef_hold_ms").toInt(&holdOk);
+    m_curvePefHoldMs = qBound(MIN_CURVE_PEF_HOLD_MS,
+                              (holdOk && configuredHoldMs >= 0) ? configuredHoldMs : DEFAULT_CURVE_PEF_HOLD_MS,
+                              MAX_CURVE_PEF_HOLD_MS);
+
+    bool rampOk = false;
+    const int configuredRampMs = getConfigItem("/config.ini", "Calibration", "curve_pef_ramp_ms").toInt(&rampOk);
+    m_curvePefRampMs = qBound(MIN_CURVE_PEF_RAMP_MS,
+                              (rampOk && configuredRampMs >= 0) ? configuredRampMs : DEFAULT_CURVE_PEF_RAMP_MS,
+                              MAX_CURVE_PEF_RAMP_MS);
+
+    bool thresholdOk = false;
+    const double configuredThreshold = getConfigItem("/config.ini", "Calibration", "curve_pef_hold_threshold_ratio").toDouble(&thresholdOk);
+    m_curvePefHoldThresholdRatio = qBound(MIN_CURVE_PEF_HOLD_THRESHOLD_RATIO,
+                                          (thresholdOk && configuredThreshold > 0.0) ? configuredThreshold : DEFAULT_CURVE_PEF_HOLD_THRESHOLD_RATIO,
+                                          MAX_CURVE_PEF_HOLD_THRESHOLD_RATIO);
+
+    m_curvePefPeakFlow = estimateCurvePefPeakFlow(type, param);
+    m_conditionedTargetFlow = 0.0;
+    m_conditionedPeakFlow = 0.0;
+    m_curvePefPeakHoldUntilTime = 0.0;
+    m_lastPefConditioningTime = -1.0;
+    m_rawPefMaxFlow = 0.0;
+    m_conditionedPefMaxFlow = 0.0;
+    m_pefHoldTriggeredSamples = 0;
+    m_pefRampLimitedSamples = 0;
+
+    qDebug() << "Curve PEF conditioning:"
+             << "type" << type
+             << "param" << param
+             << "peak" << m_curvePefPeakFlow
+             << "holdMs" << m_curvePefHoldMs
+             << "rampMs" << m_curvePefRampMs
+             << "threshold" << m_curvePefHoldThresholdRatio;
+}
+
+double AppController::estimateCurvePefPeakFlow(int type, int param) const
+{
+    double totalTime = 0.0;
+    if (type == 26) {
+        if (shouldUseATS26HardcodedCurve(type, param, ATS26HardcodedCurves::instance()->hasCurve(param))) {
+            totalTime = ATS26HardcodedCurves::instance()->getTotalTime(param);
+        } else {
+            totalTime = 18.0;
+        }
+    } else if (type == 13) {
+        const C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
+        totalTime = C1C13CurveGenerator::getExpirationStartTime(params) + params.totalTime;
+    } else {
+        const ATS24CurveParams params = ATS24CurveGenerator::getCurveParams(param);
+        totalTime = params.totalTime;
+    }
+
+    double peakFlow = 0.0;
+    const double sampleStepSeconds = 0.005;
+    for (double time = 0.0; time <= totalTime; time += sampleStepSeconds) {
+        double flow = 0.0;
+        if (type == 26) {
+            if (shouldUseATS26HardcodedCurve(type, param, ATS26HardcodedCurves::instance()->hasCurve(param))) {
+                flow = ATS26HardcodedCurves::instance()->getFlow(param, time);
+            } else {
+                ATS26CurveGenerator generator;
+                flow = generator.calculateFlow(param, time);
+            }
+        } else if (type == 13) {
+            const C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
+            flow = C1C13CurveGenerator::calculateFlow(time, params);
+        } else {
+            const ATS24CurveParams params = ATS24CurveGenerator::getCurveParams(param);
+            flow = ATS24CurveGenerator::calculateFlow(time, params);
+        }
+        peakFlow = qMax(peakFlow, applyPefCorrection(flow));
+    }
+    return peakFlow;
+}
+
+double AppController::applyPefPeakConditioning(double displayTargetFlow)
+{
+    if (displayTargetFlow > m_rawPefMaxFlow) {
+        m_rawPefMaxFlow = displayTargetFlow;
+    }
+
+    if (displayTargetFlow <= 0.0 || m_curvePefPeakFlow <= 0.0) {
+        m_conditionedTargetFlow = displayTargetFlow;
+        m_lastPefConditioningTime = m_currentTime;
+        if (displayTargetFlow > m_conditionedPefMaxFlow) {
+            m_conditionedPefMaxFlow = displayTargetFlow;
+        }
+        return displayTargetFlow;
+    }
+
+    double conditionedFlow = displayTargetFlow;
+    const double peakThresholdFlow = m_curvePefPeakFlow * m_curvePefHoldThresholdRatio;
+    if (m_curvePefHoldMs > 0 && displayTargetFlow >= peakThresholdFlow) {
+        m_conditionedPeakFlow = qMax(m_conditionedPeakFlow, m_curvePefPeakFlow);
+        m_conditionedPeakFlow = qMax(m_conditionedPeakFlow, displayTargetFlow);
+        m_curvePefPeakHoldUntilTime = qMax(m_curvePefPeakHoldUntilTime,
+                                           m_currentTime + static_cast<double>(m_curvePefHoldMs) / 1000.0);
+    }
+
+    if (m_curvePefHoldMs > 0
+            && m_currentTime <= m_curvePefPeakHoldUntilTime
+            && m_conditionedPeakFlow > conditionedFlow) {
+        conditionedFlow = m_conditionedPeakFlow;
+        ++m_pefHoldTriggeredSamples;
+    }
+
+    const double previousPositiveFlow = qMax(0.0, m_conditionedTargetFlow);
+    if (m_curvePefRampMs > 0 && conditionedFlow > previousPositiveFlow) {
+        const double fallbackDt = static_cast<double>(qMax(MIN_CURVE_CONTROL_PERIOD_MS, DEFAULT_CURVE_CONTROL_PERIOD_MS)) / 1000.0;
+        const double dt = (m_lastPefConditioningTime >= 0.0 && m_currentTime > m_lastPefConditioningTime)
+                              ? (m_currentTime - m_lastPefConditioningTime)
+                              : fallbackDt;
+        const double maxRise = m_curvePefPeakFlow * dt / (static_cast<double>(m_curvePefRampMs) / 1000.0);
+        const double rampLimitedFlow = qMin(conditionedFlow, previousPositiveFlow + maxRise);
+        if (rampLimitedFlow < conditionedFlow) {
+            ++m_pefRampLimitedSamples;
+        }
+        conditionedFlow = rampLimitedFlow;
+    }
+
+    m_conditionedTargetFlow = conditionedFlow;
+    m_lastPefConditioningTime = m_currentTime;
+    if (conditionedFlow > m_conditionedPefMaxFlow) {
+        m_conditionedPefMaxFlow = conditionedFlow;
+    }
+    return conditionedFlow;
+}
+
+void AppController::logPefPeakConditioningSummary(const QString &reason)
+{
+    if (m_currentSimType <= 0 || (m_rawPefMaxFlow <= 0.0 && m_conditionedPefMaxFlow <= 0.0)) {
+        return;
+    }
+
+    qDebug().noquote()
+        << QString("PefConditioningSummary reason=%1 type=%2 curve=%3 rawPeak=%4L/s conditionedPeak=%5L/s holdMs=%6 rampMs=%7 threshold=%8 holdSamples=%9 rampLimitedSamples=%10")
+               .arg(reason)
+               .arg(m_currentSimType)
+               .arg(m_currentWaveIndex + 1)
+               .arg(m_rawPefMaxFlow, 0, 'f', 3)
+               .arg(m_conditionedPefMaxFlow, 0, 'f', 3)
+               .arg(m_curvePefHoldMs)
+               .arg(m_curvePefRampMs)
+               .arg(m_curvePefHoldThresholdRatio, 0, 'f', 3)
+               .arg(m_pefHoldTriggeredSamples)
+               .arg(m_pefRampLimitedSamples);
+}
+
+void AppController::resetCurveTimingStats()
+{
+    m_lastCurveTimerTickMs = 0;
+    m_curveTimerSamples = 0;
+    m_curveMaxTimerIntervalMs = 0;
+    m_curveSpeedCommandAttempts = 0;
+    m_curveSpeedCommandWrites = 0;
+    m_curveSpeedCommandFailures = 0;
+    m_lastCurveSpeedCommandWriteMs = 0;
+    m_curveMaxSpeedCommandIntervalMs = 0;
+    m_curvePeakWindowCommandWrites = 0;
+}
+
+void AppController::updateCurveTimingStats(bool speedCommandAttempted, bool speedCommandSent, bool speedCommandOk)
+{
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (!speedCommandAttempted) {
+        if (m_lastCurveTimerTickMs > 0) {
+            m_curveMaxTimerIntervalMs = qMax(m_curveMaxTimerIntervalMs, nowMs - m_lastCurveTimerTickMs);
+        }
+        m_lastCurveTimerTickMs = nowMs;
+        ++m_curveTimerSamples;
+        return;
+    }
+
+    ++m_curveSpeedCommandAttempts;
+    if (speedCommandSent) {
+        ++m_curveSpeedCommandWrites;
+        if (m_lastCurveSpeedCommandWriteMs > 0) {
+            m_curveMaxSpeedCommandIntervalMs = qMax(m_curveMaxSpeedCommandIntervalMs, nowMs - m_lastCurveSpeedCommandWriteMs);
+        }
+        m_lastCurveSpeedCommandWriteMs = nowMs;
+        if (m_curvePefPeakFlow > 0.0 && m_conditionedTargetFlow >= m_curvePefPeakFlow * m_curvePefHoldThresholdRatio) {
+            ++m_curvePeakWindowCommandWrites;
+        }
+    }
+    if (!speedCommandOk) {
+        ++m_curveSpeedCommandFailures;
+    }
+}
+
+void AppController::logCurveTimingSummary(const QString &reason)
+{
+    if (m_currentSimType <= 0 || m_curveTimerSamples <= 0) {
+        return;
+    }
+
+    qDebug().noquote()
+        << QString("CurveTimingSummary reason=%1 type=%2 curve=%3 timerSamples=%4 maxTimerIntervalMs=%5 speedAttempts=%6 speedWrites=%7 speedFailures=%8 maxSpeedWriteIntervalMs=%9 peakWindowWrites=%10 commandIntervalMs=%11")
+               .arg(reason)
+               .arg(m_currentSimType)
+               .arg(m_currentWaveIndex + 1)
+               .arg(m_curveTimerSamples)
+               .arg(m_curveMaxTimerIntervalMs)
+               .arg(m_curveSpeedCommandAttempts)
+               .arg(m_curveSpeedCommandWrites)
+               .arg(m_curveSpeedCommandFailures)
+               .arg(m_curveMaxSpeedCommandIntervalMs)
+               .arg(m_curvePeakWindowCommandWrites)
+               .arg(curveSpeedCommandIntervalMs());
+}
+
+double AppController::readVolumeTravelCorrectionFactor(double volumeLiters) const
+{
+    bool ok = false;
+    const double pointFactor = getConfigItem("/config.ini", "Calibration", volumeTravelCorrectionConfigKey(volumeLiters)).toDouble(&ok);
+    if (ok) {
+        return sanitizeVolumeTravelCorrectionFactor(pointFactor);
+    }
+    return DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR;
 }
 
 double AppController::readVolumeTravelLinearSlope() const
@@ -2110,7 +2697,7 @@ QVariantMap AppController::getC1C13CurveParams(int waveIndex)
 
 Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
 {
-    QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
+    QString configPath = "/config.ini";
     CalibrationParams params = CalibrationParams::getDefault();
 
     QString val;
@@ -2142,6 +2729,14 @@ Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
     if (!val.isEmpty()) params.smoothingNormal = val.toDouble();
     val = getConfigItem(configPath, "Calibration", "smoothing_critical");
     if (!val.isEmpty()) params.smoothingCritical = val.toDouble();
+    bool curvePefHoldOk = false;
+    const int curvePefHoldMs = qBound(MIN_CURVE_PEF_HOLD_MS,
+                                      getConfigItem(configPath, "Calibration", "curve_pef_hold_ms").toInt(&curvePefHoldOk),
+                                      MAX_CURVE_PEF_HOLD_MS);
+    bool curvePefRampOk = false;
+    const int curvePefRampMs = qBound(MIN_CURVE_PEF_RAMP_MS,
+                                      getConfigItem(configPath, "Calibration", "curve_pef_ramp_ms").toInt(&curvePefRampOk),
+                                      MAX_CURVE_PEF_RAMP_MS);
     bool volumeCorrectionOk = false;
     double volumeTravelCorrectionFactor = getConfigItem(configPath, "Calibration", "volume_travel_correction_factor").toDouble(&volumeCorrectionOk);
     if (!volumeCorrectionOk || volumeTravelCorrectionFactor <= 0.0) {
@@ -2164,6 +2759,10 @@ Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
     const qint64 positiveLimitPosition = getConfigItem(configPath, "Calibration", "pos_limit").toLongLong(&positiveLimitOk);
     bool negativeLimitOk = false;
     const qint64 negativeLimitPosition = getConfigItem(configPath, "Calibration", "neg_limit").toLongLong(&negativeLimitOk);
+    bool softwarePositiveLimitOk = false;
+    const qint64 softwarePositiveLimitPosition = getConfigItem(configPath, "Calibration", "soft_pos_limit").toLongLong(&softwarePositiveLimitOk);
+    bool softwareNegativeLimitOk = false;
+    const qint64 softwareNegativeLimitPosition = getConfigItem(configPath, "Calibration", "soft_neg_limit").toLongLong(&softwareNegativeLimitOk);
 
     QVariantMap map;
     map["oneSpeedValue"] = params.oneSpeedValue;
@@ -2175,17 +2774,21 @@ Q_INVOKABLE QVariantMap AppController::getCalibrationParams()
     map["lookAheadTime"] = params.lookAheadTime;
     map["smoothingNormal"] = params.smoothingNormal;
     map["smoothingCritical"] = params.smoothingCritical;
+    map["curvePefHoldMs"] = curvePefHoldOk ? curvePefHoldMs : DEFAULT_CURVE_PEF_HOLD_MS;
+    map["curvePefRampMs"] = curvePefRampOk ? curvePefRampMs : DEFAULT_CURVE_PEF_RAMP_MS;
     map["volumeTravelCorrectionFactor"] = volumeTravelCorrectionFactor;
     map["volumeTravelLinearSlope"] = volumeTravelLinearSlope;
     map["volumeTravelLinearOffsetMm"] = volumeTravelLinearOffsetMm;
     map["positiveLimitPosition"] = positiveLimitOk ? positiveLimitPosition : 0;
     map["negativeLimitPosition"] = negativeLimitOk ? negativeLimitPosition : 0;
+    map["softwarePositiveLimitPosition"] = softwarePositiveLimitOk ? softwarePositiveLimitPosition : 0;
+    map["softwareNegativeLimitPosition"] = softwareNegativeLimitOk ? softwareNegativeLimitPosition : 0;
     return map;
 }
 
 Q_INVOKABLE void AppController::saveCalibrationParams(QVariantMap paramsMap)
 {
-    QString configPath = QCoreApplication::applicationDirPath() + "/config.ini";
+    QString configPath = "/config.ini";
     
     setConfigItem(configPath, "Calibration", "one_speed_value", paramsMap["oneSpeedValue"].toString());
     setConfigItem(configPath, "Calibration", "one_cricle_value", paramsMap["oneCricleValue"].toString());
@@ -2193,9 +2796,27 @@ Q_INVOKABLE void AppController::saveCalibrationParams(QVariantMap paramsMap)
     setConfigItem(configPath, "Calibration", "position_kp", QString::number(paramsMap["positionKp"].toDouble(), 'f', 6));
     setConfigItem(configPath, "Calibration", "max_correction", QString::number(paramsMap["maxCorrection"].toDouble(), 'f', 2));
     setConfigItem(configPath, "Calibration", "position_read_interval", paramsMap["positionReadInterval"].toString());
-    setConfigItem(configPath, "Calibration", "look_ahead_time", QString::number(paramsMap["lookAheadTime"].toDouble(), 'f', 2));
-    setConfigItem(configPath, "Calibration", "smoothing_normal", QString::number(paramsMap["smoothingNormal"].toDouble(), 'f', 2));
-    setConfigItem(configPath, "Calibration", "smoothing_critical", QString::number(paramsMap["smoothingCritical"].toDouble(), 'f', 2));
+    if (paramsMap.contains("lookAheadTime")) {
+        setConfigItem(configPath, "Calibration", "look_ahead_time", QString::number(paramsMap["lookAheadTime"].toDouble(), 'f', 2));
+    }
+    if (paramsMap.contains("smoothingNormal")) {
+        setConfigItem(configPath, "Calibration", "smoothing_normal", QString::number(paramsMap["smoothingNormal"].toDouble(), 'f', 2));
+    }
+    if (paramsMap.contains("smoothingCritical")) {
+        setConfigItem(configPath, "Calibration", "smoothing_critical", QString::number(paramsMap["smoothingCritical"].toDouble(), 'f', 2));
+    }
+    if (paramsMap.contains("curvePefHoldMs")) {
+        const int curvePefHoldMs = qBound(MIN_CURVE_PEF_HOLD_MS,
+                                          paramsMap["curvePefHoldMs"].toInt(),
+                                          MAX_CURVE_PEF_HOLD_MS);
+        setConfigItem(configPath, "Calibration", "curve_pef_hold_ms", QString::number(curvePefHoldMs));
+    }
+    if (paramsMap.contains("curvePefRampMs")) {
+        const int curvePefRampMs = qBound(MIN_CURVE_PEF_RAMP_MS,
+                                          paramsMap["curvePefRampMs"].toInt(),
+                                          MAX_CURVE_PEF_RAMP_MS);
+        setConfigItem(configPath, "Calibration", "curve_pef_ramp_ms", QString::number(curvePefRampMs));
+    }
     const double volumeTravelCorrectionFactor = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
                                                        paramsMap["volumeTravelCorrectionFactor"].toDouble(),
                                                        MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
@@ -2217,12 +2838,90 @@ Q_INVOKABLE void AppController::saveCalibrationParams(QVariantMap paramsMap)
         setConfigItem(configPath, "Calibration", "neg_limit",
                       QString::number(paramsMap["negativeLimitPosition"].toLongLong()));
     }
+    if (paramsMap.contains("softwarePositiveLimitPosition")) {
+        setConfigItem(configPath, "Calibration", "soft_pos_limit",
+                      QString::number(paramsMap["softwarePositiveLimitPosition"].toLongLong()));
+    }
+    if (paramsMap.contains("softwareNegativeLimitPosition")) {
+        setConfigItem(configPath, "Calibration", "soft_neg_limit",
+                      QString::number(paramsMap["softwareNegativeLimitPosition"].toLongLong()));
+    }
 
     // For compatibility
     setConfigItem(configPath, "System", "one_speed", paramsMap["oneSpeedValue"].toString());
     setConfigItem(configPath, "System", "one_cricle", paramsMap["oneCricleValue"].toString());
     
     emit calibrationLogAdded("配置已保存到文件");
+}
+
+Q_INVOKABLE bool AppController::applyDriveSoftwareLimits()
+{
+    auto logMessage = [this](const QString &message) {
+        qDebug() << message;
+        emit calibrationLogAdded(message);
+    };
+
+    autoConnectMotor();
+    if (!m_motorController || !m_motorController->isConnected()) {
+        logMessage("软件限位下发失败: 电机控制器未连接");
+        return false;
+    }
+
+    bool positiveOk = false;
+    const qint64 positiveLimit = getConfigItem("/config.ini", "Calibration", "soft_pos_limit").toLongLong(&positiveOk);
+    bool negativeOk = false;
+    const qint64 negativeLimit = getConfigItem("/config.ini", "Calibration", "soft_neg_limit").toLongLong(&negativeOk);
+    if (!positiveOk || !negativeOk) {
+        logMessage("软件限位下发失败: 未配置正向/反向软件限位");
+        return false;
+    }
+    if (positiveLimit <= negativeLimit) {
+        logMessage(QString("软件限位下发失败: 正向限位%1必须大于反向限位%2")
+                       .arg(positiveLimit)
+                       .arg(negativeLimit));
+        return false;
+    }
+    if (positiveLimit > 2147483647LL || positiveLimit < -2147483648LL ||
+        negativeLimit > 2147483647LL || negativeLimit < -2147483648LL) {
+        logMessage("软件限位下发失败: 限位值超出驱动器32位指令单位范围");
+        return false;
+    }
+
+    if (m_simTimer && m_simTimer->isActive()) {
+        logMessage("下发软件限位前先停止当前曲线运行");
+        stopMotor();
+    }
+    m_motorController->setMotorSpeed(0);
+    m_motorController->disableMotor();
+    QThread::msleep(100);
+
+    const int32_t currentPosition = m_motorController->getCurrentAbsolutePosition();
+    if (currentPosition == -1) {
+        logMessage("软件限位下发失败: 当前绝对位置读取失败");
+        return false;
+    }
+    if (currentPosition < negativeLimit || currentPosition > positiveLimit) {
+        logMessage(QString("当前位置%1不在软件限位范围[%2, %3]内，仍将写入并立即启用，由驱动器处理软件限位状态")
+                       .arg(currentPosition)
+                       .arg(negativeLimit)
+                       .arg(positiveLimit));
+    }
+
+    logMessage(QString("开始下发驱动器软件限位: 正向%1，反向%2，立即启用")
+                   .arg(positiveLimit)
+                   .arg(negativeLimit));
+    m_motorController->stopMotorMonitoring();
+    const bool result = m_motorController->configureDriveSoftwareLimits(static_cast<int32_t>(positiveLimit),
+                                                                        static_cast<int32_t>(negativeLimit),
+                                                                        true);
+    m_motorController->startMotorMonitoring();
+
+    if (result) {
+        logMessage("驱动器软件限位已下发并立即生效，回读确认一致");
+    } else {
+        logMessage("驱动器软件限位下发失败: 485写参数或回读确认失败");
+    }
+    return result;
 }
 
 int AppController::getVolumePositionSpeedRpm() const
@@ -2239,6 +2938,21 @@ void AppController::saveVolumePositionSpeedRpm(int speedRpm)
     qDebug() << "Volume position speed persisted:" << boundedSpeed << "rpm";
 }
 
+double AppController::getVolumeTravelCorrectionFactor(double volumeLiters) const
+{
+    return readVolumeTravelCorrectionFactor(volumeLiters);
+}
+
+void AppController::saveVolumeTravelCorrectionFactor(double volumeLiters, double factor)
+{
+    const double volumeTravelCorrectionFactor = sanitizeVolumeTravelCorrectionFactor(factor);
+    setConfigItem("/config.ini", "Calibration", volumeTravelCorrectionConfigKey(volumeLiters),
+                  QString::number(volumeTravelCorrectionFactor, 'f', 4));
+    emit calibrationLogAdded(QString("容积%1L行程修正系数已保存: %2")
+                                 .arg(volumeLiters, 0, 'f', 0)
+                                 .arg(volumeTravelCorrectionFactor, 0, 'f', 4));
+}
+
 Q_INVOKABLE double AppController::getPefCorrectionFactor() const
 {
     return m_pefCorrectionFactor;
@@ -2246,10 +2960,26 @@ Q_INVOKABLE double AppController::getPefCorrectionFactor() const
 
 Q_INVOKABLE void AppController::savePefCorrectionFactor(double factor)
 {
-    m_pefCorrectionFactor = qBound(MIN_PEF_CORRECTION_FACTOR, factor, MAX_PEF_CORRECTION_FACTOR);
+    m_pefCorrectionFactor = sanitizePefCorrectionFactor(factor);
     setConfigItem("/config.ini", "Calibration", "pef_correction_factor",
                   QString::number(m_pefCorrectionFactor, 'f', 3));
     emit calibrationLogAdded(QString("PEF修正系数已保存: %1").arg(m_pefCorrectionFactor, 0, 'f', 3));
+}
+
+Q_INVOKABLE double AppController::getCurvePefCorrectionFactor(int type, int param) const
+{
+    return readPefCorrectionFactor(type, param);
+}
+
+Q_INVOKABLE void AppController::saveCurvePefCorrectionFactor(int type, int param, double factor)
+{
+    m_pefCorrectionFactor = sanitizePefCorrectionFactor(factor);
+    setConfigItem("/config.ini", "Calibration", pefCorrectionConfigKey(type, param),
+                  QString::number(m_pefCorrectionFactor, 'f', 3));
+    emit calibrationLogAdded(QString("PEF修正系数已保存: 曲线%1-%2 = %3")
+                                 .arg(type)
+                                 .arg(param)
+                                 .arg(m_pefCorrectionFactor, 0, 'f', 3));
 }
 
 Q_INVOKABLE void AppController::moveToMiddle()
@@ -2580,6 +3310,14 @@ Q_INVOKABLE void AppController::actuatorRetract()
         setActuatorCoverExtended(false, "手动收缩已到位");
         m_actuatorSafetyTimer->stop();
         emit calibrationLogAdded("推杆收缩已到位: 禁止继续收缩");
+        return;
+    }
+
+    if (!moveMotorToReverseLimitBeforeActuatorRetract()) {
+        setActuatorPins(0, 0);
+        m_actuatorDirection = 0;
+        m_actuatorSafetyTimer->stop();
+        m_actuatorLimitPollTimer->stop();
         return;
     }
 

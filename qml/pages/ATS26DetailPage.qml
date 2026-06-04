@@ -19,7 +19,7 @@ Item {
     property double totalReductionRatio: 3.99
     property double positionPulsesPerMotorRev: 10000.0
     property double encoderUnitsPerMm: 653.8816
-    property var calibrationPoints: [1.0, 2.0, 3.0, 5.0, 8.0]
+    property var calibrationPoints: [1.0, 2.0, 3.0, 5.0, 6.0, 8.0]
 
     property var curveData: []
     property var curveParams: ({FVC: 0, FEV1: 0, PEF: 0, FEF2575: 0})
@@ -28,6 +28,7 @@ Item {
     property double minY: -5
     property double maxY: 15
     property bool isRunning: false
+    property bool curveStartResetting: appCore ? appCore.curveStartResetInProgress : false
     property bool coverExtended: appCore ? appCore.actuatorCoverExtended : false
     property double currentTime: appCore ? appCore.currentTime : 0
     property double displayTime: currentTime
@@ -425,6 +426,8 @@ Item {
                     PefCorrectionControl {
                         anchors.fill: parent
                         standardPef: detailPage.curveParams.PEF
+                        curveType: 26
+                        curveParam: detailPage.waveIndex + 1
                     }
                 }
 
@@ -519,15 +522,15 @@ Item {
                         }
 
                         GridLayout {
-                            columns: 5
+                            columns: 6
                             rowSpacing: 0
                             columnSpacing: 0
                             Layout.alignment: Qt.AlignHCenter
 
                             Repeater {
-                                model: ["标称容积", "活塞行程", "丝杆圈数", "电机圈数", "编码器增量"]
+                                model: ["标称容积", "活塞行程", "丝杆圈数", "电机圈数", "编码器增量", "修正系数"]
                                 Rectangle {
-                                    width: 128
+                                    width: 112
                                     height: 44
                                     color: Theme.primaryColor
                                     border.color: Theme.borderDark
@@ -542,33 +545,77 @@ Item {
                             }
 
                             Repeater {
-                                model: detailPage.calibrationPoints.length * 5
+                                model: detailPage.calibrationPoints.length * 6
                                 Rectangle {
-                                    property int rowIndex: Math.floor(index / 5)
-                                    property int colIndex: index % 5
+                                    property int rowIndex: Math.floor(index / 6)
+                                    property int colIndex: index % 6
                                     property double volumeValue: detailPage.calibrationPoints[rowIndex]
                                     property double distanceMm: (volumeValue * 1000000.0) / (Math.PI * Math.pow(detailPage.cylinderDiameter / 2.0, 2))
                                     property double screwTurns: distanceMm / detailPage.screwLeadMm
                                     property double motorTurns: screwTurns * detailPage.totalReductionRatio
                                     property int encoderDelta: Math.round(distanceMm * detailPage.encoderUnitsPerMm)
+                                    property double correctionFactor: appCore ? appCore.getVolumeTravelCorrectionFactor(volumeValue) : 1.0
                                     property string cellText: colIndex === 0 ? volumeValue.toFixed(0) + "L"
                                                              : colIndex === 1 ? distanceMm.toFixed(2) + "mm"
                                                              : colIndex === 2 ? screwTurns.toFixed(4)
                                                              : colIndex === 3 ? motorTurns.toFixed(4)
-                                                                              : encoderDelta + ""
-                                    width: 128
+                                                             : colIndex === 4 ? encoderDelta + ""
+                                                                              : correctionFactor.toFixed(4)
+                                    width: 112
                                     height: 48
                                     color: detailPage.calibrationVolume === volumeValue ? "#D9F5FF" : "transparent"
                                     border.color: detailPage.calibrationVolume === volumeValue ? Theme.primaryColor : Theme.borderDark
                                     Text {
                                         anchors.centerIn: parent
+                                        visible: parent.colIndex !== 5
                                         text: parent.cellText
                                         color: Theme.textMain
                                         font.pixelSize: 18
                                         font.bold: detailPage.calibrationVolume === parent.volumeValue
                                     }
+                                    TextField {
+                                        id: volumeCorrectionInput
+                                        anchors.centerIn: parent
+                                        visible: parent.colIndex === 5
+                                        width: parent.width - 10
+                                        height: parent.height - 8
+                                        text: parent.correctionFactor.toFixed(4)
+                                        color: Theme.textMain
+                                        font.pixelSize: 17
+                                        font.bold: detailPage.calibrationVolume === parent.volumeValue
+                                        horizontalAlignment: TextInput.AlignHCenter
+                                        verticalAlignment: TextInput.AlignVCenter
+                                        selectByMouse: true
+                                        inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                        background: Rectangle {
+                                            color: "transparent"
+                                            border.color: volumeCorrectionInput.activeFocus ? Theme.primaryColor : "transparent"
+                                            border.width: 1
+                                            radius: 4
+                                        }
+                                        onActiveFocusChanged: {
+                                            if (activeFocus) {
+                                                detailPage.openCalibrationKeyboard(volumeCorrectionInput)
+                                            } else {
+                                                var factor = parseFloat(text)
+                                                if (!isNaN(factor) && factor > 0) {
+                                                    if (appCore) {
+                                                        appCore.saveVolumeTravelCorrectionFactor(parent.volumeValue, factor)
+                                                        parent.correctionFactor = appCore.getVolumeTravelCorrectionFactor(parent.volumeValue)
+                                                    } else {
+                                                        parent.correctionFactor = factor
+                                                    }
+                                                }
+                                                text = parent.correctionFactor.toFixed(4)
+                                            }
+                                        }
+                                        TapHandler {
+                                            onTapped: detailPage.openCalibrationKeyboard(volumeCorrectionInput)
+                                        }
+                                    }
                                     MouseArea {
                                         anchors.fill: parent
+                                        visible: parent.colIndex !== 5
                                         onClicked: detailPage.calibrationVolume = parent.volumeValue
                                     }
                                 }
@@ -655,7 +702,7 @@ Item {
                             scale: startMouseArea.pressed ? 0.94 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
                             
-                            color: isRunning ? Theme.accentGreen : Theme.primaryColor
+                            color: isRunning ? Theme.accentGreen : (curveStartResetting ? "#F59E0B" : Theme.primaryColor)
                             opacity: startMouseArea.pressed ? 0.85 : 1.0
                             
                             Rectangle {
@@ -669,7 +716,7 @@ Item {
                             MouseArea {
                                 id: startMouseArea
                                 anchors.fill: parent
-                                enabled: !isRunning
+                                enabled: !isRunning && !curveStartResetting
                                 onClicked: {
                                     if (detailPage.chartMode === 3) {
                                         if (appCore) {
@@ -700,7 +747,7 @@ Item {
                                     Connections { target: startBtn; function onColorChanged() { startBtn.children[2].children[0].requestPaint() } }
                                 }
                                 Text { 
-                                    text: isRunning ? "运行中" : "开始"
+                                    text: curveStartResetting ? "复位中" : (isRunning ? "运行中" : "开始")
                                     color: isRunning ? Theme.textDark : "white"
                                     font.bold: true; font.pixelSize: 18; font.family: Theme.fontFamily
                                 }
@@ -799,27 +846,82 @@ Item {
                             scale: coverMouseArea.pressed ? 0.94 : 1.0
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
 
-                            color: isRunning ? Theme.textMuted : (coverExtended ? "#7B61FF" : "#3498DB")
-                            opacity: isRunning ? 0.45 : (coverMouseArea.pressed ? 0.85 : 1.0)
+                            color: (isRunning || curveStartResetting) ? Theme.textMuted : (coverExtended ? "#7B61FF" : "#3498DB")
+                            opacity: (isRunning || curveStartResetting) ? 0.45 : (coverMouseArea.pressed ? 0.85 : 1.0)
 
                             MouseArea {
                                 id: coverMouseArea
                                 anchors.fill: parent
-                                enabled: !isRunning
+                                enabled: !isRunning && !curveStartResetting
                                 onClicked: {
-                                    if (appCore) appCore.actuatorToggleCover();
+                                    if (appCore) {
+                                        if (coverExtended) retractActuatorConfirmDialog.open()
+                                        else appCore.actuatorExtend()
+                                    }
                                 }
                             }
 
                             Text {
                                 anchors.centerIn: parent
-                                text: isRunning ? "运行中禁用" : (coverExtended ? "收回保护罩" : "伸出保护罩")
+                                text: (isRunning || curveStartResetting) ? "运行中禁用" : (coverExtended ? "收回保护罩" : "伸出保护罩")
                                 color: "white"
                                 font.bold: true
                                 font.pixelSize: 16
                                 font.family: Theme.fontFamily
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: retractActuatorConfirmDialog
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        z: 2500
+        x: (detailPage.width - width) / 2
+        y: (detailPage.height - height) / 2
+        width: 430
+
+        background: Rectangle {
+            color: Theme.panelColor
+            radius: 8
+            border.color: Theme.borderDark
+            border.width: 1
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 18
+            Text {
+                text: "确认收回推杆"
+                color: Theme.textMain
+                font.pixelSize: 20
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            Text {
+                text: "确认后将先控制电机退到后退限位，再收缩推杆。"
+                color: Theme.textMuted
+                font.pixelSize: 15
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Button {
+                    text: "取消"
+                    Layout.fillWidth: true
+                    onClicked: retractActuatorConfirmDialog.close()
+                }
+                Button {
+                    text: "确认"
+                    Layout.fillWidth: true
+                    onClicked: {
+                        retractActuatorConfirmDialog.close()
+                        if (appCore) appCore.actuatorRetract()
                     }
                 }
             }

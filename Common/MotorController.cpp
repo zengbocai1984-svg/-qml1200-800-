@@ -1828,6 +1828,74 @@ bool MotorController::sendCommand (const QByteArray &cmd)
     return true;
 }
 
+bool MotorController::sendCommandAndWaitWriteAck (const QByteArray &cmd, uint8_t expectedFunction, int timeoutMs, QString *errorMessage)
+{
+    if (!m_serialPort->isOpen ())
+    {
+        if (errorMessage)
+            *errorMessage = "串口未连接";
+        return false;
+    }
+
+    QSignalBlocker signalBlocker (m_serialPort.get ());
+    m_serialPort->clear ();
+    m_serialPort->readAll ();
+
+    if (m_serialPort->write (cmd) != cmd.size ())
+    {
+        if (errorMessage)
+            *errorMessage = "写入串口失败";
+        return false;
+    }
+    m_serialPort->waitForBytesWritten (100);
+    m_serialPort->flush ();
+
+    QByteArray response;
+    QElapsedTimer timer;
+    timer.start ();
+    while (timer.elapsed () < timeoutMs)
+    {
+        const int remainingMs = timeoutMs - static_cast<int> (timer.elapsed ());
+        if (m_serialPort->waitForReadyRead (qBound (1, remainingMs, 50)))
+        {
+            response.append (m_serialPort->readAll ());
+            if (response.size () >= 5)
+            {
+                const uint8_t functionCode = static_cast<uint8_t> (response.at (1));
+                if (functionCode == static_cast<uint8_t> (expectedFunction | 0x80) || functionCode == 0x80)
+                {
+                    if (errorMessage)
+                    {
+                        *errorMessage = QString ("驱动器异常响应: 功能码0x%1 异常码0x%2 原始=%3")
+                                            .arg (functionCode, 2, 16, QChar ('0'))
+                                            .arg (static_cast<uint8_t> (response.at (2)), 2, 16, QChar ('0'))
+                                            .arg (QString (response.toHex (' ')));
+                    }
+                    return false;
+                }
+            }
+
+            if (response.size () >= 8 && static_cast<uint8_t> (response.at (1)) == expectedFunction)
+            {
+                const QByteArray frame = response.left (8);
+                const QByteArray crc = calculateCRC (frame.left (6));
+                if (static_cast<uint8_t> (frame.at (6)) == static_cast<uint8_t> (crc.at (0))
+                    && static_cast<uint8_t> (frame.at (7)) == static_cast<uint8_t> (crc.at (1)))
+                {
+                    return true;
+                }
+                if (errorMessage)
+                    *errorMessage = "驱动器应答CRC校验失败: " + QString (frame.toHex (' '));
+                return false;
+            }
+        }
+    }
+
+    if (errorMessage)
+        *errorMessage = "等待驱动器写入应答超时，原始=" + QString (response.toHex (' '));
+    return false;
+}
+
 // 发送指令并清空缓冲区
 bool MotorController::sendCommandWithClearBuffer (const QByteArray &cmd, int delayTime)
 {
@@ -1869,6 +1937,23 @@ bool MotorController::writeRegister16 (uint8_t regHighByte, uint8_t regLowByte, 
     return sendCommandWithClearBuffer (cmd, delayTime);
 }
 
+bool MotorController::writeRegister16Checked (uint8_t regHighByte, uint8_t regLowByte, uint16_t value, QString *errorMessage)
+{
+    QByteArray cmd;
+    cmd.resize (8);
+    cmd[0] = 0x01;
+    cmd[1] = 0x06;
+    cmd[2] = static_cast<char> (regHighByte);
+    cmd[3] = static_cast<char> (regLowByte);
+    cmd[4] = (value >> 8) & 0xFF;
+    cmd[5] = value & 0xFF;
+
+    QByteArray crcBytes = calculateCRC (cmd.left (6));
+    cmd[6]              = crcBytes[0];
+    cmd[7]              = crcBytes[1];
+    return sendCommandAndWaitWriteAck (cmd, 0x06, 500, errorMessage);
+}
+
 bool MotorController::writeRegister32LowWordFirst (uint8_t regHighByte, uint8_t regLowByte, int32_t value, int delayTime)
 {
     QByteArray cmd;
@@ -1889,6 +1974,80 @@ bool MotorController::writeRegister32LowWordFirst (uint8_t regHighByte, uint8_t 
     cmd[11]             = crcBytes[0];
     cmd[12]             = crcBytes[1];
     return sendCommandWithClearBuffer (cmd, delayTime);
+}
+
+bool MotorController::writeRegister32LowWordFirstChecked (uint8_t regHighByte, uint8_t regLowByte, int32_t value, QString *errorMessage)
+{
+    QByteArray cmd;
+    cmd.resize (13);
+    cmd[0] = 0x01;
+    cmd[1] = 0x10;
+    cmd[2] = static_cast<char> (regHighByte);
+    cmd[3] = static_cast<char> (regLowByte);
+    cmd[4] = 0x00;
+    cmd[5] = 0x02;
+    cmd[6] = 0x04;
+    cmd[7] = (value >> 8) & 0xFF;
+    cmd[8] = value & 0xFF;
+    cmd[9] = (value >> 24) & 0xFF;
+    cmd[10] = (value >> 16) & 0xFF;
+
+    QByteArray crcBytes = calculateCRC (cmd.left (11));
+    cmd[11]             = crcBytes[0];
+    cmd[12]             = crcBytes[1];
+    return sendCommandAndWaitWriteAck (cmd, 0x10, 500, errorMessage);
+}
+
+bool MotorController::configureDriveSoftwareLimits (int32_t positiveLimit, int32_t negativeLimit, bool enableImmediately)
+{
+    if (!isConnected ())
+    {
+        cout << "软件限位下发失败: 串口未连接";
+        return false;
+    }
+
+    QString servoOffError;
+    const bool servoOffOk = writeRegister16Checked (0x31, 0x00, 0, &servoOffError);
+    QThread::msleep (300);
+
+    // H0A.40 是生效方式选择：0=无操作，1=立即生效，2=原点复位结束生效。
+    // 不写 0，避免把“无操作”误当作关闭指令；先写限位值，再写 1 让新值立即生效。
+    QString positiveError;
+    QString negativeError;
+    QString enableError;
+    const bool positiveOk     = writeRegister32LowWordFirstChecked (0x0A, 0x29, positiveLimit, &positiveError);
+    const bool negativeOk     = writeRegister32LowWordFirstChecked (0x0A, 0x2B, negativeLimit, &negativeError);
+    const bool enableOk       = writeRegister16Checked (0x0A, 0x28, enableImmediately ? 1 : 0, &enableError);
+
+    const QByteArray modeData = readMotorStatus (0x0A, 0x28, 1, 300);
+    const QByteArray posData  = readMotorStatus (0x0A, 0x29, 2, 300);
+    const QByteArray negData  = readMotorStatus (0x0A, 0x2B, 2, 300);
+    const bool modeReadOk     = modeData.size () >= 2;
+    const bool posReadOk      = posData.size () >= 4;
+    const bool negReadOk      = negData.size () >= 4;
+    const uint16_t readMode   = modeReadOk ? ((static_cast<uint16_t> (static_cast<uint8_t> (modeData.at (0))) << 8) | static_cast<uint8_t> (modeData.at (1))) : 0;
+    const int32_t readPos     = posReadOk ? parsePositionToUnits (posData) : 0;
+    const int32_t readNeg     = negReadOk ? parsePositionToUnits (negData) : 0;
+    const uint16_t expectedMode = enableImmediately ? 1 : 0;
+    const bool readbackOk = modeReadOk && posReadOk && negReadOk
+                            && readMode == expectedMode
+                            && readPos == positiveLimit
+                            && readNeg == negativeLimit;
+    const bool result = servoOffOk && positiveOk && negativeOk && enableOk && readbackOk;
+    cout << "驱动器软件限位配置:"
+         << "H31.00失能=" << servoOffOk
+         << servoOffError
+         << "H0A.41正向=" << positiveOk << positiveLimit
+         << positiveError
+         << "H0A.43反向=" << negativeOk << negativeLimit
+         << negativeError
+         << "H0A.40启用=" << enableOk
+         << enableError
+         << "回读H0A.40=" << (modeReadOk ? QString::number (readMode) : QString ("读取失败"))
+         << "回读H0A.41=" << (posReadOk ? QString::number (readPos) : QString ("读取失败"))
+         << "回读H0A.43=" << (negReadOk ? QString::number (readNeg) : QString ("读取失败"))
+         << "结果=" << result;
+    return result;
 }
 
 bool MotorController::configureMultiPositionReference (int32_t pulsesPerMotorRev)

@@ -9,16 +9,18 @@ Item {
     property real standardPef: 0.0
     property real correctionFactor: 1.0
     property string editValue: "1.000"
+    property int curveType: 0
+    property int curveParam: 0
 
     function boundedFactor(value) {
         if (isNaN(value))
             return 1.0
-        return Math.max(0.5, Math.min(1.5, value))
+        return value > 0 ? value : 1.0
     }
 
     function reloadFactor() {
         if (appCore)
-            correctionFactor = boundedFactor(appCore.getPefCorrectionFactor())
+            correctionFactor = boundedFactor(appCore.getCurvePefCorrectionFactor(root.curveType, root.curveParam))
         editValue = correctionFactor.toFixed(3)
     }
 
@@ -36,6 +38,8 @@ Item {
     }
 
     Component.onCompleted: reloadFactor()
+    onCurveTypeChanged: reloadFactor()
+    onCurveParamChanged: reloadFactor()
 
     Rectangle {
         id: debugButton
@@ -263,7 +267,7 @@ Item {
                         root.correctionFactor = root.boundedFactor(parseFloat(root.editValue))
                         root.editValue = root.correctionFactor.toFixed(3)
                         if (appCore)
-                            appCore.savePefCorrectionFactor(root.correctionFactor)
+                            appCore.saveCurvePefCorrectionFactor(root.curveType, root.curveParam, root.correctionFactor)
                         pefPopup.close()
                         }
                     }

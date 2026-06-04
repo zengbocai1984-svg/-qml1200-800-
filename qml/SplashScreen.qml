@@ -87,7 +87,7 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "标准呼吸模拟器"
+            text: "肺功能仪校准装置"
             color: "#EEFCFF"
             font.family: "Microsoft YaHei UI"
             font.pixelSize: 88
@@ -99,7 +99,7 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "STANDARD BREATHING SIMULATOR"
+            text: "PULMONARY FUNCTION CALIBRATION DEVICE"
             color: "#6EEBFF"
             font.family: "Bahnschrift"
             font.pixelSize: 24

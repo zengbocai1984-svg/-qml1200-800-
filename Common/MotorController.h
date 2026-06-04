@@ -236,6 +236,7 @@ class MotorController : public QObject
     bool setSpeedMode ();               // 设置运行模式为速度模式 (H02.00 = 0, H06.02 = 4)
     bool setMotorSpeed (int16_t speed); // 设置目标速度，单位rpm
     bool setMotorSpeedMilliRpm (int32_t milliRpm); // 设置目标速度，单位0.001rpm (H31.09)
+    bool configureDriveSoftwareLimits (int32_t positiveLimit, int32_t negativeLimit, bool enableImmediately = true);
     // enableMotor() 和 disableMotor() 已在上面声明 (第67行和第70行)
     bool moveToPosition (int32_t targetPosition); // 基于速度模式的位置控制
     bool moveToMiddlePosition ();                 // 移动到中间位置
@@ -256,8 +257,11 @@ class MotorController : public QObject
   private:
     // 发送指令
     bool sendCommand (const QByteArray &cmd);
+    bool sendCommandAndWaitWriteAck (const QByteArray &cmd, uint8_t expectedFunction, int timeoutMs, QString *errorMessage);
     bool writeRegister16 (uint8_t regHighByte, uint8_t regLowByte, uint16_t value, int delayTime = MOTOR_DELAY);
     bool writeRegister32LowWordFirst (uint8_t regHighByte, uint8_t regLowByte, int32_t value, int delayTime = MOTOR_DELAY);
+    bool writeRegister16Checked (uint8_t regHighByte, uint8_t regLowByte, uint16_t value, QString *errorMessage);
+    bool writeRegister32LowWordFirstChecked (uint8_t regHighByte, uint8_t regLowByte, int32_t value, QString *errorMessage);
 
     // 串口句柄
     std::unique_ptr<QSerialPort> m_serialPort;
