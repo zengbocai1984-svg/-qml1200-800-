@@ -28,6 +28,7 @@ public:
     Q_INVOKABLE void connectToNetwork(const QString &ssid, const QString &password);
     Q_INVOKABLE void disconnect();
     Q_INVOKABLE void refreshStatus();
+    Q_INVOKABLE void setStatusRefreshPaused(bool paused);
 
 signals:
     void statusChanged();
@@ -49,6 +50,7 @@ private:
     int     m_signalStrength = 0;
     QString m_ipAddress;
     bool    m_scanning = false;
+    bool    m_statusRefreshPaused = false;
 
     QTimer   *m_statusTimer;
     QProcess *m_scanProcess    = nullptr;

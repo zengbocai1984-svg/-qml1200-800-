@@ -74,7 +74,20 @@ Item {
         params = nextParams
         if (saveNow) {
             appCore.saveCalibrationParams(params)
+            loadCalibrationParams()
         }
+    }
+
+    function clampManualSpeed(value) {
+        var rounded = Math.round(Number(value) / 10) * 10
+        if (isNaN(rounded)) {
+            rounded = 300
+        }
+        return Math.max(100, Math.min(500, rounded))
+    }
+
+    function adjustManualSpeed(delta) {
+        motorSpeed = clampManualSpeed(motorSpeed + delta)
     }
 
 
@@ -200,42 +213,6 @@ Item {
                     columnSpacing: 12
 
                     ParamInput {
-                        label: "速度转换系数"
-                        value: params.oneSpeedValue
-                        unit: "单位/Lps"
-                        onEdited: setCalibrationParam("oneSpeedValue", newVal)
-                    }
-                    ParamInput {
-                        label: "容积转换系数"
-                        value: params.oneCricleValue
-                        unit: "单位/L"
-                        onEdited: setCalibrationParam("oneCricleValue", newVal)
-                    }
-                    ParamInput {
-                        label: "控制周期"
-                        value: params.controlPeriod
-                        unit: "ms"
-                        onEdited: setCalibrationParam("controlPeriod", newVal)
-                    }
-                    ParamInput {
-                        label: "位置校正 Kp"
-                        value: params.positionKp.toFixed(5)
-                        unit: ""
-                        onEdited: setCalibrationParam("positionKp", newVal)
-                    }
-                    ParamInput {
-                        label: "最大补偿量"
-                        value: params.maxCorrection.toFixed(2)
-                        unit: "L/s"
-                        onEdited: setCalibrationParam("maxCorrection", newVal)
-                    }
-                    ParamInput {
-                        label: "位置读取间隔"
-                        value: params.positionReadInterval
-                        unit: "周期"
-                        onEdited: setCalibrationParam("positionReadInterval", newVal)
-                    }
-                    ParamInput {
                         label: "PEF保持时间"
                         value: params.curvePefHoldMs
                         unit: "ms"
@@ -330,14 +307,27 @@ Item {
                             }
                             Item { Layout.fillWidth: true }
                             Rectangle {
-                                width: 64; height: 26; radius: 6
+                                id: speedValueButton
+                                width: 86; height: 38; radius: 8
                                 color: Theme.primaryColor
                                 Text { 
                                     anchors.centerIn: parent
                                     text: motorSpeed + " RPM"
                                     color: "white"
                                     font.bold: true
-                                    font.pixelSize: 12 
+                                    font.pixelSize: 13
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        keypad.targetLabel = "手动速度"
+                                        keypad.currentValue = motorSpeed.toString()
+                                        keypad.targetParam = calibrationPage
+                                        keypad.callback = function(newVal) {
+                                            motorSpeed = clampManualSpeed(newVal)
+                                        }
+                                        keypad.open()
+                                    }
                                 }
                             }
                         }
@@ -345,23 +335,41 @@ Item {
                         Row {
                             width: parent.width
                             spacing: 8
-                            Text { text: "100"; color: Theme.textMuted; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+                            Rectangle {
+                                width: 48; height: 44; radius: 8
+                                color: speedMinusMA.pressed ? Theme.primaryColor : Theme.backgroundColor
+                                border.color: Theme.primaryColor
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "-"
+                                    color: speedMinusMA.pressed ? "white" : Theme.primaryColor
+                                    font.pixelSize: 24
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    id: speedMinusMA
+                                    anchors.fill: parent
+                                    onClicked: adjustManualSpeed(-10)
+                                }
+                            }
 
                             Slider {
                                 id: speedSlider
-                                width: parent.width - 60
+                                width: parent.width - 112
+                                height: 44
                                 from: 100
                                 to: 500
                                 stepSize: 10
                                 value: motorSpeed
-                                onValueChanged: motorSpeed = Math.round(value / 10) * 10
+                                onValueChanged: motorSpeed = clampManualSpeed(value)
 
                                 background: Rectangle {
                                     x: speedSlider.leftPadding
                                     y: speedSlider.topPadding + speedSlider.availableHeight / 2 - height / 2
                                     width: speedSlider.availableWidth
-                                    height: 6
-                                    radius: 3
+                                    height: 10
+                                    radius: 5
                                     color: Theme.backgroundColor
                                     border.color: Theme.borderDark
 
@@ -376,14 +384,31 @@ Item {
                                 handle: Rectangle {
                                     x: speedSlider.leftPadding + speedSlider.visualPosition * (speedSlider.availableWidth - width)
                                     y: speedSlider.topPadding + speedSlider.availableHeight / 2 - height / 2
-                                    width: 22; height: 22; radius: 11
+                                    width: 34; height: 34; radius: 17
                                     color: Theme.primaryColor
                                     border.color: "white"
                                     border.width: 2
                                 }
                             }
 
-                            Text { text: "500"; color: Theme.textMuted; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+                            Rectangle {
+                                width: 48; height: 44; radius: 8
+                                color: speedPlusMA.pressed ? Theme.primaryColor : Theme.backgroundColor
+                                border.color: Theme.primaryColor
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "+"
+                                    color: speedPlusMA.pressed ? "white" : Theme.primaryColor
+                                    font.pixelSize: 24
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    id: speedPlusMA
+                                    anchors.fill: parent
+                                    onClicked: adjustManualSpeed(10)
+                                }
+                            }
                         }
                     }
 

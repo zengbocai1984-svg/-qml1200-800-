@@ -13,13 +13,43 @@ WifiManager::WifiManager(QObject *parent) : QObject(parent)
 
 void WifiManager::refreshStatus()
 {
+    if (m_statusRefreshPaused) {
+        return;
+    }
+
     QProcess *proc = new QProcess(this);
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             [this, proc](int, QProcess::ExitStatus) {
+        if (m_statusRefreshPaused) {
+            proc->deleteLater();
+            return;
+        }
         parseStatus(proc->readAllStandardOutput());
         proc->deleteLater();
     });
     proc->start("nmcli", QStringList() << "-t" << "-f" << "ACTIVE,SSID,SIGNAL" << "dev" << "wifi");
+}
+
+void WifiManager::setStatusRefreshPaused(bool paused)
+{
+    if (m_statusRefreshPaused == paused) {
+        return;
+    }
+
+    m_statusRefreshPaused = paused;
+    if (m_statusRefreshPaused) {
+        if (m_statusTimer) {
+            m_statusTimer->stop();
+        }
+        qDebug() << "WifiManager status refresh paused";
+        return;
+    }
+
+    if (m_statusTimer && !m_statusTimer->isActive()) {
+        m_statusTimer->start();
+    }
+    qDebug() << "WifiManager status refresh resumed";
+    QTimer::singleShot(1000, this, &WifiManager::refreshStatus);
 }
 
 void WifiManager::scan()
@@ -86,6 +116,10 @@ void WifiManager::onConnectFinished(int exitCode, QProcess::ExitStatus)
 
 void WifiManager::parseStatus(const QString &output)
 {
+    if (m_statusRefreshPaused) {
+        return;
+    }
+
     bool newConnected = false;
     QString newSsid;
     int newSignal = 0;

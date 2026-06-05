@@ -88,6 +88,7 @@ signals:
     void volumeChanged(double vol);
     void flowChanged(double flow);
     void currentTimeChanged(double time);
+    void simulationStarted();
     void simulationFinished();
     void calibrationLogAdded(QString message);
     void actuatorRunBlocked(QString message);
@@ -119,6 +120,8 @@ private:
     qint64  m_lastCurveSpeedCommandMs;
     qint64  m_lastCurveSpeedDiagMs;
     int     m_curveSpeedDiagSamples;
+    qint64  m_lastCurveUiUpdateMs;
+    qint64  m_lastCurveFlowUpdateMs;
     qint64  m_simStartTime;
     bool    m_startupCalibrationInProgress;
     bool    m_startupCalibrationCompleted;
@@ -132,6 +135,7 @@ private:
     double  m_pefCorrectionFactor;
     double  m_volumeTravelLinearSlope;
     double  m_curvePefPeakFlow;
+    double  m_curvePefFixedWindowStartTime;
     double  m_conditionedTargetFlow;
     double  m_conditionedPeakFlow;
     double  m_curvePefPeakHoldUntilTime;
@@ -143,6 +147,9 @@ private:
     double  m_conditionedPefMaxFlow;
     int     m_pefHoldTriggeredSamples;
     int     m_pefRampLimitedSamples;
+    int     m_curvePeakMinCommandWrites;
+    int     m_curvePeakForceWritesRemaining;
+    bool    m_curvePeakMinCommandWritesActivated;
     qint64  m_lastCurveTimerTickMs;
     int     m_curveTimerSamples;
     qint64  m_curveMaxTimerIntervalMs;
@@ -165,6 +172,10 @@ private:
     bool calculateSelectedCurveResetPosition(int type, int param, int32_t &resetPosition, QString &message) const;
     bool readConfiguredVolumeStartPosition(int32_t &startPosition, QString &errorMessage) const;
     bool readConfiguredPositionLimits(int32_t &minPosition, int32_t &maxPosition) const;
+    void updateDerivedLimitTargetsFromLimits(const QString &configPath,
+                                             qint64 positiveLimit,
+                                             qint64 negativeLimit,
+                                             double volumeTravelCorrectionFactor);
     void requestResetToPosition(int32_t targetPosition, const QString &resetName, int speedRpm);
     int absolutePositionGuardUnits(int fallbackToleranceUnits) const;
     bool isAbsolutePositionUsable(int32_t position, QString &errorMessage, int toleranceUnits, bool rejectSuspiciousZero, bool checkHardwareLimits);
@@ -175,16 +186,24 @@ private:
     void setCurveStartResetInProgress(bool inProgress);
     bool moveMotorToReverseLimitBeforeActuatorRetract();
     bool shouldUseATS26HardcodedControl() const;
-    void executeATS26HardcodedFlowTimeControl();
+    void executeATS26HardcodedFlowTimeControl(qint64 nowMs);
     int curveSpeedCommandIntervalMs() const;
     bool sendCurveMotorSpeedCommand(int32_t motorSpeedMilliRpm);
     void resetCurveSpeedCommandTracking();
     void logCurveSpeedDiagnostic(double displayTargetFlow, double correctedTargetFlow, uint16_t oneSpeedValue, int32_t motorSpeedMilliRpm);
+    int curveUiUpdateIntervalMs() const;
+    void emitCurveUiUpdateIfDue(qint64 nowMs, bool force);
+    void emitCurveFlowUpdateIfDue(qint64 nowMs, bool force);
     double readPefCorrectionFactor() const;
     double readPefCorrectionFactor(int type, int param) const;
+    int readCurvePefTimingMs(const QString &baseKey, int type, int param, int defaultValue, int minValue, int maxValue) const;
+    int readCurvePeakMinCommandWrites(int type, int param) const;
     double applyPefCorrection(double targetFlow) const;
     void resetPefPeakConditioning(int type, int param);
     double estimateCurvePefPeakFlow(int type, int param) const;
+    double estimateCurvePefPeakTime(int type, int param) const;
+    double readCurvePefFixedWindowStartTime(int type, int param, double estimatedPeakTime) const;
+    bool isAts26FixedPefWindowActive() const;
     double applyPefPeakConditioning(double displayTargetFlow);
     void logPefPeakConditioningSummary(const QString &reason);
     void resetCurveTimingStats();

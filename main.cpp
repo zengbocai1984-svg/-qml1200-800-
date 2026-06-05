@@ -61,6 +61,12 @@ int main (int argc, char *argv[])
     // 初始化后台逻辑控制器
     AppController appController;
     WifiManager wifiManager;
+    QObject::connect(&appController, &AppController::simulationStarted, &wifiManager, [&wifiManager]() {
+        wifiManager.setStatusRefreshPaused(true);
+    });
+    QObject::connect(&appController, &AppController::simulationFinished, &wifiManager, [&wifiManager]() {
+        wifiManager.setStatusRefreshPaused(false);
+    });
 
     QQmlApplicationEngine engine;
     

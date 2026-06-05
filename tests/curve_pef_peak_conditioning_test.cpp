@@ -42,7 +42,9 @@ int main()
     ok &= requireContains("AppController.cpp", source, "curve_pef_ramp_ms");
     ok &= requireContains("AppController.cpp", source, "curve_pef_hold_threshold_ratio");
     ok &= requireContains("AppController.cpp", source, "DEFAULT_CURVE_PEF_HOLD_MS = 80");
+    ok &= requireContains("AppController.cpp", source, "MAX_CURVE_PEF_HOLD_MS = 500");
     ok &= requireContains("AppController.cpp", source, "DEFAULT_CURVE_PEF_RAMP_MS = 40");
+    ok &= requireContains("AppController.cpp", source, "MAX_CURVE_PEF_RAMP_MS = 500");
     ok &= requireContains("AppController.cpp", source, "map[\"curvePefHoldMs\"]");
     ok &= requireContains("AppController.cpp", source, "map[\"curvePefRampMs\"]");
     ok &= requireContains("AppController.cpp", source, "paramsMap.contains(\"curvePefHoldMs\")");
