@@ -142,6 +142,7 @@ private:
     double  m_lastPefConditioningTime;
     int     m_curvePefHoldMs;
     int     m_curvePefRampMs;
+    int     m_curvePefFallMs;
     double  m_curvePefHoldThresholdRatio;
     double  m_rawPefMaxFlow;
     double  m_conditionedPefMaxFlow;
@@ -150,6 +151,8 @@ private:
     int     m_curvePeakMinCommandWrites;
     int     m_curvePeakForceWritesRemaining;
     bool    m_curvePeakMinCommandWritesActivated;
+    bool    m_curvePefBypassRampInFixedWindow;
+    bool    m_curvePefHoldAfterRamp;
     qint64  m_lastCurveTimerTickMs;
     int     m_curveTimerSamples;
     qint64  m_curveMaxTimerIntervalMs;
@@ -198,6 +201,8 @@ private:
     double readPefCorrectionFactor(int type, int param) const;
     int readCurvePefTimingMs(const QString &baseKey, int type, int param, int defaultValue, int minValue, int maxValue) const;
     int readCurvePeakMinCommandWrites(int type, int param) const;
+    bool readCurvePefBypassRampInFixedWindow(int type, int param) const;
+    bool readCurvePefHoldAfterRamp(int type, int param) const;
     double applyPefCorrection(double targetFlow) const;
     void resetPefPeakConditioning(int type, int param);
     double estimateCurvePefPeakFlow(int type, int param) const;

@@ -20,6 +20,25 @@ static bool requireContains(const std::string &name, const std::string &content,
     return false;
 }
 
+static bool requireContainsInRange(const std::string &name,
+                                   const std::string &content,
+                                   const std::string &beginNeedle,
+                                   const std::string &endNeedle,
+                                   const std::string &needle)
+{
+    const std::size_t begin = content.find(beginNeedle);
+    const std::size_t end = content.find(endNeedle, begin == std::string::npos ? 0 : begin);
+    if (begin == std::string::npos || end == std::string::npos || end <= begin) {
+        std::cerr << name << " missing range: " << beginNeedle << " -> " << endNeedle << std::endl;
+        return false;
+    }
+    if (content.substr(begin, end - begin).find(needle) != std::string::npos) {
+        return true;
+    }
+    std::cerr << name << " range missing: " << needle << std::endl;
+    return false;
+}
+
 int main()
 {
     const std::string header = readFile("Common/AppController.h");
@@ -36,6 +55,14 @@ int main()
     ok &= requireContains("AppController.cpp", source, "setCurveStartResetInProgress(true);");
     ok &= requireContains("AppController.cpp", source, "setCurveStartResetInProgress(false);");
     ok &= requireContains("AppController.cpp", source, "emit curveStartResetInProgressChanged(inProgress);");
+    ok &= requireContainsInRange("AppController.cpp", source,
+                                 "void AppController::requestResetToPosition",
+                                 "void AppController::onMotorStatusUpdated",
+                                 "setCurveStartResetInProgress(true);");
+    ok &= requireContainsInRange("AppController.cpp", source,
+                                 "void AppController::requestResetToPosition",
+                                 "void AppController::onMotorStatusUpdated",
+                                 "QCoreApplication::processEvents();");
 
     ok &= requireContains("ATS24DetailPage.qml", ats24, "property bool curveStartResetting: appCore ? appCore.curveStartResetInProgress : false");
     ok &= requireContains("ATS26DetailPage.qml", ats26, "property bool curveStartResetting: appCore ? appCore.curveStartResetInProgress : false");
@@ -43,5 +70,8 @@ int main()
     ok &= requireContains("ATS24DetailPage.qml", ats24, "curveStartResetting ? \"复位中\"");
     ok &= requireContains("ATS26DetailPage.qml", ats26, "curveStartResetting ? \"复位中\"");
     ok &= requireContains("C1C13DetailPage.qml", c1c13, "curveStartResetting ? \"复位中\"");
+    ok &= requireContains("ATS24DetailPage.qml", ats24, "enabled: !curveStartResetting");
+    ok &= requireContains("ATS26DetailPage.qml", ats26, "enabled: !curveStartResetting");
+    ok &= requireContains("C1C13DetailPage.qml", c1c13, "enabled: !curveStartResetting");
     return ok ? 0 : 1;
 }

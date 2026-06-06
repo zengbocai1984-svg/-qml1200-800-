@@ -25,7 +25,9 @@ int main()
     const std::string source = readFile("Common/AppController.cpp");
 
     bool ok = true;
-    ok &= requireContains("AppController.cpp", source, "const bool skipRiseLimit = fixedPefWindowActive;");
+    ok &= requireContains("AppController.cpp", source, "readCurvePefBypassRampInFixedWindow");
+    ok &= requireContains("AppController.cpp", source, "const bool defaultValue = !(type == 26 && param == 11);");
+    ok &= requireContains("AppController.cpp", source, "const bool skipRiseLimit = fixedPefWindowActive && m_curvePefBypassRampInFixedWindow;");
     ok &= requireContains("AppController.cpp", source, "if (m_curvePefRampMs > 0 && conditionedFlow > previousPositiveFlow && !skipRiseLimit)");
     return ok ? 0 : 1;
 }

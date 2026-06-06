@@ -850,6 +850,7 @@ Item {
                             MouseArea {
                                 id: resetMouseArea
                                 anchors.fill: parent
+                                enabled: !curveStartResetting
                                 onClicked: {
                                     isRunning = false;
                                     if (appCore) {
@@ -875,7 +876,7 @@ Item {
                                     }
                                 }
                                 Text { 
-                                    text: "复位"
+                                    text: curveStartResetting ? "复位中" : "复位"
                                     color: Theme.textMuted
                                     font.bold: true; font.pixelSize: 18; font.family: Theme.fontFamily 
                                 }
