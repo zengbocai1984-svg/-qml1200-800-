@@ -3,7 +3,9 @@
 
 #include <QObject>
 #include <QString>
+#include <QVector>
 #include <functional>
+#include <cstdint>
 #include "MotorController.h"
 #include "LungFunctionCalculator.h"
 #include "CurveResetPlanner.h"
@@ -153,6 +155,13 @@ private:
     bool    m_curvePeakMinCommandWritesActivated;
     bool    m_curvePefBypassRampInFixedWindow;
     bool    m_curvePefHoldAfterRamp;
+    struct CurvePefSpeedPoint
+    {
+        double timeSeconds;
+        int32_t speedMilliRpm;
+    };
+    QVector<CurvePefSpeedPoint> m_curvePefSpeedTable;
+    bool    m_curvePefSpeedTableEnabled;
     qint64  m_lastCurveTimerTickMs;
     int     m_curveTimerSamples;
     qint64  m_curveMaxTimerIntervalMs;
@@ -162,6 +171,13 @@ private:
     qint64  m_lastCurveSpeedCommandWriteMs;
     qint64  m_curveMaxSpeedCommandIntervalMs;
     int     m_curvePeakWindowCommandWrites;
+    qint64  m_lastCurvePeakActualSpeedDiagMs;
+    int     m_curvePeakActualSpeedSamples;
+    int     m_curvePeakActualSpeedFailures;
+    double  m_curvePeakActualCommandRpmSum;
+    double  m_curvePeakActualRpmSum;
+    double  m_curvePeakActualMaxAbsErrorRpm;
+    qint64  m_curvePeakActualMaxReadMs;
     std::function<void()> m_pendingMotorStartAction;
 
     void autoConnectMotor();
@@ -197,12 +213,19 @@ private:
     int curveUiUpdateIntervalMs() const;
     void emitCurveUiUpdateIfDue(qint64 nowMs, bool force);
     void emitCurveFlowUpdateIfDue(qint64 nowMs, bool force);
+    bool isCurvePeakActualSpeedDiagEnabled() const;
+    void resetCurvePeakActualSpeedDiagnostic();
+    void logCurvePeakActualSpeedDiagnostic(double displayTargetFlow, uint16_t oneSpeedValue, int32_t motorSpeedMilliRpm);
+    void logCurvePeakActualSpeedSummary(const QString &reason);
     double readPefCorrectionFactor() const;
     double readPefCorrectionFactor(int type, int param) const;
     int readCurvePefTimingMs(const QString &baseKey, int type, int param, int defaultValue, int minValue, int maxValue) const;
     int readCurvePeakMinCommandWrites(int type, int param) const;
     bool readCurvePefBypassRampInFixedWindow(int type, int param) const;
     bool readCurvePefHoldAfterRamp(int type, int param) const;
+    bool readCurvePefSpeedTableEnabled(int type, int param) const;
+    QVector<CurvePefSpeedPoint> readCurvePefSpeedTable(int type, int param) const;
+    bool lookupCurvePefSpeedOverrideMilliRpm(int32_t &motorSpeedMilliRpm) const;
     double applyPefCorrection(double targetFlow) const;
     void resetPefPeakConditioning(int type, int param);
     double estimateCurvePefPeakFlow(int type, int param) const;

@@ -30,6 +30,7 @@
 #include <QElapsedTimer>
 #include <QThread>
 #include <QtGlobal>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -58,6 +59,12 @@ const int DEFAULT_MEASURED_FLOW_SAMPLE_INTERVAL_MS = 125;
 const int MIN_MEASURED_FLOW_SAMPLE_INTERVAL_MS = 100;
 const int MAX_MEASURED_FLOW_SAMPLE_INTERVAL_MS = 2000;
 const int MEASURED_FLOW_READ_TIMEOUT_MS = 20;
+const int DEFAULT_CURVE_PEAK_SPEED_DIAG_INTERVAL_MS = 120;
+const int MIN_CURVE_PEAK_SPEED_DIAG_INTERVAL_MS = 80;
+const int MAX_CURVE_PEAK_SPEED_DIAG_INTERVAL_MS = 1000;
+const int DEFAULT_CURVE_PEAK_SPEED_DIAG_TIMEOUT_MS = 12;
+const int MIN_CURVE_PEAK_SPEED_DIAG_TIMEOUT_MS = 5;
+const int MAX_CURVE_PEAK_SPEED_DIAG_TIMEOUT_MS = 20;
 const int DEFAULT_CURVE_PEF_HOLD_MS = 80;
 const int MIN_CURVE_PEF_HOLD_MS = 0;
 const int MAX_CURVE_PEF_HOLD_MS = 500;
@@ -262,6 +269,7 @@ AppController::AppController(QObject *parent)
       m_curvePeakMinCommandWritesActivated(false),
       m_curvePefBypassRampInFixedWindow(true),
       m_curvePefHoldAfterRamp(false),
+      m_curvePefSpeedTableEnabled(false),
       m_lastCurveTimerTickMs(0),
       m_curveTimerSamples(0),
       m_curveMaxTimerIntervalMs(0),
@@ -270,7 +278,14 @@ AppController::AppController(QObject *parent)
       m_curveSpeedCommandFailures(0),
       m_lastCurveSpeedCommandWriteMs(0),
       m_curveMaxSpeedCommandIntervalMs(0),
-      m_curvePeakWindowCommandWrites(0)
+      m_curvePeakWindowCommandWrites(0),
+      m_lastCurvePeakActualSpeedDiagMs(0),
+      m_curvePeakActualSpeedSamples(0),
+      m_curvePeakActualSpeedFailures(0),
+      m_curvePeakActualCommandRpmSum(0.0),
+      m_curvePeakActualRpmSum(0.0),
+      m_curvePeakActualMaxAbsErrorRpm(0.0),
+      m_curvePeakActualMaxReadMs(0)
 {
     m_pefCorrectionFactor = readPefCorrectionFactor();
     m_volumeTravelLinearSlope = readVolumeTravelLinearSlope();
@@ -455,6 +470,7 @@ void AppController::onSimulationTimeout()
         m_currentTargetFlow = 0.0;
         logCurveTimingSummary("finished");
         logPefPeakConditioningSummary("finished");
+        logCurvePeakActualSpeedSummary("finished");
         resetCurveSpeedCommandTracking();
         resetMeasuredFlowTracking();
         emitCurveUiUpdateIfDue(now, true);
@@ -510,6 +526,7 @@ void AppController::onSimulationTimeout()
             emitCurveFlowUpdateIfDue(now, false);
         }
         logCurveSpeedDiagnostic(conditionedDisplayFlow, correctedTargetFlow, oneSpeedValue, motorSpeedMilliRpm);
+        logCurvePeakActualSpeedDiagnostic(conditionedDisplayFlow, oneSpeedValue, motorSpeedMilliRpm);
     } else {
         m_currentMeasuredFlow = conditionedDisplayFlow;
         emitCurveFlowUpdateIfDue(now, false);
@@ -532,6 +549,7 @@ void AppController::stopMotor()
     stopMeasuredFlowSampling();
     logCurveTimingSummary("stopped");
     logPefPeakConditioningSummary("stopped");
+    logCurvePeakActualSpeedSummary("stopped");
     if (m_motorController) {
         m_motorController->setMotorSpeed(0);
         m_motorController->disableMotor();
@@ -2185,7 +2203,8 @@ void AppController::executeATS26HardcodedFlowTimeControl(qint64 nowMs)
         oneSpeedValue = 543;
     }
 
-    const int32_t motorSpeedMilliRpm = calculateCurveMotorSpeedMilliRpmCommand(correctedTargetFlow, oneSpeedValue);
+    int32_t motorSpeedMilliRpm = calculateCurveMotorSpeedMilliRpmCommand(correctedTargetFlow, oneSpeedValue);
+    const bool speedTableOverride = lookupCurvePefSpeedOverrideMilliRpm(motorSpeedMilliRpm);
 
     sendCurveMotorSpeedCommand(motorSpeedMilliRpm);
     const bool actualSpeedSamplingActive = m_measuredFlowTimer && m_measuredFlowTimer->isActive();
@@ -2195,6 +2214,13 @@ void AppController::executeATS26HardcodedFlowTimeControl(qint64 nowMs)
     }
     if (m_motorController) {
         logCurveSpeedDiagnostic(conditionedDisplayFlow, correctedTargetFlow, oneSpeedValue, motorSpeedMilliRpm);
+        logCurvePeakActualSpeedDiagnostic(conditionedDisplayFlow, oneSpeedValue, motorSpeedMilliRpm);
+        if (speedTableOverride && m_curveSpeedDiagSamples <= 2) {
+            qDebug() << "Curve PEF speed table override active:"
+                     << "type" << m_currentSimType
+                     << "curve" << curveIndex
+                     << "points" << m_curvePefSpeedTable.size();
+        }
     }
 
     m_currentTargetFlow = conditionedDisplayFlow;
@@ -2306,6 +2332,130 @@ void AppController::emitCurveFlowUpdateIfDue(qint64 nowMs, bool force)
     }
 }
 
+bool AppController::isCurvePeakActualSpeedDiagEnabled() const
+{
+    QString configured = getConfigItem("/config.ini",
+                                       "Calibration",
+                                       QStringLiteral("curve_peak_speed_diag_enabled_%1_%2")
+                                           .arg(m_currentSimType)
+                                           .arg(m_currentWaveIndex + 1)).trimmed().toLower();
+    if (configured.isEmpty()) {
+        configured = getConfigItem("/config.ini", "Calibration", "curve_peak_speed_diag_enabled").trimmed().toLower();
+    }
+    return configured == QStringLiteral("true") || configured == QStringLiteral("1")
+            || configured == QStringLiteral("yes") || configured == QStringLiteral("on");
+}
+
+void AppController::resetCurvePeakActualSpeedDiagnostic()
+{
+    m_lastCurvePeakActualSpeedDiagMs = 0;
+    m_curvePeakActualSpeedSamples = 0;
+    m_curvePeakActualSpeedFailures = 0;
+    m_curvePeakActualCommandRpmSum = 0.0;
+    m_curvePeakActualRpmSum = 0.0;
+    m_curvePeakActualMaxAbsErrorRpm = 0.0;
+    m_curvePeakActualMaxReadMs = 0;
+}
+
+void AppController::logCurvePeakActualSpeedDiagnostic(double displayTargetFlow, uint16_t oneSpeedValue, int32_t motorSpeedMilliRpm)
+{
+    if (!isCurvePeakActualSpeedDiagEnabled()) {
+        return;
+    }
+    if (!m_motorController || !m_motorController->isConnected() || oneSpeedValue == 0) {
+        return;
+    }
+    if (m_curvePefPeakFlow <= 0.0
+            || displayTargetFlow < m_curvePefPeakFlow * m_curvePefHoldThresholdRatio) {
+        return;
+    }
+
+    bool intervalOk = false;
+    const int configuredInterval = getConfigItem("/config.ini", "Calibration", "curve_peak_speed_diag_interval_ms").toInt(&intervalOk);
+    const int intervalMs = qBound(MIN_CURVE_PEAK_SPEED_DIAG_INTERVAL_MS,
+                                  (intervalOk && configuredInterval > 0) ? configuredInterval : DEFAULT_CURVE_PEAK_SPEED_DIAG_INTERVAL_MS,
+                                  MAX_CURVE_PEAK_SPEED_DIAG_INTERVAL_MS);
+
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (m_lastCurvePeakActualSpeedDiagMs > 0 && (nowMs - m_lastCurvePeakActualSpeedDiagMs) < intervalMs) {
+        return;
+    }
+    m_lastCurvePeakActualSpeedDiagMs = nowMs;
+
+    bool timeoutOk = false;
+    const int configuredTimeout = getConfigItem("/config.ini", "Calibration", "curve_peak_speed_diag_timeout_ms").toInt(&timeoutOk);
+    const int timeoutMs = qBound(MIN_CURVE_PEAK_SPEED_DIAG_TIMEOUT_MS,
+                                 (timeoutOk && configuredTimeout > 0) ? configuredTimeout : DEFAULT_CURVE_PEAK_SPEED_DIAG_TIMEOUT_MS,
+                                 MAX_CURVE_PEAK_SPEED_DIAG_TIMEOUT_MS);
+
+    bool speedOk = false;
+    const qint64 readStartMs = QDateTime::currentMSecsSinceEpoch();
+    const double actualRpm = m_motorController->getCurrentHighPrecisionSpeedRpmFast(timeoutMs, &speedOk);
+    const qint64 readMs = QDateTime::currentMSecsSinceEpoch() - readStartMs;
+    m_curvePeakActualMaxReadMs = qMax(m_curvePeakActualMaxReadMs, readMs);
+
+    const double commandRpm = static_cast<double>(motorSpeedMilliRpm) / 1000.0;
+    if (!speedOk) {
+        ++m_curvePeakActualSpeedFailures;
+        qDebug().noquote()
+            << QString("CurvePeakActualSpeedDiag sample=%1 type=%2 curve=%3 t=%4s commandRpm=%5 readOk=false readMs=%6")
+                   .arg(m_curvePeakActualSpeedSamples + m_curvePeakActualSpeedFailures)
+                   .arg(m_currentSimType)
+                   .arg(m_currentWaveIndex + 1)
+                   .arg(m_currentTime, 0, 'f', 3)
+                   .arg(commandRpm, 0, 'f', 3)
+                   .arg(readMs);
+        return;
+    }
+
+    const double actualFlow = (-actualRpm / static_cast<double>(oneSpeedValue)) * m_volumeTravelLinearSlope;
+    const double errorRpm = actualRpm - commandRpm;
+    ++m_curvePeakActualSpeedSamples;
+    m_curvePeakActualCommandRpmSum += commandRpm;
+    m_curvePeakActualRpmSum += actualRpm;
+    m_curvePeakActualMaxAbsErrorRpm = qMax(m_curvePeakActualMaxAbsErrorRpm, std::abs(errorRpm));
+
+    qDebug().noquote()
+        << QString("CurvePeakActualSpeedDiag sample=%1 type=%2 curve=%3 t=%4s targetFlow=%5L/s commandRpm=%6 actualRpm=%7 actualFlow=%8L/s errorRpm=%9 readMs=%10")
+               .arg(m_curvePeakActualSpeedSamples + m_curvePeakActualSpeedFailures)
+               .arg(m_currentSimType)
+               .arg(m_currentWaveIndex + 1)
+               .arg(m_currentTime, 0, 'f', 3)
+               .arg(displayTargetFlow, 0, 'f', 3)
+               .arg(commandRpm, 0, 'f', 3)
+               .arg(actualRpm, 0, 'f', 3)
+               .arg(actualFlow, 0, 'f', 3)
+               .arg(errorRpm, 0, 'f', 3)
+               .arg(readMs);
+}
+
+void AppController::logCurvePeakActualSpeedSummary(const QString &reason)
+{
+    if (m_curvePeakActualSpeedSamples <= 0 && m_curvePeakActualSpeedFailures <= 0) {
+        return;
+    }
+
+    const double avgCommandRpm = m_curvePeakActualSpeedSamples > 0
+                                     ? m_curvePeakActualCommandRpmSum / static_cast<double>(m_curvePeakActualSpeedSamples)
+                                     : 0.0;
+    const double avgActualRpm = m_curvePeakActualSpeedSamples > 0
+                                    ? m_curvePeakActualRpmSum / static_cast<double>(m_curvePeakActualSpeedSamples)
+                                    : 0.0;
+    const double avgErrorRpm = avgActualRpm - avgCommandRpm;
+    qDebug().noquote()
+        << QString("CurvePeakActualSpeedSummary reason=%1 type=%2 curve=%3 samples=%4 failures=%5 avgCommandRpm=%6 avgActualRpm=%7 avgErrorRpm=%8 maxAbsErrorRpm=%9 maxReadMs=%10")
+               .arg(reason)
+               .arg(m_currentSimType)
+               .arg(m_currentWaveIndex + 1)
+               .arg(m_curvePeakActualSpeedSamples)
+               .arg(m_curvePeakActualSpeedFailures)
+               .arg(avgCommandRpm, 0, 'f', 3)
+               .arg(avgActualRpm, 0, 'f', 3)
+               .arg(avgErrorRpm, 0, 'f', 3)
+               .arg(m_curvePeakActualMaxAbsErrorRpm, 0, 'f', 3)
+               .arg(m_curvePeakActualMaxReadMs);
+}
+
 double AppController::readPefCorrectionFactor() const
 {
     bool ok = false;
@@ -2393,6 +2543,96 @@ bool AppController::readCurvePefHoldAfterRamp(int type, int param) const
     return false;
 }
 
+bool AppController::readCurvePefSpeedTableEnabled(int type, int param) const
+{
+    QString configuredValue = getConfigItem("/config.ini",
+                                            "Calibration",
+                                            QStringLiteral("curve_pef_speed_table_enabled_%1_%2").arg(type).arg(param)).trimmed().toLower();
+    if (configuredValue.isEmpty()) {
+        configuredValue = getConfigItem("/config.ini", "Calibration", "curve_pef_speed_table_enabled").trimmed().toLower();
+    }
+    if (configuredValue == QStringLiteral("true") || configuredValue == QStringLiteral("1")
+            || configuredValue == QStringLiteral("yes") || configuredValue == QStringLiteral("on")) {
+        return true;
+    }
+    if (configuredValue == QStringLiteral("false") || configuredValue == QStringLiteral("0")
+            || configuredValue == QStringLiteral("no") || configuredValue == QStringLiteral("off")) {
+        return false;
+    }
+    return false;
+}
+
+QVector<AppController::CurvePefSpeedPoint> AppController::readCurvePefSpeedTable(int type, int param) const
+{
+    QString configuredValue = getConfigItem("/config.ini",
+                                            "Calibration",
+                                            QStringLiteral("curve_pef_speed_table_%1_%2").arg(type).arg(param)).trimmed();
+    if (configuredValue.isEmpty()) {
+        configuredValue = getConfigItem("/config.ini", "Calibration", "curve_pef_speed_table").trimmed();
+    }
+
+    configuredValue.replace(';', ',');
+    QVector<CurvePefSpeedPoint> points;
+    const QStringList entries = configuredValue.split(',', QString::SkipEmptyParts);
+    for (const QString &entry : entries) {
+        const QStringList parts = entry.trimmed().split(':');
+        if (parts.size() != 2) {
+            continue;
+        }
+
+        bool timeOk = false;
+        bool speedOk = false;
+        const double timeSeconds = parts.at(0).trimmed().toDouble(&timeOk);
+        const double speedRpm = parts.at(1).trimmed().toDouble(&speedOk);
+        if (!timeOk || !speedOk || !std::isfinite(timeSeconds) || !std::isfinite(speedRpm) || timeSeconds < 0.0) {
+            continue;
+        }
+
+        const qint64 rawMilliRpm = static_cast<qint64>(std::llround(speedRpm * 1000.0));
+        points.append({timeSeconds, static_cast<int32_t>(qBound<qint64>(-9000000LL, rawMilliRpm, 9000000LL))});
+    }
+
+    std::sort(points.begin(), points.end(), [](const CurvePefSpeedPoint &left, const CurvePefSpeedPoint &right) {
+        return left.timeSeconds < right.timeSeconds;
+    });
+    return points;
+}
+
+bool AppController::lookupCurvePefSpeedOverrideMilliRpm(int32_t &motorSpeedMilliRpm) const
+{
+    if (!m_curvePefSpeedTableEnabled || m_curvePefSpeedTable.isEmpty()) {
+        return false;
+    }
+
+    if (m_currentTime < m_curvePefSpeedTable.first().timeSeconds
+            || m_currentTime > m_curvePefSpeedTable.last().timeSeconds) {
+        return false;
+    }
+
+    if (m_curvePefSpeedTable.size() == 1 || m_currentTime <= m_curvePefSpeedTable.first().timeSeconds) {
+        motorSpeedMilliRpm = m_curvePefSpeedTable.first().speedMilliRpm;
+        return true;
+    }
+
+    for (int i = 1; i < m_curvePefSpeedTable.size(); ++i) {
+        const CurvePefSpeedPoint &previous = m_curvePefSpeedTable.at(i - 1);
+        const CurvePefSpeedPoint &next = m_curvePefSpeedTable.at(i);
+        if (m_currentTime <= next.timeSeconds) {
+            const double span = next.timeSeconds - previous.timeSeconds;
+            const double ratio = (span > 0.0) ? (m_currentTime - previous.timeSeconds) / span : 0.0;
+            const double interpolated = static_cast<double>(previous.speedMilliRpm)
+                                        + (static_cast<double>(next.speedMilliRpm - previous.speedMilliRpm) * ratio);
+            motorSpeedMilliRpm = static_cast<int32_t>(qBound<qint64>(-9000000LL,
+                                                                     static_cast<qint64>(std::llround(interpolated)),
+                                                                     9000000LL));
+            return true;
+        }
+    }
+
+    motorSpeedMilliRpm = m_curvePefSpeedTable.last().speedMilliRpm;
+    return true;
+}
+
 double AppController::applyPefCorrection(double targetFlow) const
 {
     if (targetFlow <= 0.0) {
@@ -2432,6 +2672,8 @@ void AppController::resetPefPeakConditioning(int type, int param)
     m_curvePeakMinCommandWrites = readCurvePeakMinCommandWrites(type, param);
     m_curvePefBypassRampInFixedWindow = readCurvePefBypassRampInFixedWindow(type, param);
     m_curvePefHoldAfterRamp = readCurvePefHoldAfterRamp(type, param);
+    m_curvePefSpeedTable = readCurvePefSpeedTable(type, param);
+    m_curvePefSpeedTableEnabled = readCurvePefSpeedTableEnabled(type, param) && !m_curvePefSpeedTable.isEmpty();
     m_curvePefPeakFlow = estimateCurvePefPeakFlow(type, param);
     m_curvePefFixedWindowStartTime = readCurvePefFixedWindowStartTime(type, param, estimateCurvePefPeakTime(type, param));
     m_conditionedTargetFlow = 0.0;
@@ -2456,6 +2698,8 @@ void AppController::resetPefPeakConditioning(int type, int param)
              << "minPeakWrites" << m_curvePeakMinCommandWrites
              << "bypassRamp" << m_curvePefBypassRampInFixedWindow
              << "holdAfterRamp" << m_curvePefHoldAfterRamp
+             << "speedTable" << m_curvePefSpeedTableEnabled
+             << "speedPoints" << m_curvePefSpeedTable.size()
              << "threshold" << m_curvePefHoldThresholdRatio;
 }
 
@@ -2687,6 +2931,7 @@ void AppController::resetCurveTimingStats()
     m_lastCurveSpeedCommandWriteMs = 0;
     m_curveMaxSpeedCommandIntervalMs = 0;
     m_curvePeakWindowCommandWrites = 0;
+    resetCurvePeakActualSpeedDiagnostic();
 }
 
 void AppController::updateCurveTimingStats(bool speedCommandAttempted, bool speedCommandSent, bool speedCommandOk)
