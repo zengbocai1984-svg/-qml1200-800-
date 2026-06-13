@@ -19,14 +19,53 @@ Rectangle {
 
     property bool isShifted: false
     property bool isSymbols: false
+    property bool numericOnly: false
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 12
         spacing: 10
 
+        GridLayout {
+            visible: root.numericOnly
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            columns: 3
+            rowSpacing: 10
+            columnSpacing: 10
+
+            Repeater {
+                model: ["1", "2", "3",
+                        "4", "5", "6",
+                        "7", "8", "9",
+                        ".", "0", "Back",
+                        "DONE", "HIDE"]
+                delegate: KeyButton {
+                    text: modelData === "Back" ? "删除"
+                          : modelData === "DONE" ? "完成"
+                          : modelData === "HIDE" ? "收起"
+                          : modelData
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: modelData === "DONE" || modelData === "HIDE" ? 48 : 54
+                    color: modelData === "DONE" ? Theme.primaryColor : "#3D4859"
+                    onClicked: {
+                        if (modelData === "Back") {
+                            root.backspaceClicked()
+                        } else if (modelData === "DONE") {
+                            root.doneClicked()
+                        } else if (modelData === "HIDE") {
+                            root.hideClicked()
+                        } else {
+                            root.keyClicked(modelData)
+                        }
+                    }
+                }
+            }
+        }
+
         // Row 1: Numbers
         RowLayout {
+            visible: !root.numericOnly
             spacing: 8
             Layout.fillWidth: true
             Repeater {
@@ -41,10 +80,11 @@ Rectangle {
 
         // Row 2: QWERTY 1
         RowLayout {
+            visible: !root.numericOnly
             spacing: 8
             Layout.fillWidth: true
             Repeater {
-                model: isSymbols ? ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"] : ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
+                model: isSymbols ? ["_", "\\", "|", "~", "<", ">", "`", "+", "*", "#"] : ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
                 delegate: KeyButton {
                     text: root.isShifted ? (isSymbols ? modelData : modelData.toUpperCase()) : modelData
                     Layout.fillWidth: true
@@ -55,6 +95,7 @@ Rectangle {
 
         // Row 3: ASDF... (9 keys)
         RowLayout {
+            visible: !root.numericOnly
             spacing: 8
             Layout.fillWidth: true
             Item { Layout.preferredWidth: 20 } // Padding to stagger row
@@ -71,13 +112,14 @@ Rectangle {
 
         // Row 4: Shift + ZXCVBNM + Backspace (7 letters)
         RowLayout {
+            visible: !root.numericOnly
             spacing: 8
             Layout.fillWidth: true
             
             KeyButton {
                 Layout.preferredWidth: 120
                 Layout.fillWidth: false
-                text: "⇧"
+                text: "大写"
                 color: root.isShifted ? Theme.primaryColor : "#3D4859"
                 onClicked: root.isShifted = !root.isShifted
             }
@@ -94,20 +136,21 @@ Rectangle {
             KeyButton {
                 Layout.preferredWidth: 120
                 Layout.fillWidth: false
-                text: "⌫"
+                text: "删除"
                 onClicked: root.backspaceClicked()
             }
         }
 
         // Row 5: Symbols + Space + Done + Hide
         RowLayout {
+            visible: !root.numericOnly
             spacing: 8
             Layout.fillWidth: true
 
             KeyButton {
                 Layout.preferredWidth: 110
                 Layout.fillWidth: false
-                text: isSymbols ? "ABC" : "?123"
+                text: isSymbols ? "ABC" : "符号"
                 onClicked: {
                     root.isSymbols = !root.isSymbols
                     root.isShifted = false
@@ -117,14 +160,14 @@ Rectangle {
             KeyButton {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 300
-                text: "Space"
+                text: "空格"
                 onClicked: root.keyClicked(" ")
             }
 
             KeyButton {
                 Layout.preferredWidth: 140
                 Layout.fillWidth: false
-                text: "DONE"
+                text: "完成"
                 color: Theme.primaryColor
                 onClicked: root.doneClicked()
             }
@@ -132,7 +175,7 @@ Rectangle {
             KeyButton {
                 Layout.preferredWidth: 90
                 Layout.fillWidth: false
-                text: "▽"
+                text: "收起"
                 onClicked: root.hideClicked()
             }
         }

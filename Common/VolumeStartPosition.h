@@ -5,7 +5,13 @@
 #include <cmath>
 #include <cstdint>
 
-static const double SAFE_VOLUME_START_LIMIT_MARGIN_MM = 30.0;
+static const double SAFE_VOLUME_START_LIMIT_MARGIN_MM = 0.0;
+
+inline int volumeExhaleDirectionFromLimits(int32_t positiveLimit,
+                                           int32_t negativeLimit)
+{
+    return negativeLimit >= positiveLimit ? 1 : -1;
+}
 
 inline int32_t clampVolumeStartPositionToLimitGuard(int32_t requestedStart,
                                                     int32_t negativeLimit,
@@ -23,9 +29,9 @@ inline int32_t clampVolumeStartPositionToLimitGuard(int32_t requestedStart,
         return requestedStart;
     }
 
-    const int direction = positiveLimit >= negativeLimit ? 1 : -1;
+    const int direction = volumeExhaleDirectionFromLimits(positiveLimit, negativeLimit);
     const int64_t guardUnits = static_cast<int64_t>(std::llround(guardMm * encoderUnitsPerMm * travelCorrectionFactor));
-    const int64_t guardedStart = static_cast<int64_t>(negativeLimit) + static_cast<int64_t>(direction) * guardUnits;
+    const int64_t guardedStart = static_cast<int64_t>(positiveLimit) + static_cast<int64_t>(direction) * guardUnits;
     int64_t adjusted = requestedStart;
 
     if ((direction > 0 && adjusted < guardedStart) ||

@@ -63,9 +63,9 @@ int main()
     ok &= requireContains("AppController.cpp", appSource, "return DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR;");
     ok &= requireNotContains("AppController.cpp", appSource, "const double globalFactor = getConfigItem(\"/config.ini\", \"Calibration\", \"volume_travel_correction_factor\")");
 
-    ok &= requireContains("ATS24DetailPage.qml", ats24, "property var calibrationPoints: [1.0, 2.0, 3.0, 5.0, 6.0, 8.0]");
-    ok &= requireContains("ATS26DetailPage.qml", ats26, "property var calibrationPoints: [1.0, 2.0, 3.0, 5.0, 6.0, 8.0]");
-    ok &= requireContains("C1C13DetailPage.qml", c1c13, "property var calibrationPoints: [1.0, 2.0, 3.0, 5.0, 6.0, 8.0]");
+    ok &= requireContains("ATS24DetailPage.qml", ats24, "property var calibrationPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]");
+    ok &= requireContains("ATS26DetailPage.qml", ats26, "property var calibrationPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]");
+    ok &= requireContains("C1C13DetailPage.qml", c1c13, "property var calibrationPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]");
 
     ok &= requireCountAtLeast("ATS24DetailPage.qml", ats24, "\"修正系数\"", 1);
     ok &= requireCountAtLeast("ATS26DetailPage.qml", ats26, "\"修正系数\"", 1);

@@ -40,7 +40,13 @@ int main()
     ok &= requireContains("AppController.cpp", source, "\"reset_pos\"");
     ok &= requireContains("AppController.cpp", source, "\"curve_reset_pos\"");
     ok &= requireContains("AppController.cpp", source, "\"volume_start_pos\"");
+    ok &= requireContains("AppController.cpp", source, "\"volume_start_forward_offset_mm\"");
+    ok &= requireContains("AppController.cpp", source, "softwareLimitsChanged");
+    ok &= requireContains("AppController.cpp", source, "readPreferredPositionLimitPair(preferredPositiveLimit, preferredNegativeLimit)");
+    ok &= requireContains("AppController.cpp", source, "readVolumeStartLimitMarginMm(configPath)");
     ok &= requireContains("CalibrationPage.qml", calibrationPage, "loadCalibrationParams()");
+    ok &= requireContains("CalibrationPage.qml", calibrationPage, "saveNow === undefined || saveNow");
+    ok &= requireContains("CalibrationPage.qml", calibrationPage, "label: \"容积复位前移\"");
     ok &= requireNotContains("AppController.cpp", source, "657914279");
     ok &= requireNotContains("AppController.cpp", source, "657395337");
     ok &= requireNotContains("AppController.cpp", source, "657654808");

@@ -40,7 +40,8 @@ int main()
     ok &= requireNotContains("CalibrationPage.qml", calibrationPage, "label: \"位置校正 Kp\"");
     ok &= requireNotContains("CalibrationPage.qml", calibrationPage, "label: \"最大补偿量\"");
     ok &= requireNotContains("CalibrationPage.qml", calibrationPage, "label: \"位置读取间隔\"");
-    ok &= requireContains("CalibrationPage.qml", calibrationPage, "label: \"PEF保持时间\"");
+    ok &= requireNotContains("CalibrationPage.qml", calibrationPage, "label: \"ATS26-11 PEF保持时间\"");
+    ok &= requireNotContains("CalibrationPage.qml", calibrationPage, "label: \"ATS26-11 PEF上升时间\"");
     ok &= requireContains("CalibrationPage.qml", calibrationPage, "label: \"正向软件限位\"");
     ok &= requireContains("CalibrationPage.qml", calibrationPage, "label: \"前进限位编码\"");
     return ok ? 0 : 1;

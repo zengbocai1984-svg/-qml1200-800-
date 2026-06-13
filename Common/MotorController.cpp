@@ -1,17 +1,46 @@
 ﻿#include "MotorController.h"
 #include "CurveSpeedCalibration.h"
+#include "CurveMotorCommand.h"
 #include <QElapsedTimer>
 #include <QSignalBlocker>
+#include <limits>
 
 namespace
 {
-bool readMotorConfiguredPositionLimits (int32_t &minPosition, int32_t &maxPosition)
+bool isMotorInt32Position (qint64 position)
+{
+    return position >= std::numeric_limits<int32_t>::min ()
+            && position <= std::numeric_limits<int32_t>::max ();
+}
+
+bool readMotorLimitPair (const QString &positiveKey,
+                         const QString &negativeKey,
+                         qint64 &positiveLimit,
+                         qint64 &negativeLimit)
 {
     bool posOk = false;
     bool negOk = false;
-    const qint64 positiveLimit = getConfigItem ("/config.ini", "Calibration", "pos_limit").toLongLong (&posOk);
-    const qint64 negativeLimit = getConfigItem ("/config.ini", "Calibration", "neg_limit").toLongLong (&negOk);
-    if (!posOk || !negOk)
+    positiveLimit = getConfigItem ("/config.ini", "Calibration", positiveKey).toLongLong (&posOk);
+    negativeLimit = getConfigItem ("/config.ini", "Calibration", negativeKey).toLongLong (&negOk);
+    return posOk
+            && negOk
+            && positiveLimit != negativeLimit
+            && isMotorInt32Position (positiveLimit)
+            && isMotorInt32Position (negativeLimit);
+}
+
+bool readMotorConfiguredPositionLimits (int32_t &minPosition, int32_t &maxPosition)
+{
+    qint64 positiveLimit = 0;
+    qint64 negativeLimit = 0;
+    if (!readMotorLimitPair (QStringLiteral ("soft_pos_limit"),
+                             QStringLiteral ("soft_neg_limit"),
+                             positiveLimit,
+                             negativeLimit)
+            && !readMotorLimitPair (QStringLiteral ("pos_limit"),
+                                    QStringLiteral ("neg_limit"),
+                                    positiveLimit,
+                                    negativeLimit))
     {
         return false;
     }
@@ -34,16 +63,22 @@ void readMotorSafePositionRange (int32_t &minPosition, int32_t &maxPosition)
 
 int32_t readMotorMiddlePosition ()
 {
-    bool resetOk = false;
-    const qint64 resetPosition = getConfigItem ("/config.ini", "Calibration", "reset_pos").toLongLong (&resetOk);
-    if (resetOk)
-    {
-        return static_cast<int32_t> (resetPosition);
-    }
-
     int32_t minPosition = 0;
     int32_t maxPosition = 0;
-    if (readMotorConfiguredPositionLimits (minPosition, maxPosition))
+    const bool hasLimits = readMotorConfiguredPositionLimits (minPosition, maxPosition);
+
+    bool resetOk = false;
+    const qint64 resetPosition = getConfigItem ("/config.ini", "Calibration", "reset_pos").toLongLong (&resetOk);
+    if (resetOk && isMotorInt32Position (resetPosition))
+    {
+        const int32_t intResetPosition = static_cast<int32_t> (resetPosition);
+        if (!hasLimits || (intResetPosition >= minPosition && intResetPosition <= maxPosition))
+        {
+            return intResetPosition;
+        }
+    }
+
+    if (hasLimits)
     {
         return static_cast<int32_t> ((static_cast<qint64> (minPosition) + static_cast<qint64> (maxPosition)) / 2);
     }
@@ -2050,6 +2085,57 @@ bool MotorController::configureDriveSoftwareLimits (int32_t positiveLimit, int32
     return result;
 }
 
+bool MotorController::configureDriveSpeedDynamics (int accelMs, int decelMs)
+{
+    if (!isConnected ())
+    {
+        cout << "驱动器速度加减速参数下发失败: 串口未连接";
+        return false;
+    }
+
+    const uint16_t accelValue = static_cast<uint16_t> (qBound (0, accelMs, 65535));
+    const uint16_t decelValue = static_cast<uint16_t> (qBound (0, decelMs, 65535));
+
+    QString accelError;
+    QString decelError;
+    const bool accelOk = writeRegister16Checked (0x06, 0x05, accelValue, &accelError);
+    const bool decelOk = writeRegister16Checked (0x06, 0x06, decelValue, &decelError);
+
+    const QByteArray accelData = readMotorStatus (0x06, 0x05, 1, 300);
+    const QByteArray decelData = readMotorStatus (0x06, 0x06, 1, 300);
+    bool accelReadOk = false;
+    bool decelReadOk = false;
+    uint16_t readAccel = 0;
+    uint16_t readDecel = 0;
+    if (accelData.size () >= 2)
+    {
+        readAccel = (static_cast<uint16_t> (static_cast<uint8_t> (accelData.at (0))) << 8)
+                    | static_cast<uint8_t> (accelData.at (1));
+        accelReadOk = true;
+    }
+    if (decelData.size () >= 2)
+    {
+        readDecel = (static_cast<uint16_t> (static_cast<uint8_t> (decelData.at (0))) << 8)
+                    | static_cast<uint8_t> (decelData.at (1));
+        decelReadOk = true;
+    }
+
+    const bool result = accelOk && decelOk
+                        && accelReadOk && decelReadOk
+                        && readAccel == accelValue
+                        && readDecel == decelValue;
+    cout << "驱动器速度加减速参数配置:"
+         << "H06.05加速=" << accelOk << accelValue
+         << "H06.06减速=" << decelOk << decelValue
+         << "回读H06.05=" << (accelReadOk ? QString::number (readAccel) : QString ("读取失败"))
+         << "回读H06.06=" << (decelReadOk ? QString::number (readDecel) : QString ("读取失败"))
+         << "加速错误=" << accelError
+         << "减速错误=" << decelError
+         << "结果=" << result;
+
+    return result;
+}
+
 bool MotorController::configureMultiPositionReference (int32_t pulsesPerMotorRev)
 {
     // H05.00=2: 主位置指令来源切到多段位置指令；H05.02: 每转位置指令数。
@@ -2381,7 +2467,9 @@ bool MotorController::setMotorSpeed (int16_t speed)
 
 bool MotorController::setMotorSpeedMilliRpm (int32_t milliRpm)
 {
-    const int32_t boundedMilliRpm = qBound (-9000000, milliRpm, 9000000);
+    const int32_t boundedMilliRpm = qBound (-CURVE_MOTOR_SPEED_COMMAND_MAX_MILLI_RPM,
+                                            milliRpm,
+                                            CURVE_MOTOR_SPEED_COMMAND_MAX_MILLI_RPM);
     bool result = writeRegister32LowWordFirst (0x31, 0x09, boundedMilliRpm, MOTOR_DELAY);
     if (result)
     {

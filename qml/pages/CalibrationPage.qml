@@ -16,15 +16,17 @@ Item {
         maxCorrection: 0.5,
         positionReadInterval: 5,
         smoothingCritical: 0.30,
-        curvePefHoldMs: 80,
-        curvePefRampMs: 40,
         volumeTravelCorrectionFactor: 1.0000,
         volumeTravelLinearSlope: 1.0000,
         volumeTravelLinearOffsetMm: 0.00,
+        volumeStartForwardOffsetMm: 20.0,
+        curveResetInhaleOffsetMm: 20.0,
         positiveLimitPosition: 0,
         negativeLimitPosition: 0,
         softwarePositiveLimitPosition: 0,
-        softwareNegativeLimitPosition: 0
+        softwareNegativeLimitPosition: 0,
+        driveSpeedAccelMs: 200,
+        driveSpeedDecelMs: 200
     })
 
     property int motorSpeed: 300
@@ -72,7 +74,7 @@ Item {
         }
         nextParams[name] = value
         params = nextParams
-        if (saveNow) {
+        if (saveNow === undefined || saveNow) {
             appCore.saveCalibrationParams(params)
             loadCalibrationParams()
         }
@@ -183,7 +185,7 @@ Item {
                             color: (motorStatus.posLimit || motorStatus.negLimit) ? "#FF4D4D" : "#2DCE89"
                             Text {
                                 anchors.centerIn: parent
-                                text: (motorStatus.posLimit || motorStatus.negLimit) ? "⚠ 限位触发" : "✓ 状态正常"
+                                text: (motorStatus.posLimit || motorStatus.negLimit) ? "限位触发" : "状态正常"
                                 color: "white"; font.bold: true; font.pixelSize: 12
                             }
                         }
@@ -213,18 +215,6 @@ Item {
                     columnSpacing: 12
 
                     ParamInput {
-                        label: "PEF保持时间"
-                        value: params.curvePefHoldMs
-                        unit: "ms"
-                        onEdited: setCalibrationParam("curvePefHoldMs", Math.round(newVal), true)
-                    }
-                    ParamInput {
-                        label: "PEF上升时间"
-                        value: params.curvePefRampMs
-                        unit: "ms"
-                        onEdited: setCalibrationParam("curvePefRampMs", Math.round(newVal), true)
-                    }
-                    ParamInput {
                         label: "正向软件限位"
                         value: params.softwarePositiveLimitPosition
                         unit: "绝对值"
@@ -240,12 +230,14 @@ Item {
                         label: "容积行程修正"
                         value: params.volumeTravelCorrectionFactor.toFixed(4)
                         unit: "倍"
+                        allowSign: false
                         onEdited: setCalibrationParam("volumeTravelCorrectionFactor", newVal)
                     }
                     ParamInput {
                         label: "行程线性斜率"
                         value: params.volumeTravelLinearSlope.toFixed(4)
                         unit: ""
+                        allowSign: false
                         onEdited: setCalibrationParam("volumeTravelLinearSlope", newVal)
                     }
                     ParamInput {
@@ -253,6 +245,19 @@ Item {
                         value: params.volumeTravelLinearOffsetMm.toFixed(2)
                         unit: "mm"
                         onEdited: setCalibrationParam("volumeTravelLinearOffsetMm", newVal)
+                    }
+                    ParamInput {
+                        label: "容积复位前移"
+                        value: params.volumeStartForwardOffsetMm.toFixed(1)
+                        unit: "mm"
+                        onEdited: setCalibrationParam("volumeStartForwardOffsetMm", newVal)
+                    }
+                    ParamInput {
+                        label: "曲线复位前移"
+                        value: params.curveResetInhaleOffsetMm.toFixed(1)
+                        unit: "mm"
+                        allowSign: false
+                        onEdited: setCalibrationParam("curveResetInhaleOffsetMm", newVal)
                     }
                     ParamInput {
                         label: "前进限位编码"
@@ -265,6 +270,43 @@ Item {
                         value: params.negativeLimitPosition
                         unit: "绝对值"
                         onEdited: setCalibrationParam("negativeLimitPosition", Math.round(newVal), true)
+                    }
+                    ParamInput {
+                        label: "速度加速时间"
+                        value: params.driveSpeedAccelMs
+                        unit: "ms"
+                        allowSign: false
+                        onEdited: setCalibrationParam("driveSpeedAccelMs", Math.round(newVal), true)
+                    }
+                    ParamInput {
+                        label: "速度减速时间"
+                        value: params.driveSpeedDecelMs
+                        unit: "ms"
+                        allowSign: false
+                        onEdited: setCalibrationParam("driveSpeedDecelMs", Math.round(newVal), true)
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.columnSpan: 2
+                        Layout.preferredHeight: 56
+                        radius: 8
+                        color: driveDynamicsMA.pressed ? Qt.darker("#1E90FF", 1.12) : "#1E90FF"
+                        border.color: "#1E90FF"
+                        border.width: 1
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 8
+                            Text { text: "下载"; color: "white"; font.bold: true; font.pixelSize: 16 }
+                            Text { text: "下发驱动器速度参数"; color: "white"; font.bold: true; font.pixelSize: 16 }
+                        }
+                        MouseArea {
+                            id: driveDynamicsMA
+                            anchors.fill: parent
+                            onClicked: {
+                                appCore.saveCalibrationParams(params)
+                                appCore.applyDriveSpeedDynamics()
+                            }
+                        }
                     }
                 }
             }
@@ -323,6 +365,7 @@ Item {
                                         keypad.targetLabel = "手动速度"
                                         keypad.currentValue = motorSpeed.toString()
                                         keypad.targetParam = calibrationPage
+                                        keypad.allowSign = false
                                         keypad.callback = function(newVal) {
                                             motorSpeed = clampManualSpeed(newVal)
                                         }
@@ -733,6 +776,7 @@ Item {
         property string label: ""
         property var value: ""
         property string unit: ""
+        property bool allowSign: true
         signal edited(var newVal)
 
         Layout.fillWidth: true
@@ -784,6 +828,7 @@ Item {
                 keypad.targetLabel = label
                 keypad.currentValue = value.toString()
                 keypad.targetParam = calibrationPage
+                keypad.allowSign = allowSign
                 keypad.callback = edited
                 keypad.open()
             }
@@ -954,6 +999,7 @@ Item {
         property string currentValue: ""
         property var targetParam: null
         property var callback: null
+        property bool allowSign: true
 
         x: (calibrationPage.width - width) / 2
         y: (calibrationPage.height - height) / 2
@@ -1009,7 +1055,9 @@ Item {
                 rowSpacing: 12
                 
                 Repeater {
-                    model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "±", ".", "0", "Back"]
+                    model: keypad.allowSign
+                           ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "SIGN", ".", "0", "Back"]
+                           : ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "Back"]
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 52
@@ -1020,7 +1068,9 @@ Item {
 
                         Text {
                             anchors.centerIn: parent
-                            text: modelData === "Back" ? "⌫" : modelData
+                            text: modelData === "Back" ? "删除"
+                                  : modelData === "SIGN" ? "正负"
+                                  : modelData
                             color: Theme.textMain
                             font.bold: true
                             font.pixelSize: 20
@@ -1032,7 +1082,7 @@ Item {
                                 if (modelData === "Back") {
                                     if (keypad.currentValue.length > 0)
                                         keypad.currentValue = keypad.currentValue.substring(0, keypad.currentValue.length - 1)
-                                } else if (modelData === "±") {
+                                } else if (modelData === "SIGN") {
                                     if (keypad.currentValue.length === 0 || keypad.currentValue === "0") {
                                         keypad.currentValue = "-"
                                     } else if (keypad.currentValue.charAt(0) === "-") {

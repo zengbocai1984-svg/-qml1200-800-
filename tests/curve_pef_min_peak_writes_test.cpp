@@ -32,7 +32,8 @@ int main()
     ok &= requireContains("AppController.cpp", source, "curve_pef_min_peak_writes_%1_%2");
     ok &= requireContains("AppController.cpp", source, "curve_pef_min_peak_writes");
     ok &= requireContains("AppController.cpp", source, "m_curvePeakForceWritesRemaining = qMax(m_curvePeakForceWritesRemaining, m_curvePeakMinCommandWrites);");
-    ok &= requireContains("AppController.cpp", source, "if (displayTargetFlow <= 0.0 || m_curvePefPeakFlow <= 0.0)");
+    ok &= requireContains("AppController.cpp", source, "if (m_curvePefPeakFlow <= 0.0)");
+    ok &= requireContains("AppController.cpp", source, "if (displayTargetFlow <= 0.0 && !peakHoldActive && !fixedPefWindowActive)");
     ok &= requireContains("AppController.cpp", source, "const bool skipRiseLimit = fixedPefWindowActive && m_curvePefBypassRampInFixedWindow;");
     ok &= requireContains("AppController.cpp", source, "const bool forcePeakCommand = m_curvePeakForceWritesRemaining > 0;");
     ok &= requireContains("AppController.h", header, "bool    m_curvePeakMinCommandWritesActivated;");

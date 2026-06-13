@@ -25,5 +25,18 @@ int main()
         return 1;
     }
 
+    const int32_t curve12CorrectedMilliRpm = calculateCurveMotorSpeedMilliRpmCommand(10.684 * 2.5, 439);
+    if (curve12CorrectedMilliRpm >= -9000000 || curve12CorrectedMilliRpm != -11725690) {
+        std::cerr << "curve12 corrected PEF command should not be clipped at 9000rpm, got "
+                  << curve12CorrectedMilliRpm << std::endl;
+        return 1;
+    }
+
+    const int32_t saturatedMilliRpm = calculateCurveMotorSpeedMilliRpmCommand(1000.0, 1000);
+    if (saturatedMilliRpm != -CURVE_MOTOR_SPEED_COMMAND_MAX_MILLI_RPM) {
+        std::cerr << "milli-rpm saturated command mismatch" << std::endl;
+        return 1;
+    }
+
     return 0;
 }

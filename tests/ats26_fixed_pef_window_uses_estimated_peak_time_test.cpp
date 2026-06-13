@@ -41,6 +41,8 @@ int main()
     ok &= requireContains("AppController.cpp", source, "curve_pef_fixed_start_s_%1_%2");
     ok &= requireContains("AppController.cpp", source, "m_curvePefFixedWindowStartTime = readCurvePefFixedWindowStartTime(type, param, estimateCurvePefPeakTime(type, param));");
     ok &= requireContains("AppController.cpp", source, "const double fixedStartTime = m_curvePefFixedWindowStartTime;");
+    ok &= requireContains("AppController.cpp", source, "if (flow > peakFlow)");
+    ok &= requireNotContains("AppController.cpp", source, "const double correctedFlow = applyPefCorrection(flow);");
     ok &= requireNotContains("AppController.cpp", source, "ATS26_11_FIXED_PEF_START_TIME");
     ok &= requireNotContains("AppController.cpp", source, "ATS26_12_FIXED_PEF_START_TIME");
     return ok ? 0 : 1;

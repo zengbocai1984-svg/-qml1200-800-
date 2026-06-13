@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdint>
 
+constexpr int32_t CURVE_MOTOR_SPEED_COMMAND_MAX_MILLI_RPM = 32767000;
+
 inline int16_t calculateCurveMotorSpeedCommand(double correctedTargetFlow, int oneSpeedValue)
 {
     const int boundedOneSpeedValue = std::max(0, oneSpeedValue);
@@ -25,7 +27,8 @@ inline int32_t calculateCurveMotorSpeedMilliRpmCommand(double correctedTargetFlo
         motorSpeed = -motorSpeed;
     }
 
-    motorSpeed = std::max<int32_t>(-9000000, std::min<int32_t>(9000000, motorSpeed));
+    motorSpeed = std::max<int32_t>(-CURVE_MOTOR_SPEED_COMMAND_MAX_MILLI_RPM,
+                                   std::min<int32_t>(CURVE_MOTOR_SPEED_COMMAND_MAX_MILLI_RPM, motorSpeed));
     return motorSpeed;
 }
 

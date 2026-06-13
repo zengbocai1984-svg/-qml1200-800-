@@ -139,7 +139,7 @@ Item {
                                     color: Theme.accentGreen
                                 }
                                 Text {
-                                    text: "•••"
+                                    text: "..."
                                     color: Theme.textMuted
                                     font.pixelSize: 14
                                 }

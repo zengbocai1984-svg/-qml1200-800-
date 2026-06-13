@@ -36,7 +36,9 @@ int main()
     bool ok = true;
     ok &= requireContains("AppController.cpp", source, "const double pefCorrectionFactor = readPefCorrectionFactor(type, param);");
     ok &= requireContains("AppController.cpp", source, "const double volumeTravelLinearSlope = readVolumeTravelLinearSlope();");
-    ok &= requireContains("AppController.cpp", source, "const double pefCorrectedFlow = (flow > 0.0) ? flow * pefCorrectionFactor : flow;");
+    ok &= requireContains("AppController.cpp", source, "const double resetSafetyPefFactor = qMax(1.0, pefCorrectionFactor);");
+    ok &= requireContains("AppController.cpp", source, "const double pefCorrectedFlow = flow * resetSafetyPefFactor;");
+    ok &= requireNotContains("AppController.cpp", source, "flow > 0.0) ? flow * pefCorrectionFactor : flow");
     ok &= requireContains("AppController.cpp", source, "applyVolumeFlowLinearCompensation(pefCorrectedFlow, volumeTravelLinearSlope)");
     ok &= requireNotContains("AppController.cpp", source, "cumulativeLiters += -applyCurveSpeedTravelCorrection(applyPefCorrection(flow)) * dt;");
     return ok ? 0 : 1;

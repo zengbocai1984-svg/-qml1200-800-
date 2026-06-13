@@ -19,7 +19,7 @@ Item {
     property double totalReductionRatio: 3.99
     property double positionPulsesPerMotorRev: 10000.0
     property double encoderUnitsPerMm: 653.8816
-    property var calibrationPoints: [1.0, 2.0, 3.0, 5.0, 6.0, 8.0]
+    property var calibrationPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
 
     property var curveData: []
     property var curveParams: ({FVC: 0, FEV1: 0, PEF: 0, FEF2575: 0})
@@ -38,6 +38,7 @@ Item {
     property var measuredFlowData: []
     property int maxMeasuredFlowSamples: 3000
     property double lastMeasuredFlowSampleTime: -1
+    property string volumeResetPromptMessage: ""
 
     onCalibrationSpeedRpmChanged: {
         if (calibrationSpeedLoaded && appCore) {
@@ -47,8 +48,16 @@ Item {
 
     function openCalibrationKeyboard(target) {
         calibrationKeyboardTarget = target
-        target.forceActiveFocus()
-        target.cursorPosition = target.text.length
+        calibrationKeyboard.targetLabel = "修正系数"
+        calibrationKeyboard.currentValue = target.text
+        calibrationKeyboard.allowSign = false
+        calibrationKeyboard.open()
+    }
+
+    function commitCalibrationInput(value) {
+        if (calibrationKeyboardTarget && calibrationKeyboardTarget.commitCorrectionFactor)
+            calibrationKeyboardTarget.commitCorrectionFactor(value)
+        closeCalibrationKeyboard()
     }
 
     function closeCalibrationKeyboard() {
@@ -100,19 +109,21 @@ Item {
         canvas.requestPaint();
     }
 
-    function appendMeasuredFlowSample(flow) {
+    function appendMeasuredFlowSample(sampleTime, flow) {
         if (!isRunning || chartMode !== 0)
             return;
-        if (lastMeasuredFlowSampleTime >= 0 && Math.abs(currentTime - lastMeasuredFlowSampleTime) < 0.005)
+        if (sampleTime === undefined || isNaN(sampleTime))
+            sampleTime = currentTime;
+        if (lastMeasuredFlowSampleTime >= 0 && Math.abs(sampleTime - lastMeasuredFlowSampleTime) < 0.005)
             return;
 
         var nextData = measuredFlowData.slice();
-        nextData.push({ "x": currentTime, "y": flow });
+        nextData.push({ "x": sampleTime, "y": flow });
         if (nextData.length > maxMeasuredFlowSamples) {
             nextData = nextData.slice(nextData.length - maxMeasuredFlowSamples);
         }
         measuredFlowData = nextData;
-        lastMeasuredFlowSampleTime = currentTime;
+        lastMeasuredFlowSampleTime = sampleTime;
         canvas.requestPaint();
     }
 
@@ -177,8 +188,15 @@ Item {
             isRunning = false
             syncVisualCursor()
         }
-        function onFlowChanged(flow) {
-            detailPage.appendMeasuredFlowSample(flow)
+        function onMeasuredFlowSampled(sampleTime, flow) {
+            detailPage.appendMeasuredFlowSample(sampleTime, flow)
+        }
+        function onVolumeResetPromptRequested(message) {
+            if (detailPage.chartMode !== 3)
+                return
+            isRunning = false
+            detailPage.volumeResetPromptMessage = message
+            volumeResetPromptDialog.open()
         }
     }
 
@@ -639,8 +657,21 @@ Item {
                                         font.bold: detailPage.calibrationVolume === parent.volumeValue
                                         horizontalAlignment: TextInput.AlignHCenter
                                         verticalAlignment: TextInput.AlignVCenter
-                                        selectByMouse: true
+                                        readOnly: true
+                                        selectByMouse: false
                                         inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                        function commitCorrectionFactor(value) {
+                                            var factor = parseFloat(value)
+                                            if (!isNaN(factor) && factor > 0) {
+                                                if (appCore) {
+                                                    appCore.saveVolumeTravelCorrectionFactor(parent.volumeValue, factor)
+                                                    parent.correctionFactor = appCore.getVolumeTravelCorrectionFactor(parent.volumeValue)
+                                                } else {
+                                                    parent.correctionFactor = factor
+                                                }
+                                            }
+                                            text = parent.correctionFactor.toFixed(4)
+                                        }
                                         background: Rectangle {
                                             color: "transparent"
                                             border.color: volumeCorrectionInput.activeFocus ? Theme.primaryColor : "transparent"
@@ -650,17 +681,6 @@ Item {
                                         onActiveFocusChanged: {
                                             if (activeFocus) {
                                                 detailPage.openCalibrationKeyboard(volumeCorrectionInput)
-                                            } else {
-                                                var factor = parseFloat(text)
-                                                if (!isNaN(factor) && factor > 0) {
-                                                    if (appCore) {
-                                                        appCore.saveVolumeTravelCorrectionFactor(parent.volumeValue, factor)
-                                                        parent.correctionFactor = appCore.getVolumeTravelCorrectionFactor(parent.volumeValue)
-                                                    } else {
-                                                        parent.correctionFactor = factor
-                                                    }
-                                                }
-                                                text = parent.correctionFactor.toFixed(4)
                                             }
                                         }
                                         TapHandler {
@@ -974,33 +994,50 @@ Item {
         }
     }
 
-    FullKeyboard {
+    Dialog {
+        id: volumeResetPromptDialog
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        z: 2600
+        x: (detailPage.width - width) / 2
+        y: (detailPage.height - height) / 2
+        width: 460
+
+        background: Rectangle {
+            color: Theme.panelColor
+            radius: 8
+            border.color: Theme.borderDark
+            border.width: 1
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 18
+            Text {
+                text: "请先复位"
+                color: Theme.textMain
+                font.pixelSize: 20
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            Text {
+                text: detailPage.volumeResetPromptMessage
+                color: Theme.textMuted
+                font.pixelSize: 15
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            Button {
+                text: "知道了"
+                Layout.fillWidth: true
+                onClicked: volumeResetPromptDialog.close()
+            }
+        }
+    }
+
+    NumericKeypadPopup {
         id: calibrationKeyboard
         z: 3000
-        anchors.bottom: parent.bottom
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottomMargin: visible ? 20 : -height - 20
-        visible: detailPage.calibrationKeyboardTarget !== null
-
-        Behavior on anchors.bottomMargin {
-            NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
-        }
-
-        onKeyClicked: {
-            if (detailPage.calibrationKeyboardTarget) {
-                var pos = detailPage.calibrationKeyboardTarget.cursorPosition
-                detailPage.calibrationKeyboardTarget.text = detailPage.calibrationKeyboardTarget.text.slice(0, pos) + key + detailPage.calibrationKeyboardTarget.text.slice(pos)
-                detailPage.calibrationKeyboardTarget.cursorPosition = pos + key.length
-            }
-        }
-        onBackspaceClicked: {
-            if (detailPage.calibrationKeyboardTarget && detailPage.calibrationKeyboardTarget.cursorPosition > 0) {
-                var pos = detailPage.calibrationKeyboardTarget.cursorPosition
-                detailPage.calibrationKeyboardTarget.text = detailPage.calibrationKeyboardTarget.text.slice(0, pos - 1) + detailPage.calibrationKeyboardTarget.text.slice(pos)
-                detailPage.calibrationKeyboardTarget.cursorPosition = pos - 1
-            }
-        }
-        onDoneClicked: detailPage.closeCalibrationKeyboard()
-        onHideClicked: detailPage.closeCalibrationKeyboard()
+        onAccepted: detailPage.commitCalibrationInput(value)
+        onCancelled: detailPage.closeCalibrationKeyboard()
     }
 }

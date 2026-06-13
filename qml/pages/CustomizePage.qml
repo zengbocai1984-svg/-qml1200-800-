@@ -444,7 +444,7 @@ Item {
                     // Info rows
                     Repeater {
                         model: [
-                            { label: "软件版本",  value: "V2.1.1" }
+                            { label: "软件版本",  value: "V2.2.0" }
                         ]
                         RowLayout {
                             Layout.fillWidth: true

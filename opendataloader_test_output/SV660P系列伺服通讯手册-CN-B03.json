@@ -1,0 +1,1418 @@
+{
+  "file name" : "SV660P系列伺服通讯手册-CN-B03.PDF",
+  "number of pages" : 318,
+  "author" : null,
+  "title" : null,
+  "creation date" : "D:20250122215935+08'00'",
+  "modification date" : "D:20250122215935+08'00'",
+  "kids" : [ {
+    "type" : "image",
+    "pdfua_tag" : "Figure",
+    "id" : 2,
+    "page number" : 1,
+    "bounding box" : [ 20.268, 314.868, 397.332, 452.412 ],
+    "source" : "SV660P系列伺服通讯手册-CN-B03_images/imageFile1.png"
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 13,
+    "page number" : 2,
+    "bounding box" : [ 368.731, 569.631, 382.678, 579.952 ],
+    "font" : "SourceHanSansCN-Normal",
+    "font size" : 6.974,
+    "text color" : "[0.0]",
+    "content" : "前言"
+  }, {
+    "type" : "heading",
+    "pdfua_tag" : "H1",
+    "id" : 6,
+    "level" : "Doctitle",
+    "page number" : 2,
+    "bounding box" : [ 36.85, 535.892, 60.76, 553.586 ],
+    "heading level" : 1,
+    "font" : "SourceHanSansCN-Bold",
+    "font size" : 11.955,
+    "text color" : "[0.0, 0.0, 0.0]",
+    "content" : "前言"
+  }, {
+    "type" : "heading",
+    "pdfua_tag" : "H3",
+    "id" : 7,
+    "level" : "Subtitle",
+    "page number" : 2,
+    "bounding box" : [ 36.85, 513.538, 70.723, 526.07 ],
+    "heading level" : 3,
+    "font" : "SourceHanSansCN-Bold",
+    "font size" : 8.468,
+    "text color" : "[0.0, 0.0, 0.0]",
+    "content" : "资料简介"
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 8,
+    "page number" : 2,
+    "bounding box" : [ 65.197, 397.75, 381.732, 510.117 ],
+    "font" : "SourceHanSansCN-Normal",
+    "font size" : 7.472,
+    "text color" : "[0.0, 0.0, 0.0]",
+    "content" : "首先感谢您购买SV660P系列伺服驱动器！ SV660P系列伺服是汇川技术研制的高性能中小功率的交流伺服产品。该系列产品功率范围为 0.05kW~7.5kW，支持Modbus通讯协议，采用对应的通讯接口，配合上位机可实现多台伺服驱动 器联网运行。产品提供了自适应调节刚性表设置、惯量辨识及振动抑制等功能，使伺服驱动器简 单易用。配合包括小惯量、中惯量的MS1 系列高响应伺服电机（电机搭配23位单圈绝对值编码器 或者23位多圈绝对值编码器），运行更加安静平稳，定位控制更加精准。适用于电子制造、机械 手、包装、机床等行业的自动化设备，以高性价比的方案实现快速精确的位置控制、速度控制、 转矩控制。 本手册介绍产品的功能和参数，包括Modbus通讯配置，参数说明、通讯案例介绍等。"
+  }, {
+    "type" : "heading",
+    "pdfua_tag" : "H2",
+    "id" : 9,
+    "level" : "Subtitle",
+    "page number" : 2,
+    "bounding box" : [ 65.197, 369.264, 83.129, 382.534 ],
+    "heading level" : 2,
+    "font" : "SourceHanSansCN-Bold",
+    "font size" : 8.966,
+    "text color" : "[0.0]",
+    "content" : "说明"
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 10,
+    "page number" : 2,
+    "bounding box" : [ 65.197, 329.888, 379.012, 365.89 ],
+    "font" : "SourceHanSansCN-Normal",
+    "font size" : 7.472,
+    "text color" : "[0.0, 0.0, 0.0]",
+    "content" : "本手册中的图例仅为了说明，可能会与您订购的产品有所不同，具体结构及配置请以产品为准。 由于产品升级或规格变更，以及为了提高手册的便利性和准确性，本手册的内容会及时进行变 更。"
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 11,
+    "page number" : 2,
+    "bounding box" : [ 36.85, 298.558, 70.723, 311.09 ],
+    "font" : "SourceHanSansCN-Bold",
+    "font size" : 8.468,
+    "text color" : "[0.0, 0.0, 0.0]",
+    "content" : "更多资料"
+  }, {
+    "type" : "table",
+    "pdfua_tag" : "Table",
+    "id" : 5,
+    "level" : "2",
+    "page number" : 2,
+    "bounding box" : [ 65.097, 52.15, 382.776, 294.917 ],
+    "number of rows" : 9,
+    "number of columns" : 3,
+    "rows" : [ {
+      "type" : "table row",
+      "row number" : 1,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 65.297, 282.226, 184.756, 294.718 ],
+        "row number" : 1,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 1,
+          "page number" : 2,
+          "bounding box" : [ 110.041, 283.342, 139.928, 294.4 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0]",
+          "content" : "资料名称"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 184.756, 282.226, 234.962, 294.718 ],
+        "row number" : 1,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 2,
+          "page number" : 2,
+          "bounding box" : [ 194.966, 283.342, 224.853, 294.4 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0]",
+          "content" : "资料编码"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 234.962, 282.226, 382.577, 294.718 ],
+        "row number" : 1,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 3,
+          "page number" : 2,
+          "bounding box" : [ 293.894, 283.342, 323.782, 294.4 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0]",
+          "content" : "内容简介"
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 2,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 65.297, 249.787, 184.756, 282.226 ],
+        "row number" : 2,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 4,
+          "page number" : 2,
+          "bounding box" : [ 82.318, 260.836, 167.736, 271.894 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "SV660P系列伺服选型手册"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 184.756, 249.787, 234.962, 282.226 ],
+        "row number" : 2,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 5,
+          "page number" : 2,
+          "bounding box" : [ 193.492, 260.836, 226.308, 271.894 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "19011265"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 234.962, 249.787, 382.577, 282.226 ],
+        "row number" : 2,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 6,
+          "page number" : 2,
+          "bounding box" : [ 237.826, 250.858, 379.79, 281.815 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "介绍产品的选型，包括配套选型一览表、驱 动器产品信息、电机产品信息、线缆选型 等。"
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 3,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 65.297, 217.356, 184.756, 249.787 ],
+        "row number" : 3,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 7,
+          "page number" : 2,
+          "bounding box" : [ 82.318, 228.407, 167.736, 239.466 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "SV660P系列伺服硬件手册"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 184.756, 217.356, 234.962, 249.787 ],
+        "row number" : 3,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 8,
+          "page number" : 2,
+          "bounding box" : [ 193.492, 228.407, 226.308, 239.466 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "19011264"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 234.962, 217.356, 382.577, 249.787 ],
+        "row number" : 3,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 9,
+          "page number" : 2,
+          "bounding box" : [ 237.826, 218.43, 379.79, 249.387 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "介绍产品的电气设计指导、接线端子介绍、 认证及标准要求和常见EMC问题解决建议 等。"
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 4,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 65.297, 184.918, 184.756, 217.356 ],
+        "row number" : 4,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 10,
+          "page number" : 2,
+          "bounding box" : [ 82.318, 195.979, 167.736, 207.037 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "SV660P系列伺服调试手册"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 184.756, 184.918, 234.962, 217.356 ],
+        "row number" : 4,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 11,
+          "page number" : 2,
+          "bounding box" : [ 193.492, 195.979, 226.308, 207.037 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "19011266"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 234.962, 184.918, 382.577, 217.356 ],
+        "row number" : 4,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 12,
+          "page number" : 2,
+          "bounding box" : [ 237.826, 186.001, 379.79, 216.959 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "介绍产品的调试、参数说明，包括操作面 板、调试软件、调试流程与步骤及参数一览 表等。"
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 5,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 65.297, 162.398, 184.756, 184.918 ],
+        "row number" : 5,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 13,
+          "page number" : 2,
+          "bounding box" : [ 82.318, 168.484, 167.736, 179.542 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "SV660P系列伺服功能手册"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 184.756, 162.398, 234.962, 184.918 ],
+        "row number" : 5,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 14,
+          "page number" : 2,
+          "bounding box" : [ 193.492, 168.484, 226.308, 179.542 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "19011263"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 234.962, 162.398, 382.577, 184.918 ],
+        "row number" : 5,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 15,
+          "page number" : 2,
+          "bounding box" : [ 237.826, 163.495, 379.79, 184.531 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "介绍产品的功能和参数，包括功能概述、伺 服基本功能、调整和参数说明等。"
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 6,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 65.297, 129.967, 184.756, 162.398 ],
+        "row number" : 6,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 16,
+          "page number" : 2,
+          "bounding box" : [ 82.318, 141.044, 167.736, 152.102 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "SV660P系列伺服排障手册"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 184.756, 129.967, 234.962, 162.398 ],
+        "row number" : 6,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 17,
+          "page number" : 2,
+          "bounding box" : [ 193.492, 141.044, 226.308, 152.102 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "19011845"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 234.962, 129.967, 382.577, 162.398 ],
+        "row number" : 6,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 18,
+          "page number" : 2,
+          "bounding box" : [ 237.826, 131.01, 379.79, 162.023 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "介绍产品的故障等级分类、排障流程、警告 码说明、故障说明、故障码和警告码一览表 等。"
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 7,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 65.297, 97.444, 184.756, 129.967 ],
+        "row number" : 7,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 19,
+          "page number" : 2,
+          "bounding box" : [ 82.318, 108.503, 167.736, 119.561 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "SV660P系列伺服安全手册"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 184.756, 97.444, 234.962, 129.967 ],
+        "row number" : 7,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 20,
+          "page number" : 2,
+          "bounding box" : [ 193.492, 108.503, 226.308, 119.561 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "19011844"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 234.962, 97.444, 382.577, 129.967 ],
+        "row number" : 7,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 21,
+          "page number" : 2,
+          "bounding box" : [ 237.826, 98.525, 379.79, 129.539 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "介绍安全功能的符合认证、标准、接线、调 试流程、详细调试步骤、相关的故障处理以 及功能说明等。"
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 8,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 65.297, 74.931, 184.756, 97.444 ],
+        "row number" : 8,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 22,
+          "page number" : 2,
+          "bounding box" : [ 82.318, 81.007, 167.736, 92.065 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "SV660P系列伺服用户手册"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 184.756, 74.931, 234.962, 97.444 ],
+        "row number" : 8,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 23,
+          "page number" : 2,
+          "bounding box" : [ 188.957, 81.007, 230.873, 92.065 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "PS00005513"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 234.962, 74.931, 382.577, 97.444 ],
+        "row number" : 8,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 24,
+          "page number" : 2,
+          "bounding box" : [ 237.826, 76.018, 379.79, 97.054 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "介绍产品的选型、安装、接线、调试、功能 说明、故障处理及参数说明等。"
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 9,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 65.297, 52.349, 184.756, 74.931 ],
+        "row number" : 9,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 25,
+          "page number" : 2,
+          "bounding box" : [ 71.093, 53.398, 178.927, 74.434 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "SV660P系列伺服通讯手册（本手 册）"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 184.756, 52.349, 234.962, 74.931 ],
+        "row number" : 9,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 26,
+          "page number" : 2,
+          "bounding box" : [ 193.492, 58.5, 226.308, 69.558 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "19011882"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 2,
+        "bounding box" : [ 234.962, 52.349, 382.577, 74.931 ],
+        "row number" : 9,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 27,
+          "page number" : 2,
+          "bounding box" : [ 237.826, 53.454, 377.549, 74.49 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "介绍产品的功能和参数，包括Modbus通讯 配置，参数说明、通讯案例介绍等。"
+        } ]
+      } ]
+    } ]
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 4,
+    "level" : "1",
+    "page number" : 2,
+    "bounding box" : [ 203.924, 16.068, 214.997, 29.338 ],
+    "font" : "SourceHanSansCN-Normal",
+    "font size" : 8.966,
+    "text color" : "[0.0]",
+    "content" : "‑1‑"
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 25,
+    "page number" : 3,
+    "bounding box" : [ 36.85, 569.631, 50.798, 579.952 ],
+    "font" : "SourceHanSansCN-Normal",
+    "font size" : 6.974,
+    "text color" : "[0.0]",
+    "content" : "前言"
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 16,
+    "page number" : 3,
+    "bounding box" : [ 36.85, 537.235, 87.66, 549.767 ],
+    "font" : "SourceHanSansCN-Bold",
+    "font size" : 8.468,
+    "text color" : "[0.0, 0.0, 0.0]",
+    "content" : "版本变更记录"
+  }, {
+    "type" : "table",
+    "pdfua_tag" : "Table",
+    "id" : 15,
+    "level" : "2",
+    "page number" : 3,
+    "bounding box" : [ 65.097, 375.678, 382.776, 533.566 ],
+    "number of rows" : 7,
+    "number of columns" : 3,
+    "rows" : [ {
+      "type" : "table row",
+      "row number" : 1,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 65.297, 520.856, 127.237, 533.367 ],
+        "row number" : 1,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 1,
+          "page number" : 3,
+          "bounding box" : [ 81.298, 522.019, 111.185, 533.077 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0]",
+          "content" : "修订日期"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 127.237, 520.856, 184.641, 533.367 ],
+        "row number" : 1,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 2,
+          "page number" : 3,
+          "bounding box" : [ 141.051, 522.019, 170.938, 533.077 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0]",
+          "content" : "发布版本"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 184.641, 520.856, 382.577, 533.367 ],
+        "row number" : 1,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 3,
+          "page number" : 3,
+          "bounding box" : [ 268.723, 522.019, 298.61, 533.077 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0]",
+          "content" : "变更内容"
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 2,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 65.297, 508.321, 127.237, 520.856 ],
+        "row number" : 2,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 4,
+          "page number" : 3,
+          "bounding box" : [ 82.658, 509.491, 109.833, 520.549 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "2025‑01"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 127.237, 508.321, 184.641, 520.856 ],
+        "row number" : 2,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 5,
+          "page number" : 3,
+          "bounding box" : [ 149.442, 509.491, 162.518, 520.549 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "B03"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 184.641, 508.321, 382.577, 520.856 ],
+        "row number" : 2,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 6,
+          "level" : "1",
+          "page number" : 3,
+          "bounding box" : [ 185.669, 509.434, 242.848, 520.492 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0]",
+          "content" : "● 细小勘误修改。"
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 3,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 65.297, 485.724, 127.237, 508.321 ],
+        "row number" : 3,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 7,
+          "page number" : 3,
+          "bounding box" : [ 82.66, 491.973, 109.835, 503.032 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "2024‑08"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 127.237, 485.724, 184.641, 508.321 ],
+        "row number" : 3,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 8,
+          "page number" : 3,
+          "bounding box" : [ 149.443, 491.973, 162.519, 503.032 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "B02"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 184.641, 485.724, 382.577, 508.321 ],
+        "row number" : 3,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "list",
+          "pdfua_tag" : "L",
+          "id" : 9,
+          "level" : "1",
+          "page number" : 3,
+          "bounding box" : [ 185.669, 486.813, 356.15, 507.849 ],
+          "numbering style" : "unordered",
+          "number of list items" : 2,
+          "list items" : [ {
+            "type" : "list item",
+            "pdfua_tag" : "LI",
+            "page number" : 3,
+            "bounding box" : [ 185.669, 496.791, 356.15, 507.849 ],
+            "font" : "SourceHanSansCN-Normal",
+            "font size" : 7.472,
+            "text color" : "[0.0, 0.0, 0.0]",
+            "content" : "● 更新“面板显示”章节中的“HXX.YY”参数描述；",
+            "kids" : [ ]
+          }, {
+            "type" : "list item",
+            "pdfua_tag" : "LI",
+            "page number" : 3,
+            "bounding box" : [ 185.669, 486.813, 347.453, 497.871 ],
+            "font" : "SourceHanSansCN-Normal",
+            "font size" : 7.472,
+            "text color" : "[0.0, 0.0, 0.0]",
+            "content" : "● 更新封底苏州地址和新增封底掌上汇川二维码。",
+            "kids" : [ ]
+          } ]
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 4,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 65.297, 443.292, 127.237, 485.724 ],
+        "row number" : 4,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 10,
+          "page number" : 3,
+          "bounding box" : [ 82.66, 459.431, 109.835, 470.49 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "2023‑12"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 127.237, 443.292, 184.641, 485.724 ],
+        "row number" : 4,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 11,
+          "page number" : 3,
+          "bounding box" : [ 149.443, 459.431, 162.519, 470.49 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "B01"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 184.641, 443.292, 382.577, 485.724 ],
+        "row number" : 4,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "list",
+          "pdfua_tag" : "L",
+          "id" : 12,
+          "level" : "1",
+          "page number" : 3,
+          "bounding box" : [ 185.669, 444.407, 379.679, 485.342 ],
+          "numbering style" : "unordered",
+          "number of list items" : 2,
+          "list items" : [ {
+            "type" : "list item",
+            "pdfua_tag" : "LI",
+            "page number" : 3,
+            "bounding box" : [ 185.669, 474.284, 329.341, 485.342 ],
+            "font" : "SourceHanSansCN-Normal",
+            "font size" : 7.472,
+            "text color" : "[0.0, 0.0, 0.0]",
+            "content" : "● 新增FunOUT.26、FunOUT.27、H0A.18；",
+            "kids" : [ ]
+          }, {
+            "type" : "list item",
+            "pdfua_tag" : "LI",
+            "page number" : 3,
+            "bounding box" : [ 185.669, 444.407, 379.679, 475.364 ],
+            "font" : "SourceHanSansCN-Normal",
+            "font size" : 7.472,
+            "text color" : "[0.0, 0.0, 0.0]",
+            "content" : "● 更新H00.00、H02.00、H09.35、H09.38、H09.39、 H0A.47、H0A.56、H0d.19、H30.03、H30.04、H31.00的 说明。",
+            "kids" : [ ]
+          } ]
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 5,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 65.297, 410.831, 127.237, 443.292 ],
+        "row number" : 5,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 13,
+          "page number" : 3,
+          "bounding box" : [ 82.66, 421.958, 109.835, 433.016 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "2023‑03"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 127.237, 410.831, 184.641, 443.292 ],
+        "row number" : 5,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 14,
+          "page number" : 3,
+          "bounding box" : [ 149.443, 421.958, 162.519, 433.016 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "B00"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 184.641, 410.831, 382.577, 443.292 ],
+        "row number" : 5,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "list",
+          "pdfua_tag" : "L",
+          "id" : 15,
+          "level" : "1",
+          "page number" : 3,
+          "bounding box" : [ 185.669, 411.922, 305.431, 442.879 ],
+          "numbering style" : "unordered",
+          "number of list items" : 3,
+          "list items" : [ {
+            "type" : "list item",
+            "pdfua_tag" : "LI",
+            "page number" : 3,
+            "bounding box" : [ 185.669, 431.821, 283.987, 442.879 ],
+            "font" : "SourceHanSansCN-Normal",
+            "font size" : 7.472,
+            "text color" : "[0.0, 0.0, 0.0]",
+            "content" : "● 优化参数H0b.33、H0b.63；",
+            "kids" : [ ]
+          }, {
+            "type" : "list item",
+            "pdfua_tag" : "LI",
+            "page number" : 3,
+            "bounding box" : [ 185.669, 421.9, 305.431, 432.958 ],
+            "font" : "SourceHanSansCN-Normal",
+            "font size" : 7.472,
+            "text color" : "[0.0, 0.0, 0.0]",
+            "content" : "● 优化H02.00、H05.26的详细说明；",
+            "kids" : [ ]
+          }, {
+            "type" : "list item",
+            "pdfua_tag" : "LI",
+            "page number" : 3,
+            "bounding box" : [ 185.669, 411.922, 271.211, 422.98 ],
+            "font" : "SourceHanSansCN-Normal",
+            "font size" : 7.472,
+            "text color" : "[0.0, 0.0, 0.0]",
+            "content" : "● 修改PLC程序配置小节。",
+            "kids" : [ ]
+          } ]
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 6,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 65.297, 388.278, 127.237, 410.831 ],
+        "row number" : 6,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 16,
+          "page number" : 3,
+          "bounding box" : [ 82.66, 394.461, 109.835, 405.52 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "2023‑01"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 127.237, 388.278, 184.641, 410.831 ],
+        "row number" : 6,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 17,
+          "page number" : 3,
+          "bounding box" : [ 149.67, 394.461, 162.364, 405.52 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "A01"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 184.641, 388.278, 382.577, 410.831 ],
+        "row number" : 6,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "list",
+          "pdfua_tag" : "L",
+          "id" : 18,
+          "level" : "1",
+          "page number" : 3,
+          "bounding box" : [ 185.669, 389.358, 303.354, 410.394 ],
+          "numbering style" : "unordered",
+          "number of list items" : 2,
+          "list items" : [ {
+            "type" : "list item",
+            "pdfua_tag" : "LI",
+            "page number" : 3,
+            "bounding box" : [ 185.669, 399.336, 280.207, 410.394 ],
+            "font" : "SourceHanSansCN-Normal",
+            "font size" : 7.472,
+            "text color" : "[0.0, 0.0, 0.0]",
+            "content" : "● 前言中加入“保修声明”；",
+            "kids" : [ ]
+          }, {
+            "type" : "list item",
+            "pdfua_tag" : "LI",
+            "page number" : 3,
+            "bounding box" : [ 185.669, 389.358, 303.354, 400.416 ],
+            "font" : "SourceHanSansCN-Normal",
+            "font size" : 7.472,
+            "text color" : "[0.0, 0.0, 0.0]",
+            "content" : "● 参数详细说明中添加16进制参数。",
+            "kids" : [ ]
+          } ]
+        } ]
+      } ]
+    }, {
+      "type" : "table row",
+      "row number" : 7,
+      "cells" : [ {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 65.297, 375.877, 127.237, 388.278 ],
+        "row number" : 7,
+        "column number" : 1,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 19,
+          "page number" : 3,
+          "bounding box" : [ 82.66, 376.943, 109.835, 388.001 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "2022‑08"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 127.237, 375.877, 184.641, 388.278 ],
+        "row number" : 7,
+        "column number" : 2,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 20,
+          "page number" : 3,
+          "bounding box" : [ 149.67, 376.943, 162.364, 388.001 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "A00"
+        } ]
+      }, {
+        "type" : "table cell",
+        "pdfua_tag" : "TD",
+        "page number" : 3,
+        "bounding box" : [ 184.641, 375.877, 382.577, 388.278 ],
+        "row number" : 7,
+        "column number" : 3,
+        "row span" : 1,
+        "column span" : 1,
+        "kids" : [ {
+          "type" : "paragraph",
+          "pdfua_tag" : "P",
+          "id" : 21,
+          "page number" : 3,
+          "bounding box" : [ 185.67, 376.943, 245.444, 388.001 ],
+          "font" : "SourceHanSansCN-Normal",
+          "font size" : 7.472,
+          "text color" : "[0.0, 0.0, 0.0]",
+          "content" : "手册第一次发布。"
+        } ]
+      } ]
+    } ]
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 17,
+    "page number" : 3,
+    "bounding box" : [ 36.85, 349.582, 87.66, 362.114 ],
+    "font" : "SourceHanSansCN-Bold",
+    "font size" : 8.468,
+    "text color" : "[0.0, 0.0, 0.0]",
+    "content" : "关于手册获取"
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 18,
+    "page number" : 3,
+    "bounding box" : [ 65.197, 335.103, 310.683, 346.161 ],
+    "font" : "SourceHanSansCN-Normal",
+    "font size" : 7.472,
+    "text color" : "[0.0, 0.0, 0.0]",
+    "content" : "本手册不随产品发货，如需获取电子版PDF文件，可以通过以下方式获取："
+  }, {
+    "type" : "list",
+    "pdfua_tag" : "L",
+    "id" : 19,
+    "level" : "3",
+    "page number" : 3,
+    "bounding box" : [ 65.197, 284.476, 379.738, 332.384 ],
+    "numbering style" : "unordered",
+    "number of list items" : 3,
+    "list items" : [ {
+      "type" : "list item",
+      "pdfua_tag" : "LI",
+      "page number" : 3,
+      "bounding box" : [ 65.197, 308.345, 379.738, 332.384 ],
+      "font" : "SourceHanSansCN-Normal",
+      "font size" : 7.592,
+      "text color" : "[0.0, 0.0, 0.0]",
+      "content" : "● 汇川技术官网：登录汇川技术官方网站（http://www.inovance.com），“服务与支持‑资料 下载”，搜索关键字并下载。",
+      "kids" : [ ]
+    }, {
+      "type" : "list item",
+      "pdfua_tag" : "LI",
+      "page number" : 3,
+      "bounding box" : [ 65.197, 296.382, 271.426, 307.44 ],
+      "font" : "SourceHanSansCN-Normal",
+      "font size" : 7.472,
+      "text color" : "[0.0, 0.0, 0.0]",
+      "content" : "● 资料二维码：扫描产品上的二维码，可获取产品更多资料。",
+      "kids" : [ ]
+    }, {
+      "type" : "list item",
+      "pdfua_tag" : "LI",
+      "page number" : 3,
+      "bounding box" : [ 65.197, 284.476, 335.616, 295.534 ],
+      "font" : "SourceHanSansCN-Normal",
+      "font size" : 7.472,
+      "text color" : "[0.0, 0.0, 0.0]",
+      "content" : "● 掌上汇川App：扫描下方二维码，安装掌上汇川App，在App内搜索获取手册。",
+      "kids" : [ ]
+    } ]
+  }, {
+    "type" : "image",
+    "pdfua_tag" : "Figure",
+    "id" : 20,
+    "page number" : 3,
+    "bounding box" : [ 196.328, 211.238, 263.509, 278.419 ],
+    "source" : "SV660P系列伺服通讯手册-CN-B03_images/imageFile2.png"
+  }, {
+    "type" : "heading",
+    "pdfua_tag" : "H3",
+    "id" : 21,
+    "level" : "Subtitle",
+    "page number" : 3,
+    "bounding box" : [ 36.85, 187.893, 70.723, 200.425 ],
+    "heading level" : 3,
+    "font" : "SourceHanSansCN-Bold",
+    "font size" : 8.468,
+    "text color" : "[0.0, 0.0, 0.0]",
+    "content" : "保修声明"
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 22,
+    "page number" : 3,
+    "bounding box" : [ 65.197, 146.657, 379.012, 184.473 ],
+    "font" : "SourceHanSansCN-Normal",
+    "font size" : 7.472,
+    "text color" : "[0.0, 0.0, 0.0]",
+    "content" : "正常使用情况下，产品发生故障或损坏，汇川技术提供保修期内的保修服务（产品保修期请详见 订货单）。超过保修期，将收取维修费用。 保修期内，以下情况造成的产品损坏，将收取维修费用。"
+  }, {
+    "type" : "list",
+    "pdfua_tag" : "L",
+    "id" : 23,
+    "level" : "3",
+    "page number" : 3,
+    "bounding box" : [ 65.197, 54.474, 311.767, 142.917 ],
+    "numbering style" : "unordered",
+    "number of list items" : 5,
+    "list items" : [ {
+      "type" : "list item",
+      "pdfua_tag" : "LI",
+      "page number" : 3,
+      "bounding box" : [ 65.197, 131.859, 241.539, 142.917 ],
+      "font" : "SourceHanSansCN-Normal",
+      "font size" : 7.472,
+      "text color" : "[0.0, 0.0, 0.0]",
+      "content" : "● 不按手册中的规定操作本产品，造成的产品损坏。",
+      "kids" : [ ]
+    }, {
+      "type" : "list item",
+      "pdfua_tag" : "LI",
+      "page number" : 3,
+      "bounding box" : [ 65.197, 119.897, 219.123, 130.955 ],
+      "font" : "SourceHanSansCN-Normal",
+      "font size" : 7.472,
+      "text color" : "[0.0, 0.0, 0.0]",
+      "content" : "● 火灾、水灾、电压异常，造成的产品损坏。",
+      "kids" : [ ]
+    }, {
+      "type" : "list item",
+      "pdfua_tag" : "LI",
+      "page number" : 3,
+      "bounding box" : [ 65.197, 107.991, 226.595, 119.049 ],
+      "font" : "SourceHanSansCN-Normal",
+      "font size" : 7.472,
+      "text color" : "[0.0, 0.0, 0.0]",
+      "content" : "● 将本产品用于非正常功能，造成的产品损坏。",
+      "kids" : [ ]
+    }, {
+      "type" : "list item",
+      "pdfua_tag" : "LI",
+      "page number" : 3,
+      "bounding box" : [ 65.197, 96.029, 226.595, 107.087 ],
+      "font" : "SourceHanSansCN-Normal",
+      "font size" : 7.472,
+      "text color" : "[0.0, 0.0, 0.0]",
+      "content" : "● 超出产品规定的使用范围，造成的产品损坏。",
+      "kids" : [ ]
+    }, {
+      "type" : "list item",
+      "pdfua_tag" : "LI",
+      "page number" : 3,
+      "bounding box" : [ 65.197, 54.474, 311.767, 95.125 ],
+      "font" : "SourceHanSansCN-Normal",
+      "font size" : 7.472,
+      "text color" : "[0.0, 0.0, 0.0]",
+      "content" : "● 不可抗力（自然灾害、地震、雷击）因素引起的产品二次损坏。 有关服务费用按照厂家统一标准计算，如有契约，以契约优先的原则处理。 详细保修说明请参见《产品保修卡》。",
+      "kids" : [ ]
+    } ]
+  }, {
+    "type" : "paragraph",
+    "pdfua_tag" : "P",
+    "id" : 14,
+    "level" : "1",
+    "page number" : 3,
+    "bounding box" : [ 203.584, 15.636, 215.335, 30.38 ],
+    "font" : "SourceHanSansCN-Normal",
+    "font size" : 9.963,
+    "text color" : "[0.0]",
+    "content" : "‑2‑"
+  } ]
+}

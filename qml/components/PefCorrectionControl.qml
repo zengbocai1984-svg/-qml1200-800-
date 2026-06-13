@@ -9,6 +9,11 @@ Item {
     property real standardPef: 0.0
     property real correctionFactor: 1.0
     property string editValue: "1.000"
+    property int rampMs: 40
+    property int holdMs: 80
+    property string rampEditValue: "40"
+    property string holdEditValue: "80"
+    property string activeField: "factor"
     property int curveType: 0
     property int curveParam: 0
 
@@ -18,23 +23,82 @@ Item {
         return value > 0 ? value : 1.0
     }
 
+    function boundedMs(value, fallbackValue) {
+        if (isNaN(value))
+            return fallbackValue
+        return Math.max(0, Math.min(1000, Math.round(value)))
+    }
+
     function reloadFactor() {
-        if (appCore)
+        if (appCore) {
             correctionFactor = boundedFactor(appCore.getCurvePefCorrectionFactor(root.curveType, root.curveParam))
+            rampMs = boundedMs(appCore.getCurvePefRampMs(root.curveType, root.curveParam), 40)
+            holdMs = boundedMs(appCore.getCurvePefHoldMs(root.curveType, root.curveParam), 80)
+        }
         editValue = correctionFactor.toFixed(3)
+        rampEditValue = rampMs.toString()
+        holdEditValue = holdMs.toString()
+    }
+
+    function setActiveText(value) {
+        if (activeField === "factor")
+            editValue = value
+        else if (activeField === "ramp")
+            rampEditValue = value
+        else
+            holdEditValue = value
+    }
+
+    function activeText() {
+        if (activeField === "factor")
+            return editValue
+        if (activeField === "ramp")
+            return rampEditValue
+        return holdEditValue
+    }
+
+    function selectField(fieldName) {
+        activeField = fieldName
     }
 
     function appendKey(key) {
+        var text = activeText()
         if (key === "Back") {
-            editValue = editValue.length > 0 ? editValue.substring(0, editValue.length - 1) : ""
+            setActiveText(text.length > 0 ? text.substring(0, text.length - 1) : "")
             return
         }
-        if (key === "." && editValue.indexOf(".") >= 0)
+        if (activeField !== "factor" && key === ".")
             return
-        if (editValue === "0" && key !== ".")
-            editValue = key
+        if (key === "." && text.indexOf(".") >= 0)
+            return
+        if (text === "0" && key !== ".")
+            text = key
         else
-            editValue += key
+            text += key
+        setActiveText(text)
+    }
+
+    function commitActiveField() {
+        if (activeField === "factor") {
+            correctionFactor = boundedFactor(parseFloat(editValue))
+            editValue = correctionFactor.toFixed(3)
+        } else if (activeField === "ramp") {
+            rampMs = boundedMs(parseInt(rampEditValue), rampMs)
+            rampEditValue = rampMs.toString()
+        } else {
+            holdMs = boundedMs(parseInt(holdEditValue), holdMs)
+            holdEditValue = holdMs.toString()
+        }
+    }
+
+    function resetActiveField() {
+        if (activeField === "factor") {
+            editValue = "1.000"
+        } else if (activeField === "ramp") {
+            rampEditValue = "40"
+        } else {
+            holdEditValue = "80"
+        }
     }
 
     Component.onCompleted: reloadFactor()
@@ -71,6 +135,7 @@ Item {
             hoverEnabled: true
             onClicked: {
                 root.reloadFactor()
+                root.activeField = "factor"
                 pefPopup.open()
             }
         }
@@ -83,8 +148,8 @@ Item {
         id: pefPopup
         x: Math.max(0, (root.width - width) / 2)
         y: Math.max(0, (root.height - height) / 2)
-        width: 380
-        height: 440
+        width: 420
+        height: 560
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -105,8 +170,8 @@ Item {
                 id: titleText
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
-                anchors.topMargin: 18
-                text: "PEF校准修正系数"
+                anchors.topMargin: 16
+                text: "PEF校准参数"
                 color: Theme.textMain
                 font.bold: true
                 font.pixelSize: 20
@@ -117,23 +182,23 @@ Item {
                 anchors.top: titleText.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.topMargin: 12
-                anchors.leftMargin: 30
-                anchors.rightMargin: 30
-                height: 48
+                anchors.topMargin: 10
+                anchors.leftMargin: 28
+                anchors.rightMargin: 28
+                height: 44
                 spacing: 10
 
                 Column {
                     width: (parent.width - parent.spacing) / 2
                     height: parent.height
                     spacing: 4
-                    Text { text: "标准PEF"; color: Theme.textMuted; font.pixelSize: 12; height: 16 }
+                    Text { text: "标准PEF"; color: Theme.textMuted; font.pixelSize: 12; height: 14 }
                     Text {
                         text: root.standardPef.toFixed(2) + " L/s"
                         color: Theme.textMain
                         font.bold: true
-                        font.pixelSize: 22
-                        height: 28
+                        font.pixelSize: 20
+                        height: 26
                     }
                 }
 
@@ -141,47 +206,105 @@ Item {
                     width: (parent.width - parent.spacing) / 2
                     height: parent.height
                     spacing: 4
-                    Text { text: "输出PEF"; color: Theme.textMuted; font.pixelSize: 12; height: 16 }
+                    Text { text: "输出PEF"; color: Theme.textMuted; font.pixelSize: 12; height: 14 }
                     Text {
                         text: (root.standardPef * root.boundedFactor(parseFloat(root.editValue))).toFixed(2) + " L/s"
                         color: Theme.primaryColor
                         font.bold: true
-                        font.pixelSize: 22
-                        height: 28
+                        font.pixelSize: 20
+                        height: 26
                     }
                 }
             }
 
-            Rectangle {
-                id: valueBox
+            Column {
+                id: editPanel
                 anchors.top: pefInfoRow.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.topMargin: 12
-                anchors.leftMargin: 30
-                anchors.rightMargin: 30
-                height: 50
-                color: Theme.backgroundColor
-                radius: Theme.defaultRadius
-                border.color: Theme.borderDark
+                anchors.topMargin: 10
+                anchors.leftMargin: 28
+                anchors.rightMargin: 28
+                spacing: 8
 
-                Text {
-                    anchors.centerIn: parent
-                    text: root.editValue === "" ? "1.000" : root.editValue
-                    color: Theme.primaryColor
-                    font.bold: true
-                    font.pixelSize: 28
+                Rectangle {
+                    width: parent.width
+                    height: 52
+                    color: root.activeField === "factor" ? "#EAF4FF" : Theme.backgroundColor
+                    radius: Theme.defaultRadius
+                    border.color: root.activeField === "factor" ? Theme.primaryColor : Theme.borderDark
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        spacing: 10
+                        Text { width: 130; anchors.verticalCenter: parent.verticalCenter; text: "修正系数"; color: Theme.textMuted; font.pixelSize: 16 }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.editValue === "" ? "1.000" : root.editValue
+                            color: Theme.primaryColor
+                            font.bold: true
+                            font.pixelSize: 24
+                        }
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: root.selectField("factor") }
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: 52
+                    color: root.activeField === "ramp" ? "#EAF4FF" : Theme.backgroundColor
+                    radius: Theme.defaultRadius
+                    border.color: root.activeField === "ramp" ? Theme.primaryColor : Theme.borderDark
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        spacing: 10
+                        Text { width: 130; anchors.verticalCenter: parent.verticalCenter; text: "PEF上升时间"; color: Theme.textMuted; font.pixelSize: 16 }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: (root.rampEditValue === "" ? "0" : root.rampEditValue) + " ms"
+                            color: Theme.primaryColor
+                            font.bold: true
+                            font.pixelSize: 24
+                        }
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: root.selectField("ramp") }
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: 52
+                    color: root.activeField === "hold" ? "#EAF4FF" : Theme.backgroundColor
+                    radius: Theme.defaultRadius
+                    border.color: root.activeField === "hold" ? Theme.primaryColor : Theme.borderDark
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        spacing: 10
+                        Text { width: 130; anchors.verticalCenter: parent.verticalCenter; text: "PEF保持时间"; color: Theme.textMuted; font.pixelSize: 16 }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: (root.holdEditValue === "" ? "0" : root.holdEditValue) + " ms"
+                            color: Theme.primaryColor
+                            font.bold: true
+                            font.pixelSize: 24
+                        }
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: root.selectField("hold") }
                 }
             }
 
             GridLayout {
                 id: keypadGrid
-                anchors.top: valueBox.bottom
+                anchors.top: editPanel.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.topMargin: 12
-                anchors.leftMargin: 30
-                anchors.rightMargin: 30
+                anchors.leftMargin: 28
+                anchors.rightMargin: 28
                 height: 168
                 columns: 3
                 rowSpacing: 8
@@ -196,10 +319,11 @@ Item {
                         radius: 6
                         color: keyArea.pressed ? Theme.primaryColor : Theme.backgroundColor
                         border.color: Theme.borderDark
+                        opacity: (root.activeField !== "factor" && modelData === ".") ? 0.35 : 1.0
 
                         Text {
                             anchors.centerIn: parent
-                            text: modelData === "Back" ? "Del" : modelData
+                            text: modelData === "Back" ? "删除" : modelData
                             color: keyArea.pressed ? "white" : Theme.textMain
                             font.bold: true
                             font.pixelSize: 16
@@ -219,8 +343,8 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                anchors.leftMargin: 30
-                anchors.rightMargin: 30
+                anchors.leftMargin: 28
+                anchors.rightMargin: 28
                 anchors.bottomMargin: 18
                 height: 44
                 spacing: 10
@@ -235,7 +359,7 @@ Item {
                     MouseArea {
                         id: defaultArea
                         anchors.fill: parent
-                        onClicked: root.editValue = "1.000"
+                        onClicked: root.resetActiveField()
                     }
                 }
 
@@ -264,11 +388,18 @@ Item {
                         id: saveArea
                         anchors.fill: parent
                         onClicked: {
-                        root.correctionFactor = root.boundedFactor(parseFloat(root.editValue))
-                        root.editValue = root.correctionFactor.toFixed(3)
-                        if (appCore)
-                            appCore.saveCurvePefCorrectionFactor(root.curveType, root.curveParam, root.correctionFactor)
-                        pefPopup.close()
+                            root.activeField = "factor"
+                            root.commitActiveField()
+                            root.activeField = "ramp"
+                            root.commitActiveField()
+                            root.activeField = "hold"
+                            root.commitActiveField()
+                            root.activeField = "factor"
+                            if (appCore) {
+                                appCore.saveCurvePefCorrectionFactor(root.curveType, root.curveParam, root.correctionFactor)
+                                appCore.saveCurvePefTiming(root.curveType, root.curveParam, root.rampMs, root.holdMs)
+                            }
+                            pefPopup.close()
                         }
                     }
                 }

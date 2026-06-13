@@ -44,7 +44,7 @@ int main()
     const std::string source = readFile("Common/AppController.cpp");
 
     bool ok = true;
-    ok &= requireContains("AppController.cpp", source, "DEFAULT_CURVE_START_RESET_TOLERANCE_MM = 0.50");
+    ok &= requireContains("AppController.cpp", source, "DEFAULT_CURVE_START_RESET_TOLERANCE_MM = 3.00");
     ok &= requireContains("AppController.cpp", source, "curve_start_reset_tolerance_mm");
     ok &= requireContains("AppController.cpp", source, "curveStartResetToleranceMm * unitsPerMm");
     ok &= requireContains("AppController.cpp", source, "qBound(MIN_CURVE_START_RESET_TOLERANCE_MM");

@@ -20,6 +20,15 @@ static bool requireContains(const std::string &name, const std::string &content,
     return false;
 }
 
+static bool requireNotContains(const std::string &name, const std::string &content, const std::string &needle)
+{
+    if (content.find(needle) == std::string::npos) {
+        return true;
+    }
+    std::cerr << name << " should not contain: " << needle << std::endl;
+    return false;
+}
+
 int main()
 {
     const std::string appHeader = readFile("Common/AppController.h");
@@ -35,10 +44,14 @@ int main()
     ok &= requireContains("AppController.cpp", appSource, "pefCorrectionConfigKey");
     ok &= requireContains("AppController.cpp", appSource, "pef_correction_factor_%1_%2");
     ok &= requireContains("AppController.cpp", appSource, "m_pefCorrectionFactor = readPefCorrectionFactor(type, param)");
+    ok &= requireContains("AppController.cpp", appSource, "return targetFlow * m_pefCorrectionFactor;");
+    ok &= requireNotContains("AppController.cpp", appSource, "if (targetFlow <= 0.0)");
+    ok &= requireContains("AppController.h", appHeader, "saveCurvePefTiming(int type, int param, int rampMs, int holdMs)");
     ok &= requireContains("PefCorrectionControl.qml", control, "property int curveType");
     ok &= requireContains("PefCorrectionControl.qml", control, "property int curveParam");
     ok &= requireContains("PefCorrectionControl.qml", control, "appCore.getCurvePefCorrectionFactor(root.curveType, root.curveParam)");
     ok &= requireContains("PefCorrectionControl.qml", control, "appCore.saveCurvePefCorrectionFactor(root.curveType, root.curveParam, root.correctionFactor)");
+    ok &= requireContains("PefCorrectionControl.qml", control, "appCore.saveCurvePefTiming(root.curveType, root.curveParam, root.rampMs, root.holdMs)");
     ok &= requireContains("ATS24DetailPage.qml", ats24, "curveType: 24");
     ok &= requireContains("ATS24DetailPage.qml", ats24, "curveParam: detailPage.waveIndex + 1");
     ok &= requireContains("ATS26DetailPage.qml", ats26, "curveType: 26");

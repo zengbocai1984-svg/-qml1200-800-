@@ -58,6 +58,7 @@ public:
     Q_INVOKABLE QVariantMap getCalibrationParams();
     Q_INVOKABLE void saveCalibrationParams(QVariantMap params);
     Q_INVOKABLE bool applyDriveSoftwareLimits();
+    Q_INVOKABLE bool applyDriveSpeedDynamics();
     Q_INVOKABLE int getVolumePositionSpeedRpm() const;
     Q_INVOKABLE void saveVolumePositionSpeedRpm(int speedRpm);
     Q_INVOKABLE double getVolumeTravelCorrectionFactor(double volumeLiters) const;
@@ -66,6 +67,9 @@ public:
     Q_INVOKABLE void savePefCorrectionFactor(double factor);
     Q_INVOKABLE double getCurvePefCorrectionFactor(int type, int param) const;
     Q_INVOKABLE void saveCurvePefCorrectionFactor(int type, int param, double factor);
+    Q_INVOKABLE int getCurvePefHoldMs(int type, int param) const;
+    Q_INVOKABLE int getCurvePefRampMs(int type, int param) const;
+    Q_INVOKABLE void saveCurvePefTiming(int type, int param, int rampMs, int holdMs);
     Q_INVOKABLE void moveToMiddle();
     Q_INVOKABLE void testRun();
     Q_INVOKABLE QVariantMap getMotorStatus();
@@ -89,10 +93,12 @@ signals:
     void connectionChanged(bool connected);
     void volumeChanged(double vol);
     void flowChanged(double flow);
+    void measuredFlowSampled(double time, double flow);
     void currentTimeChanged(double time);
     void simulationStarted();
     void simulationFinished();
     void calibrationLogAdded(QString message);
+    void volumeResetPromptRequested(QString message);
     void actuatorRunBlocked(QString message);
     void actuatorCoverExtendedChanged(bool extended);
     void curveStartResetInProgressChanged(bool inProgress);
@@ -122,6 +128,8 @@ private:
     qint64  m_lastCurveSpeedCommandMs;
     qint64  m_lastCurveSpeedDiagMs;
     int     m_curveSpeedDiagSamples;
+    qint64  m_lastCurvePeakCommandDiagMs;
+    int     m_curvePeakCommandDiagSamples;
     qint64  m_lastCurveUiUpdateMs;
     qint64  m_lastCurveFlowUpdateMs;
     qint64  m_simStartTime;
@@ -178,6 +186,16 @@ private:
     double  m_curvePeakActualRpmSum;
     double  m_curvePeakActualMaxAbsErrorRpm;
     qint64  m_curvePeakActualMaxReadMs;
+    int     m_measuredFlowActualSamples;
+    int     m_measuredFlowActualFailures;
+    int     m_measuredFlowPeakWindowSamples;
+    int     m_measuredFlowPeakWindowFailures;
+    double  m_measuredFlowPeakWindowFlowSum;
+    double  m_measuredFlowPeakFlow;
+    double  m_measuredFlowPeakRpm;
+    double  m_measuredFlowPeakTime;
+    double  m_measuredFlowTargetAtPeak;
+    qint64  m_measuredFlowMaxReadMs;
     std::function<void()> m_pendingMotorStartAction;
 
     void autoConnectMotor();
@@ -245,6 +263,7 @@ private:
     int measuredFlowSampleIntervalMs() const;
     double measuredFlowSpeedToCommandScale() const;
     void resetMeasuredFlowTracking();
+    void logMeasuredFlowActualSpeedSummary(const QString &reason);
     void startMeasuredFlowSampling();
     void stopMeasuredFlowSampling();
     CurveMotionExtents calculateCurveMotionExtents(int type, int param) const;
@@ -253,7 +272,7 @@ private:
     bool ensureActuatorExtendedBeforeMotorRun(const QString &runName, const std::function<void()> &action);
     void pollActuatorExtendedForMotorRun();
     void abortPendingMotorStart(const QString &message);
-    void startMotorAfterActuatorReady(int type, int param);
+    bool startMotorAfterActuatorReady(int type, int param);
     void runCalibrationVolumeAfterActuatorReady(double volumeLiters, double cylinderDiameterMm, int speedRpm);
     void pollActuatorLimitStatus();
     bool setActuatorPins(int pl11Value, int pl10Value);

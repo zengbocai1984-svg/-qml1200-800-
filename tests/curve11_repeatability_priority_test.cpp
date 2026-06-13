@@ -33,9 +33,10 @@ int main()
     ok &= requireContains("AppController.cpp", source, "type == 26 && param == 11");
     ok &= requireContains("AppController.cpp", source, "fixedPefWindowActive && m_curvePefBypassRampInFixedWindow");
     ok &= requireContains("config.ini", config, "curve_pef_bypass_ramp_26_11=false");
-    ok &= requireContains("config.ini", config, "curve_pef_ramp_ms_26_11=300");
-    ok &= requireContains("config.ini", config, "curve_pef_hold_ms_26_11=260");
+    ok &= requireContains("config.ini", config, "curve_pef_ramp_ms_26_11=500");
+    ok &= requireContains("config.ini", config, "curve_pef_hold_ms_26_11=350");
     ok &= requireContains("config.ini", config, "curve_pef_hold_after_ramp_26_11=true");
     ok &= requireContains("config.ini", config, "curve_pef_min_peak_writes_26_11=12");
+    ok &= requireContains("AppController.cpp", source, "\"curve_reset_inhale_offset_mm\"");
     return ok ? 0 : 1;
 }
