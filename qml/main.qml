@@ -47,12 +47,12 @@ Window {
                 // Logo/Title Area
                 Item {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 100
+                    Layout.preferredHeight: 80
                     Layout.alignment: Qt.AlignTop | Qt.AlignHCenter
 
                     Image {
                         anchors.centerIn: parent
-                        width: 100; height: 100
+                        width: 78; height: 78
                         source: Theme.isDarkMode ? "qrc:/device_logo_dark.png" : "qrc:/device_logo_light.png"
                         fillMode: Image.PreserveAspectFit
                         smooth: true
@@ -96,6 +96,30 @@ Window {
                 }
 
                 NavigationButton {
+                    iconSourceLight: "qrc:/device_nav_c1_c13_light.png"
+                    iconSourceDark: "qrc:/device_nav_c1_c13_dark.png"
+                    iconSourceActive: "qrc:/device_nav_c1_c13_active.png"
+                    text: "MVV"
+                    isActive: currentPage === "MVVPage"
+                    onClicked: {
+                        currentPage = "MVVPage"
+                        stackView.replace("qrc:/qml/pages/MVVPage.qml")
+                    }
+                }
+
+                NavigationButton {
+                    iconSourceLight: "qrc:/device_nav_ats24_light.png"
+                    iconSourceDark: "qrc:/device_nav_ats24_dark.png"
+                    iconSourceActive: "qrc:/device_nav_ats24_active.png"
+                    text: "VC"
+                    isActive: currentPage === "VCPage"
+                    onClicked: {
+                        currentPage = "VCPage"
+                        stackView.replace("qrc:/qml/pages/VCPage.qml")
+                    }
+                }
+
+                NavigationButton {
                     iconSourceLight: "qrc:/device_nav_calib_light.png"
                     iconSourceDark: "qrc:/device_nav_calib_dark.png"
                     iconSourceActive: "qrc:/device_nav_calib_active.png"
@@ -120,7 +144,7 @@ Window {
                     }
                 }
                 
-                Item { Layout.preferredHeight: 20 }
+                Item { Layout.preferredHeight: 8 }
             }
         }
 
@@ -165,6 +189,7 @@ Window {
         z: 1200
 
         property string message: "请先点击“伸出推杆”，确认推杆伸出到位后再点击运行。"
+        property string title: "运行已取消"
 
         MouseArea { anchors.fill: parent; onClicked: {} }
 
@@ -183,7 +208,7 @@ Window {
                 spacing: 18
 
                 Text {
-                    text: "推杆未伸出"
+                    text: actuatorRunBlockedDialog.title
                     color: "#FF9F43"
                     font.pixelSize: 24
                     font.bold: true

@@ -46,7 +46,8 @@ int main()
     bool ok = true;
     ok &= requireContains("AppController.cpp", source, "DEFAULT_CURVE_START_RESET_TOLERANCE_MM = 3.00");
     ok &= requireContains("AppController.cpp", source, "curve_start_reset_tolerance_mm");
-    ok &= requireContains("AppController.cpp", source, "curveStartResetToleranceMm * unitsPerMm");
+    ok &= requireContains("AppController.cpp", source, "autoStartResetToleranceMm * unitsPerMm");
+    ok &= requireContains("AppController.cpp", source, "CURVE_START_AUTO_RESET_MIN_ACCEPT_MM");
     ok &= requireContains("AppController.cpp", source, "qBound(MIN_CURVE_START_RESET_TOLERANCE_MM");
     ok &= requireContainsInRange("AppController.cpp", source,
                                  "bool AppController::ensureCurveResetPositionBeforeStart",
@@ -55,6 +56,6 @@ int main()
     ok &= requireContainsInRange("AppController.cpp", source,
                                  "bool AppController::ensureCurveResetPositionBeforeStart",
                                  "int32_t currentPosition = 0;",
-                                 "curveStartResetToleranceMm * unitsPerMm");
+                                 "autoStartResetToleranceMm * unitsPerMm");
     return ok ? 0 : 1;
 }

@@ -41,6 +41,17 @@ static bool requireCountAtLeast(const std::string &name,
     return false;
 }
 
+static bool requireNotContains(const std::string &name,
+                               const std::string &content,
+                               const std::string &needle)
+{
+    if (content.find(needle) == std::string::npos) {
+        return true;
+    }
+    std::cerr << name << " should not contain: " << needle << std::endl;
+    return false;
+}
+
 int main()
 {
     const std::string fullKeyboard = readFile("qml/components/FullKeyboard.qml");
@@ -49,6 +60,7 @@ int main()
     const std::string ats24 = readFile("qml/pages/ATS24DetailPage.qml");
     const std::string ats26 = readFile("qml/pages/ATS26DetailPage.qml");
     const std::string c1c13 = readFile("qml/pages/C1C13DetailPage.qml");
+    const std::string pefCorrection = readFile("qml/components/PefCorrectionControl.qml");
 
     bool ok = true;
     ok &= requireContains("FullKeyboard.qml", fullKeyboard, "property bool numericOnly: false");
@@ -69,6 +81,8 @@ int main()
     ok &= requireContains("CalibrationPage.qml", calibrationPage, "modelData === \"SIGN\" ? \"正负\"");
     ok &= requireCountAtLeast("CalibrationPage.qml", calibrationPage, "allowSign: false", 2);
     ok &= requireContains("CalibrationPage.qml", calibrationPage, "keypad.allowSign = false");
+    ok &= requireNotContains("PefCorrectionControl.qml", pefCorrection, "root.editValue === \"\" ? \"1.000\" : root.editValue");
+    ok &= requireContains("PefCorrectionControl.qml", pefCorrection, "text: root.editValue");
 
     return ok ? 0 : 1;
 }

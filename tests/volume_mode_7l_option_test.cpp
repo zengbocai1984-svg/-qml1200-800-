@@ -27,7 +27,7 @@ int main()
     const std::string c1c13 = readFile("qml/pages/C1C13DetailPage.qml");
     const std::string config = readFile("config.ini");
 
-    const std::string expectedPoints = "property var calibrationPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]";
+    const std::string expectedPoints = "property var calibrationPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]";
 
     bool ok = true;
     ok &= requireContains("ATS24DetailPage.qml", ats24, expectedPoints);

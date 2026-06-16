@@ -241,7 +241,7 @@ Item {
                         Text { width: 130; anchors.verticalCenter: parent.verticalCenter; text: "修正系数"; color: Theme.textMuted; font.pixelSize: 16 }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: root.editValue === "" ? "1.000" : root.editValue
+                            text: root.editValue
                             color: Theme.primaryColor
                             font.bold: true
                             font.pixelSize: 24

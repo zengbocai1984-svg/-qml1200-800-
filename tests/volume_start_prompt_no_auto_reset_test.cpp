@@ -61,7 +61,7 @@ int main()
     ok &= requireContains("AppController.h", header, "volumeResetPromptRequested(QString message)");
     ok &= requireContains("AppController.cpp", source, "DEFAULT_VOLUME_START_PROMPT_TOLERANCE_MM = 2.00");
     ok &= requireContains("AppController.cpp", source, "DEFAULT_VOLUME_START_FORWARD_OFFSET_MM = 0.0");
-    ok &= requireContains("Common/VolumeStartPosition.h", readFile("Common/VolumeStartPosition.h"), "SAFE_VOLUME_START_LIMIT_MARGIN_MM = 0.0");
+    ok &= requireContains("Common/VolumeStartPosition.h", readFile("Common/VolumeStartPosition.h"), "SAFE_VOLUME_START_LIMIT_MARGIN_MM = 5.0");
     ok &= requireContains("AppController.cpp", source, "volume_start_prompt_tolerance_mm");
     ok &= requireContains("AppController.cpp", source, "emit volumeResetPromptRequested(message)");
     ok &= requireContains("AppController.cpp", source, "从当前位置");

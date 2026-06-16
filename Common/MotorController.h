@@ -102,6 +102,7 @@ class MotorController : public QObject
     QByteArray readActualSpeed ();        // 读取实际电机转速 (H0b.00)
     QByteArray readActualSpeedFast (int timeoutMs);
     QByteArray readAbsolutePosition ();   // 读取绝对位置计数器 (H0b.07)
+    QByteArray readAbsolutePositionFast (int timeoutMs);
     QByteArray readFaultRecord ();        // 读取故障记录 (H0b.33, 地址0x0B33)
     QByteArray readInternalFaultCode ();  // 读取内部故障码 (H0b.45, 地址0x0B45)
     QByteArray readHighPrecisionSpeed (); // 读取高精度实际转速 (H0b.55, 地址0x0B37)
@@ -141,6 +142,7 @@ class MotorController : public QObject
 
     // 直接获取当前绝对位置值
     int32_t getCurrentAbsolutePosition ();
+    int32_t getCurrentAbsolutePositionFast (int timeoutMs, bool *ok = nullptr);
 
     // 获取优化后的位置值（使用高精度转速进行补偿）
     int64_t getOptimizedPosition ();
@@ -263,6 +265,8 @@ class MotorController : public QObject
     bool writeRegister32LowWordFirst (uint8_t regHighByte, uint8_t regLowByte, int32_t value, int delayTime = MOTOR_DELAY);
     bool writeRegister16Checked (uint8_t regHighByte, uint8_t regLowByte, uint16_t value, QString *errorMessage);
     bool writeRegister32LowWordFirstChecked (uint8_t regHighByte, uint8_t regLowByte, int32_t value, QString *errorMessage);
+    void recordMonitorCommunicationFailure ();
+    void recordMonitorCommunicationSuccess ();
 
     // 串口句柄
     std::unique_ptr<QSerialPort> m_serialPort;
@@ -276,4 +280,6 @@ class MotorController : public QObject
 
     // 接收数据缓冲区
     QByteArray m_buffer;
+    int        m_monitorCommunicationFailureCount;
+    bool       m_monitorBackoffLogged;
 };

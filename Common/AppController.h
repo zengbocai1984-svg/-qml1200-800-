@@ -9,6 +9,7 @@
 #include "MotorController.h"
 #include "LungFunctionCalculator.h"
 #include "CurveResetPlanner.h"
+#include "MVVCurveGenerator.h"
 
 // 将 AppController 封装为管理底层逻辑向 QML 暴露的唯一上下文
 class AppController : public QObject
@@ -16,6 +17,7 @@ class AppController : public QObject
     Q_OBJECT
     Q_PROPERTY(bool isConnected READ isConnected NOTIFY connectionChanged)
     Q_PROPERTY(double currentVolume READ currentVolume NOTIFY volumeChanged)
+    Q_PROPERTY(double volumeCalibrationProgress READ volumeCalibrationProgress NOTIFY volumeCalibrationProgressChanged)
     Q_PROPERTY(double currentFlow READ currentFlow NOTIFY flowChanged)
     Q_PROPERTY(double currentTime READ currentTime NOTIFY currentTimeChanged)
     Q_PROPERTY(bool actuatorCoverExtended READ isActuatorCoverExtended NOTIFY actuatorCoverExtendedChanged)
@@ -31,6 +33,7 @@ public:
 
     bool isConnected() const;
     double currentVolume() const;
+    double volumeCalibrationProgress() const;
     double currentFlow() const;
     double currentTime() const { return m_currentTime; }
     bool isCurveStartResetInProgress() const { return m_curveStartResetInProgress; }
@@ -53,6 +56,14 @@ public:
     // C1-C13 Preview Data
     Q_INVOKABLE QVariantList getC1C13PreviewData(int waveIndex, int mode);
     Q_INVOKABLE QVariantMap getC1C13CurveParams(int waveIndex);
+
+    // MVV Preview Data
+    Q_INVOKABLE QVariantList getMVVPreviewData(int waveIndex, int mode);
+    Q_INVOKABLE QVariantMap getMVVCurveParams(int waveIndex);
+    Q_INVOKABLE QVariantList getManualMVVPreviewData(double tidalVolumeLiters, double averageFlowLps, int cycleCount, int mode);
+    Q_INVOKABLE QVariantMap getManualMVVCurveParams(double tidalVolumeLiters, double averageFlowLps, int cycleCount);
+    Q_INVOKABLE bool startManualMVV(double tidalVolumeLiters, double averageFlowLps, int cycleCount);
+    Q_INVOKABLE void requestManualMVVCalibration(double tidalVolumeLiters, double averageFlowLps, int cycleCount, int speedRpm = -1);
 
     // Calibration
     Q_INVOKABLE QVariantMap getCalibrationParams();
@@ -92,6 +103,7 @@ public:
 signals:
     void connectionChanged(bool connected);
     void volumeChanged(double vol);
+    void volumeCalibrationProgressChanged();
     void flowChanged(double flow);
     void measuredFlowSampled(double time, double flow);
     void currentTimeChanged(double time);
@@ -119,6 +131,7 @@ private:
     QTimer* m_actuatorLimitPollTimer;
     QTimer* m_measuredFlowTimer;
     double  m_currentTime;
+    double  m_volumeCalibrationProgress;
     double  m_currentTargetFlow;
     double  m_currentMeasuredFlow;
     double  m_totalSimTime;
@@ -196,6 +209,18 @@ private:
     double  m_measuredFlowPeakTime;
     double  m_measuredFlowTargetAtPeak;
     qint64  m_measuredFlowMaxReadMs;
+    bool    m_mvvDriftCompensationActive;
+    int32_t m_mvvDriftOriginPosition;
+    int32_t m_mvvDriftLastPosition;
+    int     m_mvvDriftPositiveLimitDirection;
+    double  m_mvvDriftBiasFlow;
+    double  m_mvvDriftUnitsPerLiter;
+    qint64  m_lastMvvDriftSampleMs;
+    qint64  m_lastMvvDriftLogMs;
+    int     m_mvvDriftSamples;
+    int     m_mvvDriftReadFailures;
+    bool    m_manualMvvConfigured;
+    MVVCurveParams m_manualMvvParams;
     std::function<void()> m_pendingMotorStartAction;
 
     void autoConnectMotor();
@@ -266,6 +291,21 @@ private:
     void logMeasuredFlowActualSpeedSummary(const QString &reason);
     void startMeasuredFlowSampling();
     void stopMeasuredFlowSampling();
+    bool isMvvDriftCompensationEnabled() const;
+    int mvvDriftSampleIntervalMs() const;
+    int mvvDriftReadTimeoutMs() const;
+    double mvvDriftGainPerSecond() const;
+    double mvvDriftMaxBiasFlowLps() const;
+    double mvvDriftDeadbandLiters() const;
+    int mvvPositiveLimitDirection() const;
+    void resetMvvDriftCompensation();
+    void initializeMvvDriftCompensation();
+    double updateMvvDriftCompensation(qint64 nowMs);
+    void logMvvDriftCompensationSummary(const QString &reason);
+    void setVolumeCalibrationProgress(double progress);
+    MVVCurveParams sanitizedManualMvvParams(double tidalVolumeLiters, double averageFlowLps, int cycleCount) const;
+    MVVCurveParams activeMvvParams(int param) const;
+    void setManualMvvParams(double tidalVolumeLiters, double averageFlowLps, int cycleCount);
     CurveMotionExtents calculateCurveMotionExtents(int type, int param) const;
     bool readPersistedActuatorCoverExtended(bool fallback) const;
     void setActuatorCoverExtended(bool extended, const QString &reason = QString());

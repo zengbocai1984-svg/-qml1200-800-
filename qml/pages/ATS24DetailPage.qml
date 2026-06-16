@@ -19,7 +19,7 @@ Item {
     property double totalReductionRatio: 3.99
     property double positionPulsesPerMotorRev: 10000.0
     property double encoderUnitsPerMm: 653.8816
-    property var calibrationPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    property var calibrationPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
 
     property var curveData: []
     property var curveParams: ({FVC: 0, FEV1: 0, PEF: 0, FEF2575: 0})
@@ -512,12 +512,18 @@ Item {
                     border.color: Theme.borderDark
                     
                     ColumnLayout {
-                        anchors.centerIn: parent
-                        spacing: 30
+                        anchors.fill: parent
+                        anchors.margins: 18
+                        spacing: 12
 
                         RowLayout {
+                            id: volumeParameterRow
                             spacing: 16
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredHeight: 52
+                            Layout.minimumHeight: 52
+                            Layout.topMargin: 4
+                            Layout.bottomMargin: 2
                             Text {
                                 text: "缸径 (mm):"
                                 color: Theme.textMain
@@ -536,6 +542,8 @@ Item {
                                     radius: 4
                                 }
                                 Layout.preferredWidth: 120
+                                Layout.preferredHeight: 42
+                                Layout.minimumHeight: 42
                                 horizontalAlignment: TextInput.AlignHCenter
                                 selectByMouse: true
                                 inputMethodHints: Qt.ImhFormattedNumbersOnly
@@ -573,6 +581,8 @@ Item {
                                     radius: 4
                                 }
                                 Layout.preferredWidth: 120
+                                Layout.preferredHeight: 42
+                                Layout.minimumHeight: 42
                                 horizontalAlignment: TextInput.AlignHCenter
                                 selectByMouse: true
                                 inputMethodHints: Qt.ImhDigitsOnly
@@ -593,104 +603,116 @@ Item {
                             }
                         }
 
-                        GridLayout {
-                            columns: 6
-                            rowSpacing: 0
-                            columnSpacing: 0
+                        ScrollView {
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: 690
+                            Layout.fillHeight: true
+                            Layout.minimumHeight: 280
+                            clip: true
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                            ScrollBar.vertical.policy: ScrollBar.AlwaysOn
+                            ScrollBar.vertical.interactive: true
 
-                            Repeater {
-                                model: ["标称容积", "活塞行程", "丝杆圈数", "电机圈数", "编码器增量", "修正系数"]
-                                Rectangle {
-                                    width: 112
-                                    height: 44
-                                    color: Theme.primaryColor
-                                    border.color: Theme.borderDark
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: modelData
-                                        color: "white"
-                                        font.pixelSize: 18
-                                        font.bold: true
+                            GridLayout {
+                                width: 672
+                                columns: 6
+                                rowSpacing: 0
+                                columnSpacing: 0
+                                Layout.alignment: Qt.AlignHCenter
+
+                                Repeater {
+                                    model: ["标称容积", "活塞行程", "丝杆圈数", "电机圈数", "编码器增量", "修正系数"]
+                                    Rectangle {
+                                        width: 112
+                                        height: 44
+                                        color: Theme.primaryColor
+                                        border.color: Theme.borderDark
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData
+                                            color: "white"
+                                            font.pixelSize: 18
+                                            font.bold: true
+                                        }
                                     }
                                 }
-                            }
 
-                            Repeater {
-                                model: detailPage.calibrationPoints.length * 6
-                                Rectangle {
-                                    property int rowIndex: Math.floor(index / 6)
-                                    property int colIndex: index % 6
-                                    property double volumeValue: detailPage.calibrationPoints[rowIndex]
-                                    property double distanceMm: (volumeValue * 1000000.0) / (Math.PI * Math.pow(detailPage.cylinderDiameter / 2.0, 2))
-                                    property double screwTurns: distanceMm / detailPage.screwLeadMm
-                                    property double motorTurns: screwTurns * detailPage.totalReductionRatio
-                                    property int encoderDelta: Math.round(distanceMm * detailPage.encoderUnitsPerMm)
-                                    property double correctionFactor: appCore ? appCore.getVolumeTravelCorrectionFactor(volumeValue) : 1.0
-                                    property string cellText: colIndex === 0 ? volumeValue.toFixed(0) + "L"
-                                                             : colIndex === 1 ? distanceMm.toFixed(2) + "mm"
-                                                             : colIndex === 2 ? screwTurns.toFixed(4)
-                                                             : colIndex === 3 ? motorTurns.toFixed(4)
-                                                             : colIndex === 4 ? encoderDelta + ""
-                                                                              : correctionFactor.toFixed(4)
-                                    width: 112
-                                    height: 48
-                                    color: detailPage.calibrationVolume === volumeValue ? "#D9F5FF" : "transparent"
-                                    border.color: detailPage.calibrationVolume === volumeValue ? Theme.primaryColor : Theme.borderDark
-                                    Text {
-                                        anchors.centerIn: parent
-                                        visible: parent.colIndex !== 5
-                                        text: parent.cellText
-                                        color: Theme.textMain
-                                        font.pixelSize: 18
-                                        font.bold: detailPage.calibrationVolume === parent.volumeValue
-                                    }
-                                    TextField {
-                                        id: volumeCorrectionInput
-                                        anchors.centerIn: parent
-                                        visible: parent.colIndex === 5
-                                        width: parent.width - 10
-                                        height: parent.height - 8
-                                        text: parent.correctionFactor.toFixed(4)
-                                        color: Theme.textMain
-                                        font.pixelSize: 17
-                                        font.bold: detailPage.calibrationVolume === parent.volumeValue
-                                        horizontalAlignment: TextInput.AlignHCenter
-                                        verticalAlignment: TextInput.AlignVCenter
-                                        readOnly: true
-                                        selectByMouse: false
-                                        inputMethodHints: Qt.ImhFormattedNumbersOnly
-                                        function commitCorrectionFactor(value) {
-                                            var factor = parseFloat(value)
-                                            if (!isNaN(factor) && factor > 0) {
-                                                if (appCore) {
-                                                    appCore.saveVolumeTravelCorrectionFactor(parent.volumeValue, factor)
-                                                    parent.correctionFactor = appCore.getVolumeTravelCorrectionFactor(parent.volumeValue)
-                                                } else {
-                                                    parent.correctionFactor = factor
+                                Repeater {
+                                    model: detailPage.calibrationPoints.length * 6
+                                    Rectangle {
+                                        property int rowIndex: Math.floor(index / 6)
+                                        property int colIndex: index % 6
+                                        property double volumeValue: detailPage.calibrationPoints[rowIndex]
+                                        property double distanceMm: (volumeValue * 1000000.0) / (Math.PI * Math.pow(detailPage.cylinderDiameter / 2.0, 2))
+                                        property double screwTurns: distanceMm / detailPage.screwLeadMm
+                                        property double motorTurns: screwTurns * detailPage.totalReductionRatio
+                                        property int encoderDelta: Math.round(distanceMm * detailPage.encoderUnitsPerMm)
+                                        property double correctionFactor: appCore ? appCore.getVolumeTravelCorrectionFactor(volumeValue) : 1.0
+                                        property string cellText: colIndex === 0 ? volumeValue.toFixed(0) + "L"
+                                                                 : colIndex === 1 ? distanceMm.toFixed(2) + "mm"
+                                                                 : colIndex === 2 ? screwTurns.toFixed(4)
+                                                                 : colIndex === 3 ? motorTurns.toFixed(4)
+                                                                 : colIndex === 4 ? encoderDelta + ""
+                                                                                  : correctionFactor.toFixed(4)
+                                        width: 112
+                                        height: 48
+                                        color: detailPage.calibrationVolume === volumeValue ? "#D9F5FF" : "transparent"
+                                        border.color: detailPage.calibrationVolume === volumeValue ? Theme.primaryColor : Theme.borderDark
+                                        Text {
+                                            anchors.centerIn: parent
+                                            visible: parent.colIndex !== 5
+                                            text: parent.cellText
+                                            color: Theme.textMain
+                                            font.pixelSize: 18
+                                            font.bold: detailPage.calibrationVolume === parent.volumeValue
+                                        }
+                                        TextField {
+                                            id: volumeCorrectionInput
+                                            anchors.centerIn: parent
+                                            visible: parent.colIndex === 5
+                                            width: parent.width - 10
+                                            height: parent.height - 8
+                                            text: parent.correctionFactor.toFixed(4)
+                                            color: Theme.textMain
+                                            font.pixelSize: 17
+                                            font.bold: detailPage.calibrationVolume === parent.volumeValue
+                                            horizontalAlignment: TextInput.AlignHCenter
+                                            verticalAlignment: TextInput.AlignVCenter
+                                            readOnly: true
+                                            selectByMouse: false
+                                            inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                            function commitCorrectionFactor(value) {
+                                                var factor = parseFloat(value)
+                                                if (!isNaN(factor) && factor > 0) {
+                                                    if (appCore) {
+                                                        appCore.saveVolumeTravelCorrectionFactor(parent.volumeValue, factor)
+                                                        parent.correctionFactor = appCore.getVolumeTravelCorrectionFactor(parent.volumeValue)
+                                                    } else {
+                                                        parent.correctionFactor = factor
+                                                    }
+                                                }
+                                                text = parent.correctionFactor.toFixed(4)
+                                            }
+                                            background: Rectangle {
+                                                color: "transparent"
+                                                border.color: volumeCorrectionInput.activeFocus ? Theme.primaryColor : "transparent"
+                                                border.width: 1
+                                                radius: 4
+                                            }
+                                            onActiveFocusChanged: {
+                                                if (activeFocus) {
+                                                    detailPage.openCalibrationKeyboard(volumeCorrectionInput)
                                                 }
                                             }
-                                            text = parent.correctionFactor.toFixed(4)
-                                        }
-                                        background: Rectangle {
-                                            color: "transparent"
-                                            border.color: volumeCorrectionInput.activeFocus ? Theme.primaryColor : "transparent"
-                                            border.width: 1
-                                            radius: 4
-                                        }
-                                        onActiveFocusChanged: {
-                                            if (activeFocus) {
-                                                detailPage.openCalibrationKeyboard(volumeCorrectionInput)
+                                            TapHandler {
+                                                onTapped: detailPage.openCalibrationKeyboard(volumeCorrectionInput)
                                             }
                                         }
-                                        TapHandler {
-                                            onTapped: detailPage.openCalibrationKeyboard(volumeCorrectionInput)
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            visible: parent.colIndex !== 5
+                                            onClicked: detailPage.calibrationVolume = parent.volumeValue
                                         }
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        visible: parent.colIndex !== 5
-                                        onClicked: detailPage.calibrationVolume = parent.volumeValue
                                     }
                                 }
                             }

@@ -17,9 +17,9 @@ int main()
                                                                    SAFE_VOLUME_START_LIMIT_MARGIN_MM,
                                                                    &clamped);
     const double effectiveUnitsPerMm = 653.8816 * 2.1985;
-    const int32_t requiredGuardedStart = positiveLimit;
-    if (clamped || safeStart != requiredGuardedStart) {
-        std::cerr << "volume start was not moved to the deep inspiration side: "
+    const int32_t requiredGuardedStart = positiveLimit - static_cast<int32_t>(std::lround(SAFE_VOLUME_START_LIMIT_MARGIN_MM * effectiveUnitsPerMm));
+    if (!clamped || safeStart != requiredGuardedStart) {
+        std::cerr << "volume start was not moved away from the positive software limit: "
                   << safeStart << std::endl;
         return 1;
     }
@@ -56,6 +56,21 @@ int main()
                                                                           &clamped);
     if (!clamped || reversedSafeStart != 100) {
         std::cerr << "reversed-axis guard failed: " << reversedSafeStart << std::endl;
+        return 1;
+    }
+
+    clamped = false;
+    const int32_t reversedLimitSafeStart = clampVolumeStartPositionToLimitGuard(0,
+                                                                               1000,
+                                                                               0,
+                                                                               10.0,
+                                                                               1.0,
+                                                                               SAFE_VOLUME_START_LIMIT_MARGIN_MM,
+                                                                               &clamped);
+    const int32_t reversedRequiredStart = static_cast<int32_t>(std::lround(SAFE_VOLUME_START_LIMIT_MARGIN_MM * 10.0));
+    if (!clamped || reversedLimitSafeStart != reversedRequiredStart) {
+        std::cerr << "reversed-axis software-limit margin failed: "
+                  << reversedLimitSafeStart << std::endl;
         return 1;
     }
 

@@ -6,6 +6,8 @@
 #include "ATS26CurveSource.h"
 #include "ATS26HardcodedCurves.h"
 #include "C1C13CurveGenerator.h"
+#include "MVVCurveGenerator.h"
+#include "MVVDriftCompensation.h"
 #include "CurveSpeedCalibration.h"
 #include "CurveMotorCommand.h"
 #include "CurveResetPlanner.h"
@@ -91,6 +93,21 @@ const double ATS26_FIXED_PEF_MISSED_WINDOW_GRACE_SECONDS = 0.50;
 const double DEFAULT_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE = 1.0;
 const double MIN_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE = 0.1;
 const double MAX_MEASURED_FLOW_SPEED_TO_COMMAND_SCALE = 20.0;
+const int DEFAULT_MVV_DRIFT_SAMPLE_INTERVAL_MS = 200;
+const int MIN_MVV_DRIFT_SAMPLE_INTERVAL_MS = 100;
+const int MAX_MVV_DRIFT_SAMPLE_INTERVAL_MS = 1000;
+const int DEFAULT_MVV_DRIFT_READ_TIMEOUT_MS = 20;
+const int MIN_MVV_DRIFT_READ_TIMEOUT_MS = 5;
+const int MAX_MVV_DRIFT_READ_TIMEOUT_MS = 50;
+const double DEFAULT_MVV_DRIFT_GAIN_PER_SECOND = 0.5;
+const double MIN_MVV_DRIFT_GAIN_PER_SECOND = 0.0;
+const double MAX_MVV_DRIFT_GAIN_PER_SECOND = 2.0;
+const double DEFAULT_MVV_DRIFT_MAX_BIAS_LPS = 0.20;
+const double MIN_MVV_DRIFT_MAX_BIAS_LPS = 0.0;
+const double MAX_MVV_DRIFT_MAX_BIAS_LPS = 1.0;
+const double DEFAULT_MVV_DRIFT_DEADBAND_LITERS = 0.02;
+const double MIN_MVV_DRIFT_DEADBAND_LITERS = 0.0;
+const double MAX_MVV_DRIFT_DEADBAND_LITERS = 0.20;
 const int CURVE_SPEED_DIAG_INTERVAL_MS = 1000;
 const double VOLUME_START_DEADBAND_MM = 0.10;
 const double DEFAULT_VOLUME_START_PROMPT_TOLERANCE_MM = 2.00;
@@ -99,6 +116,7 @@ const double MAX_VOLUME_START_PROMPT_TOLERANCE_MM = 20.00;
 const double DEFAULT_CURVE_START_RESET_TOLERANCE_MM = 3.00;
 const double MIN_CURVE_START_RESET_TOLERANCE_MM = 0.10;
 const double MAX_CURVE_START_RESET_TOLERANCE_MM = 10.00;
+const double CURVE_START_AUTO_RESET_MIN_ACCEPT_MM = 6.00;
 const int DEFAULT_CURVE_START_POST_RESET_SETTLE_MS = 1500;
 const int MIN_CURVE_START_POST_RESET_SETTLE_MS = 0;
 const int MAX_CURVE_START_POST_RESET_SETTLE_MS = 5000;
@@ -118,7 +136,7 @@ const int ABSOLUTE_POSITION_MAX_SAMPLE_SPREAD_UNITS = 1200;
 const int LIMIT_RELEASE_SPEED_RPM = 80;
 const int LIMIT_RELEASE_TIMEOUT_MS = 3500;
 const int LIMIT_RELEASE_POLL_MS = 50;
-const int CURVE_RESET_CONFIRM_MAX_ATTEMPTS = 3;
+const int CURVE_RESET_CONFIRM_MAX_ATTEMPTS = 1;
 const int CURVE_RESET_CONFIRM_SPEED_RPM = 30;
 const char ACTUATOR_STATE_FILE[] = "/actuator_state.ini";
 const int DEFAULT_SCREEN_BRIGHTNESS_PERCENT = 100;
@@ -131,7 +149,9 @@ const double MAX_VOLUME_TRAVEL_LINEAR_SLOPE = 5.0;
 const double DEFAULT_VOLUME_TRAVEL_LINEAR_OFFSET_MM = 0.0;
 const double MIN_VOLUME_TRAVEL_LINEAR_OFFSET_MM = -100.0;
 const double MAX_VOLUME_TRAVEL_LINEAR_OFFSET_MM = 100.0;
-const double DEFAULT_PEF_CORRECTION_FACTOR = 1.0;
+const double DEFAULT_PEF_CORRECTION_FACTOR = 0.6;
+const int MVV_SIM_TYPE = 60;
+const int MVV_MANUAL_PARAM = 1000;
 
 bool isInt32Position(qint64 position)
 {
@@ -316,10 +336,14 @@ qint64 calculateVolumeStartTargetFromLimits(qint64 positiveLimit,
                                             double volumeTravelCorrectionFactor,
                                             double marginMm)
 {
-    const int limitDirection = volumeExhaleDirectionFromLimits(static_cast<int32_t>(positiveLimit),
-                                                               static_cast<int32_t>(negativeLimit));
-    const qint64 marginUnits = static_cast<qint64>(std::lround(marginMm * encoderUnitsPerMm * volumeTravelCorrectionFactor));
-    return positiveLimit + static_cast<qint64>(limitDirection) * marginUnits;
+    bool clamped = false;
+    return clampVolumeStartPositionToLimitGuard(static_cast<int32_t>(positiveLimit),
+                                                static_cast<int32_t>(negativeLimit),
+                                                static_cast<int32_t>(positiveLimit),
+                                                encoderUnitsPerMm,
+                                                volumeTravelCorrectionFactor,
+                                                marginMm,
+                                                &clamped);
 }
 
 QString backlightDirectory()
@@ -356,18 +380,6 @@ bool readIntFile(const QString &path, int &value)
     return true;
 }
 
-double flowFromMotorSpeedMilliRpmCommand(int32_t motorSpeedMilliRpm, int oneSpeedValue)
-{
-    if (oneSpeedValue <= 0) {
-        return 0.0;
-    }
-    return -static_cast<double>(motorSpeedMilliRpm) / 1000.0 / static_cast<double>(oneSpeedValue);
-}
-
-double measuredFlowFromMotorSpeedMilliRpmCommand(int32_t motorSpeedMilliRpm, int oneSpeedValue, double volumeTravelLinearSlope)
-{
-    return flowFromMotorSpeedMilliRpmCommand(motorSpeedMilliRpm, oneSpeedValue) * volumeTravelLinearSlope;
-}
 }
 
 AppController::AppController(QObject *parent)
@@ -380,6 +392,7 @@ AppController::AppController(QObject *parent)
       m_actuatorLimitPollTimer(new QTimer(this)),
       m_measuredFlowTimer(new QTimer(this)),
       m_currentTime(0.0),
+      m_volumeCalibrationProgress(0.0),
       m_currentTargetFlow(0.0),
       m_currentMeasuredFlow(0.0),
       m_totalSimTime(0.0),
@@ -449,7 +462,19 @@ AppController::AppController(QObject *parent)
       m_measuredFlowPeakRpm(0.0),
       m_measuredFlowPeakTime(0.0),
       m_measuredFlowTargetAtPeak(0.0),
-      m_measuredFlowMaxReadMs(0)
+      m_measuredFlowMaxReadMs(0),
+      m_mvvDriftCompensationActive(false),
+      m_mvvDriftOriginPosition(0),
+      m_mvvDriftLastPosition(0),
+      m_mvvDriftPositiveLimitDirection(1),
+      m_mvvDriftBiasFlow(0.0),
+      m_mvvDriftUnitsPerLiter(0.0),
+      m_lastMvvDriftSampleMs(0),
+      m_lastMvvDriftLogMs(0),
+      m_mvvDriftSamples(0),
+      m_mvvDriftReadFailures(0),
+      m_manualMvvConfigured(false),
+      m_manualMvvParams(MVVCurveGenerator::createCustomParams(3.0, 1.0, 6))
 {
     m_pefCorrectionFactor = readPefCorrectionFactor();
     m_volumeTravelLinearSlope = readVolumeTravelLinearSlope();
@@ -519,9 +544,24 @@ double AppController::currentVolume() const
     return 0.0;
 }
 
+double AppController::volumeCalibrationProgress() const
+{
+    return m_volumeCalibrationProgress;
+}
+
 double AppController::currentFlow() const
 {
     return m_currentMeasuredFlow;
+}
+
+void AppController::setVolumeCalibrationProgress(double progress)
+{
+    const double boundedProgress = qBound(0.0, progress, 1.0);
+    if (qAbs(m_volumeCalibrationProgress - boundedProgress) < 0.001) {
+        return;
+    }
+    m_volumeCalibrationProgress = boundedProgress;
+    emit volumeCalibrationProgressChanged();
 }
 
 bool AppController::startMotor(int type, int param)
@@ -544,6 +584,16 @@ bool AppController::startMotor(int type, int param)
         started = startMotorAfterActuatorReady(type, param);
     });
     return accepted && started;
+}
+
+bool AppController::startManualMVV(double tidalVolumeLiters, double averageFlowLps, int cycleCount)
+{
+    setManualMvvParams(tidalVolumeLiters, averageFlowLps, cycleCount);
+    qDebug() << "QML request startManualMVV:"
+             << "volume=" << m_manualMvvParams.tidalVolumeLiters
+             << "speed=" << m_manualMvvParams.averageFlowLps
+             << "cycles=" << m_manualMvvParams.cycleCount;
+    return startMotor(MVV_SIM_TYPE, MVV_MANUAL_PARAM);
 }
 
 bool AppController::startMotorAfterActuatorReady(int type, int param)
@@ -569,6 +619,7 @@ bool AppController::startMotorAfterActuatorReady(int type, int param)
     m_currentTargetFlow = 0.0;
     m_pefCorrectionFactor = readPefCorrectionFactor(type, param);
     resetMeasuredFlowTracking();
+    resetMvvDriftCompensation();
     resetCurveSpeedCommandTracking();
     resetCurveTimingStats();
     m_lastCurveUiUpdateMs = 0;
@@ -595,6 +646,9 @@ bool AppController::startMotorAfterActuatorReady(int type, int param)
                .arg(startOneSpeedValue)
                .arg(m_volumeTravelLinearSlope, 0, 'f', 4)
                .arg(estimatedPeakCommandRpm, 0, 'f', 3);
+    if (type == MVV_SIM_TYPE) {
+        initializeMvvDriftCompensation();
+    }
     
     if (type == 26) {
         if (shouldUseATS26HardcodedCurve(type, param, ATS26HardcodedCurves::instance()->hasCurve(param))) {
@@ -603,6 +657,9 @@ bool AppController::startMotorAfterActuatorReady(int type, int param)
         } else {
             m_totalSimTime = 18.0; // 后续曲线暂保留原简化控制路径
         }
+    } else if (type == MVV_SIM_TYPE) {
+        const MVVCurveParams params = activeMvvParams(param);
+        m_totalSimTime = params.totalTime;
     } else if (type == 13) {
         C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
         m_totalSimTime = C1C13CurveGenerator::getExpirationStartTime(params) + params.totalTime;
@@ -677,8 +734,10 @@ void AppController::onSimulationTimeout()
         logPefPeakConditioningSummary("finished");
         logCurvePeakActualSpeedSummary("finished");
         logMeasuredFlowActualSpeedSummary("finished");
+        logMvvDriftCompensationSummary("finished");
         resetCurveSpeedCommandTracking();
         resetMeasuredFlowTracking();
+        resetMvvDriftCompensation();
         emitCurveUiUpdateIfDue(now, true);
         emitCurveFlowUpdateIfDue(now, true);
         emit simulationFinished();
@@ -705,6 +764,9 @@ void AppController::onSimulationTimeout()
              ATS26CurveGenerator gen;
              targetFlow = gen.calculateFlow(curveIndex, m_currentTime);
          }
+    } else if (type == MVV_SIM_TYPE) {
+         const MVVCurveParams params = activeMvvParams(m_currentWaveIndex + 1);
+         targetFlow = MVVCurveGenerator::calculateFlow(m_currentTime, params);
     } else if (type == 13) {
          C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(m_currentWaveIndex + 1);
          targetFlow = C1C13CurveGenerator::calculateFlow(m_currentTime, params);
@@ -713,8 +775,15 @@ void AppController::onSimulationTimeout()
          targetFlow = ATS24CurveGenerator::calculateFlow(m_currentTime, params);
     }
     
+    m_currentTargetFlow = targetFlow;
     const double displayTargetFlow = applyPefCorrection(targetFlow);
-    const double conditionedDisplayFlow = applyPefPeakConditioning(displayTargetFlow);
+    const double conditionedDisplayFlow = (type == MVV_SIM_TYPE)
+        ? displayTargetFlow
+        : applyPefPeakConditioning(displayTargetFlow);
+    double commandDisplayFlow = conditionedDisplayFlow;
+    if (type == MVV_SIM_TYPE) {
+        commandDisplayFlow += updateMvvDriftCompensation(now);
+    }
 
     if (m_motorController) {
         uint16_t oneSpeedValue = m_motorController->getOneSpeedValue();
@@ -722,23 +791,21 @@ void AppController::onSimulationTimeout()
             oneSpeedValue = 195;
         }
 
-        const double correctedTargetFlow = applyCurveSpeedTravelCorrection(conditionedDisplayFlow);
+        const double correctedTargetFlow = applyCurveSpeedTravelCorrection(commandDisplayFlow);
         const int32_t motorSpeedMilliRpm = calculateCurveMotorSpeedMilliRpmCommand(correctedTargetFlow, oneSpeedValue);
 
         sendCurveMotorSpeedCommand(motorSpeedMilliRpm);
         const bool actualSpeedSamplingActive = m_measuredFlowTimer && m_measuredFlowTimer->isActive();
         if (!actualSpeedSamplingActive) {
-            m_currentMeasuredFlow = measuredFlowFromMotorSpeedMilliRpmCommand(motorSpeedMilliRpm, oneSpeedValue, m_volumeTravelLinearSlope);
+            m_currentMeasuredFlow = targetFlow;
             emitCurveFlowUpdateIfDue(now, false);
         }
-        logCurveSpeedDiagnostic(conditionedDisplayFlow, correctedTargetFlow, oneSpeedValue, motorSpeedMilliRpm);
-        logCurvePeakActualSpeedDiagnostic(conditionedDisplayFlow, oneSpeedValue, motorSpeedMilliRpm);
+        logCurveSpeedDiagnostic(commandDisplayFlow, correctedTargetFlow, oneSpeedValue, motorSpeedMilliRpm);
+        logCurvePeakActualSpeedDiagnostic(commandDisplayFlow, oneSpeedValue, motorSpeedMilliRpm);
     } else {
-        m_currentMeasuredFlow = conditionedDisplayFlow;
+        m_currentMeasuredFlow = targetFlow;
         emitCurveFlowUpdateIfDue(now, false);
     }
-
-    m_currentTargetFlow = conditionedDisplayFlow;
 }
 
 void AppController::stopMotor()
@@ -757,6 +824,7 @@ void AppController::stopMotor()
     logPefPeakConditioningSummary("stopped");
     logCurvePeakActualSpeedSummary("stopped");
     logMeasuredFlowActualSpeedSummary("stopped");
+    logMvvDriftCompensationSummary("stopped");
     if (m_motorController) {
         m_motorController->setMotorSpeed(0);
         m_motorController->disableMotor();
@@ -764,6 +832,7 @@ void AppController::stopMotor()
     }
     m_currentTargetFlow = 0.0;
     resetMeasuredFlowTracking();
+    resetMvvDriftCompensation();
     resetCurveSpeedCommandTracking();
     emitCurveFlowUpdateIfDue(QDateTime::currentMSecsSinceEpoch(), true);
     emit simulationFinished();
@@ -772,6 +841,7 @@ void AppController::stopMotor()
 bool AppController::runCalibrationVolume(double volumeLiters, double diameterMm, int speedRpm)
 {
     qDebug() << "QML request runCalibrationVolume: volume=" << volumeLiters << "L, diameter=" << diameterMm << "mm, speed=" << speedRpm << "rpm";
+    setVolumeCalibrationProgress(0.0);
 
     if (m_startupCalibrationInProgress) {
         qWarning() << "runCalibrationVolume ignored: startup auto calibration in progress";
@@ -889,6 +959,7 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
     }
     const double volumeTravelCorrectionFactor = readVolumeTravelCorrectionFactor(volumeLiters);
     const double effectiveEncoderUnitsPerMm = encoderUnitsPerMm * volumeTravelCorrectionFactor;
+    const double volumeStartUnitsPerMm = encoderUnitsPerMm * readVolumeTravelCorrectionFactorFromConfig(configPath);
     auto readConfiguredInt = [&configPath](const QString &key, int32_t &value) {
         bool ok = false;
         const qint64 parsed = getConfigItem(configPath, "Calibration", key).toLongLong(&ok);
@@ -900,8 +971,14 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
     };
     int32_t configuredPositiveLimit = 0;
     int32_t configuredNegativeLimit = 0;
-    const bool hasPositiveLimit = readConfiguredInt("pos_limit", configuredPositiveLimit);
-    const bool hasNegativeLimit = readConfiguredInt("neg_limit", configuredNegativeLimit);
+    bool hasPositiveLimit = readConfiguredInt("soft_pos_limit", configuredPositiveLimit);
+    if (!hasPositiveLimit) {
+        hasPositiveLimit = readConfiguredInt("pos_limit", configuredPositiveLimit);
+    }
+    bool hasNegativeLimit = readConfiguredInt("soft_neg_limit", configuredNegativeLimit);
+    if (!hasNegativeLimit) {
+        hasNegativeLimit = readConfiguredInt("neg_limit", configuredNegativeLimit);
+    }
     const bool hasConfiguredLimits = hasPositiveLimit && hasNegativeLimit;
     const int32_t minConfiguredPosition = hasConfiguredLimits ? qMin(configuredPositiveLimit, configuredNegativeLimit) : 0;
     const int32_t maxConfiguredPosition = hasConfiguredLimits ? qMax(configuredPositiveLimit, configuredNegativeLimit) : 0;
@@ -928,9 +1005,9 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
         return;
     }
 
-    const int coarseSpeed = qBound(20, boundedSpeedRpm, 6000);
+    const int coarseSpeed = qMin(boundedSpeedRpm, 6000);
     const int targetToleranceUnits = qMax(20, static_cast<int>(std::lround(VOLUME_TARGET_TOLERANCE_MM * effectiveEncoderUnitsPerMm)));
-    const int startDeadbandUnits = qMax(targetToleranceUnits, static_cast<int>(std::lround(VOLUME_START_DEADBAND_MM * effectiveEncoderUnitsPerMm)));
+    const int startDeadbandUnits = qMax(targetToleranceUnits, static_cast<int>(std::lround(VOLUME_START_DEADBAND_MM * volumeStartUnitsPerMm)));
     const int moveTimeoutMs = qMax(8000, static_cast<int>(std::ceil((std::abs(motorRevolutions) / qMax(1, coarseSpeed)) * 60.0 * 1000.0 + 5000.0)));
     bool positionReadIntervalOk = false;
     const int configuredPositionReadIntervalMs = getConfigItem(configPath, "Calibration", "volume_position_read_interval_ms").toInt(&positionReadIntervalOk);
@@ -957,12 +1034,24 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
                                                      : DEFAULT_VOLUME_START_PROMPT_TOLERANCE_MM,
                                                  MAX_VOLUME_START_PROMPT_TOLERANCE_MM);
     const int startPromptToleranceUnits = qMax(startDeadbandUnits,
-                                               static_cast<int>(std::lround(startPromptToleranceMm * effectiveEncoderUnitsPerMm)));
+                                               static_cast<int>(std::lround(startPromptToleranceMm * volumeStartUnitsPerMm)));
     const qint64 startErrorUnits = qAbs(static_cast<qint64>(currentPosition) - static_cast<qint64>(startPosition));
-    const double startErrorMm = effectiveEncoderUnitsPerMm > 0.0
-                                    ? static_cast<double>(startErrorUnits) / effectiveEncoderUnitsPerMm
+    const double startErrorMm = volumeStartUnitsPerMm > 0.0
+                                    ? static_cast<double>(startErrorUnits) / volumeStartUnitsPerMm
                                     : 0.0;
-    if (startErrorUnits > startPromptToleranceUnits) {
+    const int volumeStartHardwareLimitGuardUnits = absolutePositionGuardUnits(startPromptToleranceUnits);
+    const bool atVolumeStartPositiveHardwareLimit = hasPositiveLimit
+                                                    && startPosition == configuredPositiveLimit
+                                                    && m_motorController
+                                                    && m_motorController->isPositiveLimitActive()
+                                                    && startErrorUnits <= volumeStartHardwareLimitGuardUnits;
+    if (atVolumeStartPositiveHardwareLimit && startErrorUnits > startPromptToleranceUnits) {
+        emit calibrationLogAdded(QString("容积校准启动: 正向硬件限位已触发，按容积复位端处理，当前位置%1，复位%2，偏差%3mm")
+                                 .arg(currentPosition)
+                                 .arg(startPosition)
+                                 .arg(startErrorMm, 0, 'f', 1));
+    }
+    if (startErrorUnits > startPromptToleranceUnits && !atVolumeStartPositiveHardwareLimit) {
         const QString message = QString("当前位置距离容积复位位置约%1mm，超过允许%2mm。请先点击复位，复位完成后再开始容积测量。")
                                     .arg(startErrorMm, 0, 'f', 1)
                                     .arg(startPromptToleranceMm, 0, 'f', 1);
@@ -987,14 +1076,26 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
         return;
     }
     const int32_t targetPosition = static_cast<int32_t>(expectedAbsTarget64);
+    const bool runToDriveSoftwareLimit = std::abs(volumeLiters - 10.0) < 0.001
+                                         && hasPositiveLimit
+                                         && hasNegativeLimit
+                                         && !isWithinConfiguredLimits(targetPosition);
     if (hasPositiveLimit && hasNegativeLimit) {
-        if (!isWithinConfiguredLimits(targetPosition)) {
-            emit calibrationLogAdded(QString("容积校准失败: 目标位置%1超出配置限位[%2, %3]")
+        if (!runToDriveSoftwareLimit && !isWithinConfiguredLimits(targetPosition)) {
+            const QString message = QString("容积校准失败: 目标位置%1超出配置限位[%2, %3]")
+                                        .arg(targetPosition)
+                                        .arg(minConfiguredPosition)
+                                        .arg(maxConfiguredPosition);
+            emit calibrationLogAdded(message);
+            emit actuatorRunBlocked(message);
+            finishVolumeCalibration();
+            return;
+        }
+        if (runToDriveSoftwareLimit) {
+            emit calibrationLogAdded(QString("10L目标超出配置限位，按同速运行到驱动器软件限位: 目标%1, 限位[%2, %3]")
                                      .arg(targetPosition)
                                      .arg(minConfiguredPosition)
                                      .arg(maxConfiguredPosition));
-            finishVolumeCalibration();
-            return;
         }
     }
 
@@ -1029,16 +1130,18 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
                              .arg(volumeTravelLinearOffsetMm, 0, 'f', 2)
                              .arg(boundedSpeedRpm));
 
-    auto driveToPosition = [&](int32_t fromPosition, int32_t target, const QString &stageName, int timeoutMs, int stopToleranceUnits, int maxSpeedRpm) {
+    auto driveToPosition = [&](int32_t fromPosition, int32_t target, const QString &stageName, int timeoutMs, int stopToleranceUnits, int maxSpeedRpm, bool allowDriveSoftwareLimitRun) {
         const int direction = (target >= fromPosition) ? 1 : -1;
+        const qint64 totalTravelUnits = qMax<qint64>(1, qAbs(static_cast<qint64>(target) - static_cast<qint64>(fromPosition)));
         if (std::abs(target - fromPosition) <= stopToleranceUnits) {
             emit calibrationLogAdded(QString("%1: 已在目标附近，当前位置%2，目标%3")
                                      .arg(stageName)
                                      .arg(fromPosition)
                                      .arg(target));
+            setVolumeCalibrationProgress(1.0);
             return true;
         }
-        if (!isWithinConfiguredLimits(target)) {
+        if (!allowDriveSoftwareLimitRun && !isWithinConfiguredLimits(target)) {
             emit calibrationLogAdded(QString("%1失败: 目标位置%2超出配置限位[%3, %4]")
                                      .arg(stageName)
                                      .arg(target)
@@ -1051,7 +1154,7 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
             emit calibrationLogAdded(stageName + "失败: 驱动器切换速度模式失败");
             return false;
         }
-        const int stageSpeed = qBound(20, maxSpeedRpm, 6000);
+        const int stageSpeed = qMin(maxSpeedRpm, 6000);
         if (!m_motorController->setMotorSpeed(static_cast<int16_t>(direction * stageSpeed))) {
             emit calibrationLogAdded(stageName + "失败: 速度指令发送失败");
             return false;
@@ -1071,6 +1174,7 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
         int positionReadFailures = 0;
         qint64 maxPositionReadMs = 0;
         bool reached = false;
+        bool reachedDriveSoftwareLimit = false;
         bool failed = false;
 
         while (m_volumeCalibrationRunning && timer.elapsed() < timeoutMs) {
@@ -1089,10 +1193,22 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
                 break;
             }
             finalPosition = pos;
+            const double progress = qBound(0.0,
+                                           static_cast<double>(qAbs(static_cast<qint64>(pos) - static_cast<qint64>(fromPosition))) / static_cast<double>(totalTravelUnits),
+                                           1.0);
+            setVolumeCalibrationProgress(progress);
             QString positionError;
             if (!isAbsolutePositionUsable(pos, positionError, stopToleranceUnits, false, false)) {
                 failed = true;
                 emit calibrationLogAdded(stageName + "失败: " + positionError);
+                break;
+            }
+
+            const bool nearConfiguredLimit = (direction > 0 && hasPositiveLimit && pos >= configuredPositiveLimit - stopToleranceUnits)
+                                             || (direction < 0 && hasNegativeLimit && pos <= configuredNegativeLimit + stopToleranceUnits);
+            if (allowDriveSoftwareLimitRun && nearConfiguredLimit) {
+                reached = true;
+                reachedDriveSoftwareLimit = true;
                 break;
             }
 
@@ -1112,8 +1228,6 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
                 break;
             }
 
-            const bool nearConfiguredLimit = (direction > 0 && hasPositiveLimit && pos >= configuredPositiveLimit - stopToleranceUnits)
-                                             || (direction < 0 && hasNegativeLimit && pos <= configuredNegativeLimit + stopToleranceUnits);
             if (nearConfiguredLimit) {
                 failed = true;
                 emit calibrationLogAdded(direction > 0
@@ -1143,10 +1257,17 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
                    .arg(timer.elapsed());
 
         if (reached) {
-            emit calibrationLogAdded(QString("%1完成: 目标%2, 误差<=%3编码器单位")
-                                     .arg(stageName)
-                                     .arg(target)
-                                     .arg(stopToleranceUnits));
+            setVolumeCalibrationProgress(1.0);
+            if (reachedDriveSoftwareLimit) {
+                emit calibrationLogAdded(QString("%1完成: 已运行到驱动器软件限位附近，目标%2")
+                                         .arg(stageName)
+                                         .arg(target));
+            } else {
+                emit calibrationLogAdded(QString("%1完成: 目标%2, 误差<=%3编码器单位")
+                                         .arg(stageName)
+                                         .arg(target)
+                                         .arg(stopToleranceUnits));
+            }
             return true;
         }
         if (!failed) {
@@ -1162,7 +1283,13 @@ void AppController::runCalibrationVolumeAfterActuatorReady(double volumeLiters, 
         return;
     }
 
-    driveToPosition(currentPosition, targetPosition, "容积校准推进", moveTimeoutMs, targetToleranceUnits, coarseSpeed);
+    driveToPosition(currentPosition,
+                    targetPosition,
+                    runToDriveSoftwareLimit ? QStringLiteral("容积校准推进到软件限位") : QStringLiteral("容积校准推进"),
+                    moveTimeoutMs,
+                    targetToleranceUnits,
+                    coarseSpeed,
+                    runToDriveSoftwareLimit);
     finishVolumeCalibration();
 }
 
@@ -1251,6 +1378,17 @@ void AppController::requestSelectedCurveCalibration(int type, int param, int spe
     requestCurveCalibration(speedRpm);
 }
 
+void AppController::requestManualMVVCalibration(double tidalVolumeLiters, double averageFlowLps, int cycleCount, int speedRpm)
+{
+    setManualMvvParams(tidalVolumeLiters, averageFlowLps, cycleCount);
+    qDebug() << "QML request manual MVV reset:"
+             << "volume=" << m_manualMvvParams.tidalVolumeLiters
+             << "speed=" << m_manualMvvParams.averageFlowLps
+             << "cycles=" << m_manualMvvParams.cycleCount
+             << "speedRpm=" << speedRpm;
+    requestSelectedCurveCalibration(MVV_SIM_TYPE, MVV_MANUAL_PARAM, speedRpm);
+}
+
 void AppController::requestResetToPosition(int32_t targetPosition, const QString &resetName, int speedRpm)
 {
     if (m_resetMotionInProgress) {
@@ -1288,12 +1426,23 @@ void AppController::requestResetToPosition(int32_t targetPosition, const QString
     const double curveStartResetToleranceMm = qBound(MIN_CURVE_START_RESET_TOLERANCE_MM,
                                                      (curveStartToleranceOk && configuredCurveStartToleranceMm > 0.0) ? configuredCurveStartToleranceMm : DEFAULT_CURVE_START_RESET_TOLERANCE_MM,
                                                      MAX_CURVE_START_RESET_TOLERANCE_MM);
-    const int toleranceUnits = qMax(100, static_cast<int>(std::lround(curveStartResetToleranceMm * unitsPerMm)));
+    bool volumeResetToleranceOk = false;
+    const double configuredVolumeResetToleranceMm = getConfigItem(configPath, "Calibration", "volume_start_prompt_tolerance_mm").toDouble(&volumeResetToleranceOk);
+    const double volumeResetToleranceMm = qBound(MIN_VOLUME_START_PROMPT_TOLERANCE_MM,
+                                                 (volumeResetToleranceOk && configuredVolumeResetToleranceMm > 0.0)
+                                                     ? configuredVolumeResetToleranceMm
+                                                     : DEFAULT_VOLUME_START_PROMPT_TOLERANCE_MM,
+                                                 MAX_VOLUME_START_PROMPT_TOLERANCE_MM);
+    const double resetToleranceMm = resetName.contains(QStringLiteral("容积复位"))
+        ? qMin(curveStartResetToleranceMm, volumeResetToleranceMm)
+        : curveStartResetToleranceMm;
+    const int toleranceUnits = qMax(100, static_cast<int>(std::lround(resetToleranceMm * unitsPerMm)));
 
     bool speedOk = false;
     const int configuredSpeed = getConfigItem(configPath, "Calibration", "volume_position_speed_rpm").toInt(&speedOk);
     const int requestedSpeed = speedRpm > 0 ? speedRpm : (speedOk && configuredSpeed > 0 ? configuredSpeed : DEFAULT_VOLUME_POSITION_SPEED_RPM);
-    const int resetSpeed = qBound(20, requestedSpeed, 6000);
+    const bool isVolumeReset = resetName.contains(QStringLiteral("容积复位"));
+    const int resetSpeed = isVolumeReset ? qMin(requestedSpeed, 6000) : qBound(20, requestedSpeed, 6000);
     emit calibrationLogAdded(QString("%1速度: %2 rpm").arg(resetName).arg(resetSpeed));
 
     m_motorController->stopMotorMonitoring();
@@ -1443,12 +1592,11 @@ void AppController::runStartupAutoCalibration()
     setConfigItem("/config.ini", "Calibration", "reset_pos", QString::number(resetTarget));
     setConfigItem("/config.ini", "Calibration", "volume_start_pos", QString::number(volumeStartTarget));
 
-    emit calibrationLogAdded(QString("自动标定结果已保存: pos=%1, neg=%2, reset=%3, volumeStart=%4, 容积复位前移%5mm")
-                                 .arg(positiveLimit)
-                                 .arg(negativeLimit)
-                                 .arg(resetTarget)
-                                 .arg(volumeStartTarget)
-                                 .arg(readVolumeStartForwardOffsetMm(configPath), 0, 'f', 1));
+    emit calibrationLogAdded(QString("自动标定结果已保存: pos=%1, neg=%2, reset=%3, volumeStart=正向限位留余量%4")
+                                  .arg(positiveLimit)
+                                  .arg(negativeLimit)
+                                  .arg(resetTarget)
+                                  .arg(volumeStartTarget));
 
     m_startupCalibrationInProgress = false;
     m_startupCalibrationCompleted = true;
@@ -1718,27 +1866,11 @@ bool AppController::readConfiguredVolumeStartPosition(int32_t &startPosition, QS
         const double encoderUnitsPerMm = readEffectiveEncoderUnitsPerMm(configPath);
         const double volumeTravelCorrectionFactor = readVolumeTravelCorrectionFactorFromConfig(configPath);
         const double marginMm = readVolumeStartLimitMarginMm(configPath);
-        const qint64 calculatedStart = calculateVolumeStartTargetFromLimits(positiveLimit,
-                                                                            negativeLimit,
-                                                                            encoderUnitsPerMm,
-                                                                            volumeTravelCorrectionFactor,
-                                                                            marginMm);
-        bool clamped = false;
-        startPosition = clampVolumeStartPositionToLimitGuard(static_cast<int32_t>(calculatedStart),
-                                                             static_cast<int32_t>(negativeLimit),
-                                                             static_cast<int32_t>(positiveLimit),
-                                                             encoderUnitsPerMm,
-                                                             volumeTravelCorrectionFactor,
-                                                             marginMm,
-                                                             &clamped);
-        if (clamped) {
-            qWarning() << "Volume start position calculated from limits was clamped:"
-                       << "calculated=" << calculatedStart
-                       << "safe=" << startPosition
-                       << "negativeLimit=" << negativeLimit
-                       << "positiveLimit=" << positiveLimit
-                       << "marginMm=" << marginMm;
-        }
+        startPosition = static_cast<int32_t>(calculateVolumeStartTargetFromLimits(positiveLimit,
+                                                                                  negativeLimit,
+                                                                                  encoderUnitsPerMm,
+                                                                                  volumeTravelCorrectionFactor,
+                                                                                  marginMm));
         return true;
     }
 
@@ -1785,23 +1917,18 @@ void AppController::updateDerivedLimitTargetsFromLimits(const QString &configPat
     setConfigItem(configPath, "Calibration", "curve_reset_pos", QString::number(resetTarget));
 
     const double encoderUnitsPerMm = readEffectiveEncoderUnitsPerMm(configPath);
-
-    const double boundedCorrection = qBound(MIN_VOLUME_TRAVEL_CORRECTION_FACTOR,
-                                            volumeTravelCorrectionFactor > 0.0 ? volumeTravelCorrectionFactor : DEFAULT_VOLUME_TRAVEL_CORRECTION_FACTOR,
-                                            MAX_VOLUME_TRAVEL_CORRECTION_FACTOR);
     const double marginMm = readVolumeStartLimitMarginMm(configPath);
     const qint64 volumeStartTarget = calculateVolumeStartTargetFromLimits(positiveLimit,
                                                                           negativeLimit,
                                                                           encoderUnitsPerMm,
-                                                                          boundedCorrection,
+                                                                          volumeTravelCorrectionFactor,
                                                                           marginMm);
     setConfigItem(configPath, "Calibration", "volume_start_pos", QString::number(volumeStartTarget));
 
-    emit calibrationLogAdded(QString("限位已更新: reset=%1, curveReset=%2, volumeStart=%3, 容积复位前移%4mm")
-                                 .arg(resetTarget)
-                                 .arg(resetTarget)
-                                 .arg(volumeStartTarget)
-                                 .arg(readVolumeStartForwardOffsetMm(configPath), 0, 'f', 1));
+    emit calibrationLogAdded(QString("限位已更新: reset=%1, curveReset=%2, volumeStart=软件正向限位留余量%3")
+                                  .arg(resetTarget)
+                                  .arg(resetTarget)
+                                  .arg(volumeStartTarget));
 }
 
 int AppController::absolutePositionGuardUnits(int fallbackToleranceUnits) const
@@ -2070,7 +2197,7 @@ bool AppController::moveMotorToAbsolutePosition(int32_t targetPosition, const QS
         return false;
     }
 
-    const int coarseSpeed = qBound(20, speedRpm, 6000);
+    const int coarseSpeed = qMin(speedRpm > 0 ? speedRpm : DEFAULT_VOLUME_POSITION_SPEED_RPM, 6000);
     const int commandSpeed = direction * coarseSpeed;
     if (!m_motorController->setMotorSpeed(static_cast<int16_t>(commandSpeed))) {
         emit calibrationLogAdded(stageName + "失败: 速度指令发送失败");
@@ -2139,6 +2266,21 @@ bool AppController::moveMotorToAbsolutePosition(int32_t targetPosition, const QS
                                              ? m_motorController->isPositiveLimitActive()
                                              : m_motorController->isNegativeLimitActive();
         if (blockingLimitActive) {
+            qint64 configuredPositiveLimit = 0;
+            qint64 configuredNegativeLimit = 0;
+            const bool limitsOk = readPreferredPositionLimitPair(configuredPositiveLimit, configuredNegativeLimit);
+            const bool volumeResetReachedPositiveHardwareLimit = direction > 0
+                                                                 && stageName.contains(QStringLiteral("容积复位"))
+                                                                 && limitsOk
+                                                                 && targetPosition == configuredPositiveLimit
+                                                                 && qAbs(static_cast<qint64>(targetPosition) - static_cast<qint64>(position)) <= absolutePositionGuardUnits(toleranceUnits);
+            if (volumeResetReachedPositiveHardwareLimit) {
+                reached = true;
+                emit calibrationLogAdded(QString("容积复位: 正向硬件限位已触发，按容积复位端完成，当前位置%1，目标%2")
+                                         .arg(position)
+                                         .arg(targetPosition));
+                break;
+            }
             failed = true;
             qWarning() << stageName << "blocking hardware limit active:"
                        << "direction=" << direction
@@ -2223,7 +2365,8 @@ bool AppController::ensureCurveResetPositionBeforeStart(int type, int param)
     const double curveStartResetToleranceMm = qBound(MIN_CURVE_START_RESET_TOLERANCE_MM,
                                                      (curveStartToleranceOk && configuredCurveStartToleranceMm > 0.0) ? configuredCurveStartToleranceMm : DEFAULT_CURVE_START_RESET_TOLERANCE_MM,
                                                      MAX_CURVE_START_RESET_TOLERANCE_MM);
-    const int toleranceUnits = qMax(100, static_cast<int>(std::lround(curveStartResetToleranceMm * unitsPerMm)));
+    const double autoStartResetToleranceMm = qMax(curveStartResetToleranceMm, CURVE_START_AUTO_RESET_MIN_ACCEPT_MM);
+    const int toleranceUnits = qMax(100, static_cast<int>(std::lround(autoStartResetToleranceMm * unitsPerMm)));
 
     int32_t currentPosition = 0;
     QString currentPositionError;
@@ -2322,7 +2465,7 @@ bool AppController::ensureCurveResetPositionBeforeStart(int type, int param)
             break;
         }
 
-        emit calibrationLogAdded(QString("曲线%1-%2启动前自动复位最终误差%3，执行低速二次校正")
+        emit calibrationLogAdded(QString("曲线%1-%2启动前自动复位最终误差%3，超过启动接受范围")
                                      .arg(type)
                                      .arg(param)
                                      .arg(finalError));
@@ -2410,10 +2553,10 @@ bool AppController::moveMotorToReverseLimitBeforeActuatorRetract()
         return true;
     }
 
-    bool negOk = false;
-    const qint64 configuredNegativeLimit = getConfigItem("/config.ini", "Calibration", "neg_limit").toLongLong(&negOk);
-    if (!negOk) {
-        emit calibrationLogAdded("推杆收缩失败: 未配置后退限位绝对编码值(neg_limit)");
+    qint64 configuredPositiveLimit = 0;
+    qint64 configuredNegativeLimit = 0;
+    if (!readPreferredPositionLimitPair(configuredPositiveLimit, configuredNegativeLimit)) {
+        emit calibrationLogAdded("推杆收缩失败: 未配置有效后退软件限位/硬件限位(soft_neg_limit/neg_limit)");
         return false;
     }
 
@@ -2458,12 +2601,12 @@ bool AppController::moveMotorToReverseLimitBeforeActuatorRetract()
         ~ResetMotionGuard() { flag = false; }
     } resetGuard(m_resetMotionInProgress);
 
-    emit calibrationLogAdded(QString("推杆收缩前: 电机先退到后退限位%1，速度%2 rpm")
+    emit calibrationLogAdded(QString("推杆收缩前: 电机先退到后退软件限位%1，速度%2 rpm")
                                  .arg(configuredNegativeLimit)
                                  .arg(retractPrepareSpeed));
     m_motorController->stopMotorMonitoring();
     const bool reached = moveMotorToAbsolutePosition(static_cast<int32_t>(configuredNegativeLimit),
-                                                     "推杆收缩前退到后退限位",
+                                                     "推杆收缩前退到后退软件限位",
                                                      retractPrepareSpeed,
                                                      timeoutMs,
                                                      toleranceUnits);
@@ -2477,7 +2620,7 @@ bool AppController::moveMotorToReverseLimitBeforeActuatorRetract()
         return true;
     }
 
-    emit calibrationLogAdded("推杆收缩失败: 电机未能退到后退限位，已取消推杆收缩");
+    emit calibrationLogAdded("推杆收缩失败: 电机未能退到后退软件限位，已取消推杆收缩");
     return false;
 }
 
@@ -2493,6 +2636,7 @@ void AppController::executeATS26HardcodedFlowTimeControl(qint64 nowMs)
 {
     const int curveIndex = m_currentWaveIndex + 1;
     const double targetFlow = ATS26HardcodedCurves::instance()->getFlow(curveIndex, m_currentTime);
+    m_currentTargetFlow = targetFlow;
     const double displayTargetFlow = applyPefCorrection(targetFlow);
     const double conditionedDisplayFlow = applyPefPeakConditioning(displayTargetFlow);
     const double correctedTargetFlow = applyCurveSpeedTravelCorrection(conditionedDisplayFlow);
@@ -2507,7 +2651,7 @@ void AppController::executeATS26HardcodedFlowTimeControl(qint64 nowMs)
     sendCurveMotorSpeedCommand(motorSpeedMilliRpm);
     const bool actualSpeedSamplingActive = m_measuredFlowTimer && m_measuredFlowTimer->isActive();
     if (!actualSpeedSamplingActive) {
-        m_currentMeasuredFlow = measuredFlowFromMotorSpeedMilliRpmCommand(motorSpeedMilliRpm, oneSpeedValue, m_volumeTravelLinearSlope);
+        m_currentMeasuredFlow = targetFlow;
         emitCurveFlowUpdateIfDue(nowMs, false);
     }
     if (m_motorController) {
@@ -2520,8 +2664,6 @@ void AppController::executeATS26HardcodedFlowTimeControl(qint64 nowMs)
                      << "points" << m_curvePefSpeedTable.size();
         }
     }
-
-    m_currentTargetFlow = conditionedDisplayFlow;
 }
 
 int AppController::curveSpeedCommandIntervalMs() const
@@ -2800,6 +2942,9 @@ double AppController::readPefCorrectionFactor(int type, int param) const
     if (ok) {
         return sanitizePefCorrectionFactor(value);
     }
+    if (type == MVV_SIM_TYPE) {
+        return DEFAULT_PEF_CORRECTION_FACTOR;
+    }
     return readPefCorrectionFactor();
 }
 
@@ -3042,6 +3187,9 @@ double AppController::estimateCurvePefPeakFlow(int type, int param) const
         } else {
             totalTime = 18.0;
         }
+    } else if (type == MVV_SIM_TYPE) {
+        const MVVCurveParams params = activeMvvParams(param);
+        totalTime = params.totalTime;
     } else if (type == 13) {
         const C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
         totalTime = C1C13CurveGenerator::getExpirationStartTime(params) + params.totalTime;
@@ -3061,6 +3209,9 @@ double AppController::estimateCurvePefPeakFlow(int type, int param) const
                 ATS26CurveGenerator generator;
                 flow = generator.calculateFlow(param, time);
             }
+        } else if (type == MVV_SIM_TYPE) {
+            const MVVCurveParams params = activeMvvParams(param);
+            flow = MVVCurveGenerator::calculateFlow(time, params);
         } else if (type == 13) {
             const C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
             flow = C1C13CurveGenerator::calculateFlow(time, params);
@@ -3080,6 +3231,9 @@ double AppController::estimateCurvePefPeakTime(int type, int param) const
         totalTime = shouldUseATS26HardcodedCurve(type, param, ATS26HardcodedCurves::instance()->hasCurve(param))
                         ? ATS26HardcodedCurves::instance()->getTotalTime(param)
                         : 18.0;
+    } else if (type == MVV_SIM_TYPE) {
+        const MVVCurveParams params = activeMvvParams(param);
+        totalTime = params.totalTime;
     } else if (type == 13) {
         const C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
         totalTime = C1C13CurveGenerator::getExpirationStartTime(params) + params.totalTime;
@@ -3100,6 +3254,9 @@ double AppController::estimateCurvePefPeakTime(int type, int param) const
                 ATS26CurveGenerator generator;
                 flow = generator.calculateFlow(param, time);
             }
+        } else if (type == MVV_SIM_TYPE) {
+            const MVVCurveParams params = activeMvvParams(param);
+            flow = MVVCurveGenerator::calculateFlow(time, params);
         } else if (type == 13) {
             const C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
             flow = C1C13CurveGenerator::calculateFlow(time, params);
@@ -3476,43 +3633,260 @@ void AppController::stopMeasuredFlowSampling()
     }
 }
 
+bool AppController::isMvvDriftCompensationEnabled() const
+{
+    const QString configured = getConfigItem("/config.ini", "Calibration", "mvv_drift_compensation_enabled").trimmed().toLower();
+    if (configured.isEmpty()) {
+        return true;
+    }
+    return configured == "true" || configured == "1" || configured == "yes";
+}
+
+int AppController::mvvDriftSampleIntervalMs() const
+{
+    bool ok = false;
+    const int configured = getConfigItem("/config.ini", "Calibration", "mvv_drift_sample_interval_ms").toInt(&ok);
+    return qBound(MIN_MVV_DRIFT_SAMPLE_INTERVAL_MS,
+                  (ok && configured > 0) ? configured : DEFAULT_MVV_DRIFT_SAMPLE_INTERVAL_MS,
+                  MAX_MVV_DRIFT_SAMPLE_INTERVAL_MS);
+}
+
+int AppController::mvvDriftReadTimeoutMs() const
+{
+    bool ok = false;
+    const int configured = getConfigItem("/config.ini", "Calibration", "mvv_drift_read_timeout_ms").toInt(&ok);
+    return qBound(MIN_MVV_DRIFT_READ_TIMEOUT_MS,
+                  (ok && configured > 0) ? configured : DEFAULT_MVV_DRIFT_READ_TIMEOUT_MS,
+                  MAX_MVV_DRIFT_READ_TIMEOUT_MS);
+}
+
+double AppController::mvvDriftGainPerSecond() const
+{
+    bool ok = false;
+    const double configured = getConfigItem("/config.ini", "Calibration", "mvv_drift_gain_per_second").toDouble(&ok);
+    return qBound(MIN_MVV_DRIFT_GAIN_PER_SECOND,
+                  (ok && configured >= 0.0) ? configured : DEFAULT_MVV_DRIFT_GAIN_PER_SECOND,
+                  MAX_MVV_DRIFT_GAIN_PER_SECOND);
+}
+
+double AppController::mvvDriftMaxBiasFlowLps() const
+{
+    bool ok = false;
+    const double configured = getConfigItem("/config.ini", "Calibration", "mvv_drift_max_bias_lps").toDouble(&ok);
+    return qBound(MIN_MVV_DRIFT_MAX_BIAS_LPS,
+                  (ok && configured >= 0.0) ? configured : DEFAULT_MVV_DRIFT_MAX_BIAS_LPS,
+                  MAX_MVV_DRIFT_MAX_BIAS_LPS);
+}
+
+double AppController::mvvDriftDeadbandLiters() const
+{
+    bool ok = false;
+    const double configured = getConfigItem("/config.ini", "Calibration", "mvv_drift_deadband_liters").toDouble(&ok);
+    return qBound(MIN_MVV_DRIFT_DEADBAND_LITERS,
+                  (ok && configured >= 0.0) ? configured : DEFAULT_MVV_DRIFT_DEADBAND_LITERS,
+                  MAX_MVV_DRIFT_DEADBAND_LITERS);
+}
+
+int AppController::mvvPositiveLimitDirection() const
+{
+    auto readLimitPair = [](const QString &positiveKey, const QString &negativeKey, qint64 &positiveLimit, qint64 &negativeLimit) {
+        bool posOk = false;
+        bool negOk = false;
+        positiveLimit = getConfigItem("/config.ini", "Calibration", positiveKey).toLongLong(&posOk);
+        negativeLimit = getConfigItem("/config.ini", "Calibration", negativeKey).toLongLong(&negOk);
+        return posOk && negOk && positiveLimit != negativeLimit;
+    };
+
+    qint64 positiveLimit = 0;
+    qint64 negativeLimit = 0;
+    if (!readLimitPair("soft_pos_limit", "soft_neg_limit", positiveLimit, negativeLimit)
+        && !readLimitPair("pos_limit", "neg_limit", positiveLimit, negativeLimit)) {
+        return 1;
+    }
+    return positiveLimit >= negativeLimit ? 1 : -1;
+}
+
+void AppController::resetMvvDriftCompensation()
+{
+    m_mvvDriftCompensationActive = false;
+    m_mvvDriftOriginPosition = 0;
+    m_mvvDriftLastPosition = 0;
+    m_mvvDriftPositiveLimitDirection = 1;
+    m_mvvDriftBiasFlow = 0.0;
+    m_mvvDriftUnitsPerLiter = 0.0;
+    m_lastMvvDriftSampleMs = 0;
+    m_lastMvvDriftLogMs = 0;
+    m_mvvDriftSamples = 0;
+    m_mvvDriftReadFailures = 0;
+}
+
+void AppController::initializeMvvDriftCompensation()
+{
+    resetMvvDriftCompensation();
+    if (!isMvvDriftCompensationEnabled() || !m_motorController) {
+        return;
+    }
+
+    const double unitsPerLiter = readCurveResetUnitsPerLiter();
+    if (unitsPerLiter <= 0.0) {
+        qWarning() << "MVV drift compensation disabled: invalid unitsPerLiter" << unitsPerLiter;
+        return;
+    }
+
+    int32_t originPosition = 0;
+    QString positionError;
+    const int toleranceUnits = qMax(1000, static_cast<int>(std::ceil(unitsPerLiter * mvvDriftDeadbandLiters())));
+    if (!readStableAbsolutePosition("MVV漂移补偿起点", originPosition, positionError, toleranceUnits, false)) {
+        qWarning() << "MVV drift compensation disabled:" << positionError;
+        return;
+    }
+
+    m_mvvDriftCompensationActive = true;
+    m_mvvDriftOriginPosition = originPosition;
+    m_mvvDriftLastPosition = originPosition;
+    m_mvvDriftPositiveLimitDirection = mvvPositiveLimitDirection();
+    m_mvvDriftUnitsPerLiter = unitsPerLiter;
+
+    qDebug().noquote()
+        << QString("MVVDriftCompensationStart origin=%1 unitsPerLiter=%2 axisDirection=%3 intervalMs=%4 timeoutMs=%5 gain=%6 maxBias=%7 deadbandL=%8")
+               .arg(m_mvvDriftOriginPosition)
+               .arg(m_mvvDriftUnitsPerLiter, 0, 'f', 3)
+               .arg(m_mvvDriftPositiveLimitDirection)
+               .arg(mvvDriftSampleIntervalMs())
+               .arg(mvvDriftReadTimeoutMs())
+               .arg(mvvDriftGainPerSecond(), 0, 'f', 3)
+               .arg(mvvDriftMaxBiasFlowLps(), 0, 'f', 3)
+               .arg(mvvDriftDeadbandLiters(), 0, 'f', 3);
+}
+
+double AppController::updateMvvDriftCompensation(qint64 nowMs)
+{
+    if (!m_mvvDriftCompensationActive || !m_motorController) {
+        return 0.0;
+    }
+
+    if (m_lastMvvDriftSampleMs > 0 && (nowMs - m_lastMvvDriftSampleMs) < mvvDriftSampleIntervalMs()) {
+        return m_mvvDriftBiasFlow;
+    }
+    m_lastMvvDriftSampleMs = nowMs;
+
+    bool readOk = false;
+    const int32_t currentPosition = m_motorController->getCurrentAbsolutePositionFast(mvvDriftReadTimeoutMs(), &readOk);
+    if (!readOk || currentPosition == -1) {
+        ++m_mvvDriftReadFailures;
+        return m_mvvDriftBiasFlow;
+    }
+
+    MVVDriftCompensationConfig config;
+    config.unitsPerLiter = m_mvvDriftUnitsPerLiter;
+    config.positiveLimitDirection = m_mvvDriftPositiveLimitDirection;
+    config.gainPerSecond = mvvDriftGainPerSecond();
+    config.maxBiasFlowLps = mvvDriftMaxBiasFlowLps();
+    config.deadbandUnits = static_cast<int>(std::ceil(m_mvvDriftUnitsPerLiter * mvvDriftDeadbandLiters()));
+
+    m_mvvDriftLastPosition = currentPosition;
+    const MVVCurveParams params = activeMvvParams(m_currentWaveIndex + 1);
+    const double expectedDisplacementLiters = MVVCurveGenerator::calculateVolume(m_currentTime, params)
+                                              * m_pefCorrectionFactor;
+    m_mvvDriftBiasFlow = calculateMVVDriftCompensationFlow(m_mvvDriftOriginPosition,
+                                                           currentPosition,
+                                                           expectedDisplacementLiters,
+                                                           config);
+    ++m_mvvDriftSamples;
+
+    if (m_lastMvvDriftLogMs <= 0 || (nowMs - m_lastMvvDriftLogMs) >= 1000) {
+        m_lastMvvDriftLogMs = nowMs;
+        const double signedErrorLiters = static_cast<double>(currentPosition - m_mvvDriftOriginPosition)
+                                         * static_cast<double>(m_mvvDriftPositiveLimitDirection)
+                                         / m_mvvDriftUnitsPerLiter;
+        const int64_t expectedOffsetUnits = static_cast<int64_t>(
+            std::llround(expectedDisplacementLiters * m_mvvDriftUnitsPerLiter));
+        const int64_t expectedPosition = static_cast<int64_t>(m_mvvDriftOriginPosition)
+                                         - expectedOffsetUnits * static_cast<int64_t>(m_mvvDriftPositiveLimitDirection);
+        const double phaseErrorLiters = static_cast<double>(currentPosition - expectedPosition)
+                                        * static_cast<double>(m_mvvDriftPositiveLimitDirection)
+                                        / m_mvvDriftUnitsPerLiter;
+        qDebug().noquote()
+            << QString("MVVDriftCompensation sample=%1 t=%2s origin=%3 expected=%4 current=%5 driftL=%6 phaseErrorL=%7 biasFlow=%8 failures=%9")
+                   .arg(m_mvvDriftSamples)
+                   .arg(m_currentTime, 0, 'f', 3)
+                   .arg(m_mvvDriftOriginPosition)
+                   .arg(expectedPosition)
+                   .arg(currentPosition)
+                   .arg(signedErrorLiters, 0, 'f', 4)
+                   .arg(phaseErrorLiters, 0, 'f', 4)
+                   .arg(m_mvvDriftBiasFlow, 0, 'f', 4)
+                   .arg(m_mvvDriftReadFailures);
+    }
+
+    return m_mvvDriftBiasFlow;
+}
+
+void AppController::logMvvDriftCompensationSummary(const QString &reason)
+{
+    if (m_mvvDriftSamples <= 0 && m_mvvDriftReadFailures <= 0) {
+        return;
+    }
+
+    const double signedErrorLiters = m_mvvDriftUnitsPerLiter > 0.0
+        ? static_cast<double>(m_mvvDriftLastPosition - m_mvvDriftOriginPosition)
+              * static_cast<double>(m_mvvDriftPositiveLimitDirection)
+              / m_mvvDriftUnitsPerLiter
+        : 0.0;
+    qDebug().noquote()
+        << QString("MVVDriftCompensationSummary reason=%1 active=%2 samples=%3 failures=%4 origin=%5 last=%6 finalDriftL=%7 finalBiasFlow=%8")
+               .arg(reason)
+               .arg(m_mvvDriftCompensationActive ? "true" : "false")
+               .arg(m_mvvDriftSamples)
+               .arg(m_mvvDriftReadFailures)
+               .arg(m_mvvDriftOriginPosition)
+               .arg(m_mvvDriftLastPosition)
+               .arg(signedErrorLiters, 0, 'f', 4)
+               .arg(m_mvvDriftBiasFlow, 0, 'f', 4);
+}
+
+MVVCurveParams AppController::sanitizedManualMvvParams(double tidalVolumeLiters, double averageFlowLps, int cycleCount) const
+{
+    const double boundedVolume = qBound(0.1, tidalVolumeLiters, 10.0);
+    const double boundedSpeed = qBound(0.1, averageFlowLps, 10.0);
+    const int boundedCycles = qBound(1, cycleCount, 60);
+    return MVVCurveGenerator::createCustomParams(boundedVolume, boundedSpeed, boundedCycles);
+}
+
+MVVCurveParams AppController::activeMvvParams(int param) const
+{
+    if (param == MVV_MANUAL_PARAM && m_manualMvvConfigured) {
+        return m_manualMvvParams;
+    }
+    return MVVCurveGenerator::getCurveParams(param);
+}
+
+void AppController::setManualMvvParams(double tidalVolumeLiters, double averageFlowLps, int cycleCount)
+{
+    m_manualMvvParams = sanitizedManualMvvParams(tidalVolumeLiters, averageFlowLps, cycleCount);
+    m_manualMvvConfigured = true;
+}
+
 void AppController::onMeasuredFlowSampleTimeout()
 {
     if (!m_motorController || !m_motorController->isConnected() || !m_simTimer->isActive()) {
         return;
     }
 
-    uint16_t oneSpeedValue = m_motorController->getOneSpeedValue();
-    if (oneSpeedValue == 0) {
-        oneSpeedValue = 195;
-    }
-
     const bool pefWindowActive = m_curvePefPeakFlow > 0.0
             && m_currentTargetFlow >= m_curvePefPeakFlow * m_curvePefHoldThresholdRatio;
-    bool speedOk = false;
-    const qint64 readStartMs = QDateTime::currentMSecsSinceEpoch();
-    const double actualSpeedRpm = m_motorController->getCurrentHighPrecisionSpeedRpmFast(MEASURED_FLOW_READ_TIMEOUT_MS, &speedOk);
-    const qint64 readMs = QDateTime::currentMSecsSinceEpoch() - readStartMs;
-    m_measuredFlowMaxReadMs = qMax(m_measuredFlowMaxReadMs, readMs);
-    if (!speedOk) {
-        ++m_measuredFlowActualFailures;
-        if (pefWindowActive) {
-            ++m_measuredFlowPeakWindowFailures;
-        }
-        return;
-    }
+    const qint64 sampleMs = QDateTime::currentMSecsSinceEpoch();
     ++m_measuredFlowActualSamples;
     const double sampleTime = qBound(0.0,
-                                     (static_cast<double>(readStartMs - m_simStartTime) + static_cast<double>(readMs) * 0.5) / 1000.0,
+                                     static_cast<double>(sampleMs - m_simStartTime) / 1000.0,
                                      m_totalSimTime);
-    const double actualCommandEquivalentSpeed = actualSpeedRpm * measuredFlowSpeedToCommandScale();
-    m_currentMeasuredFlow = (-actualCommandEquivalentSpeed / static_cast<double>(oneSpeedValue)) * m_volumeTravelLinearSlope;
+    m_currentMeasuredFlow = m_currentTargetFlow;
     if (pefWindowActive) {
         ++m_measuredFlowPeakWindowSamples;
         m_measuredFlowPeakWindowFlowSum += m_currentMeasuredFlow;
         if (m_currentMeasuredFlow > m_measuredFlowPeakFlow) {
             m_measuredFlowPeakFlow = m_currentMeasuredFlow;
-            m_measuredFlowPeakRpm = actualSpeedRpm;
+            m_measuredFlowPeakRpm = 0.0;
             m_measuredFlowPeakTime = sampleTime;
             m_measuredFlowTargetAtPeak = m_currentTargetFlow;
         }
@@ -3528,13 +3902,17 @@ CurveMotionExtents AppController::calculateCurveMotionExtents(int type, int para
         return extents;
     }
 
-    auto flowAt = [type, param](double t) {
+    auto flowAt = [this, type, param](double t) {
         if (type == 26) {
             if (ATS26HardcodedCurves::instance()->hasCurve(param)) {
                 return ATS26HardcodedCurves::instance()->getFlow(param, t);
             }
             ATS26CurveGenerator gen;
             return gen.calculateFlow(param, t);
+        }
+        if (type == MVV_SIM_TYPE) {
+            const MVVCurveParams params = activeMvvParams(param);
+            return MVVCurveGenerator::calculateFlow(t, params);
         }
         if (type == 13) {
             const C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
@@ -3549,6 +3927,9 @@ CurveMotionExtents AppController::calculateCurveMotionExtents(int type, int para
         endTime = ATS26HardcodedCurves::instance()->hasCurve(param)
             ? ATS26HardcodedCurves::instance()->getTotalTime(param)
             : 18.0;
+    } else if (type == MVV_SIM_TYPE) {
+        const MVVCurveParams params = activeMvvParams(param);
+        endTime = params.totalTime;
     } else if (type == 13) {
         const C1C13CurveParams params = C1C13CurveGenerator::getCurveParams(param);
         endTime = C1C13CurveGenerator::getExpirationStartTime(params) + params.totalTime;
@@ -3704,6 +4085,74 @@ QVariantMap AppController::getC1C13CurveParams(int waveIndex)
     map["FEV1"] = params.FEV1;
     map["PEF"] = params.PEF;
     map["FEF2575"] = params.FEF2575;
+    return map;
+}
+
+QVariantList AppController::getMVVPreviewData(int waveIndex, int mode)
+{
+    QVariantList list;
+    const MVVCurveParams params = MVVCurveGenerator::getCurveParams(waveIndex + 1);
+    std::vector<std::pair<double, double> > data;
+
+    if (mode == 0) {
+        data = MVVCurveGenerator::generateFlowTimeData(params, 0.02);
+    } else if (mode == 1) {
+        data = MVVCurveGenerator::generateFlowVolumeData(params, 0.02);
+    } else {
+        data = MVVCurveGenerator::generateVolumeTimeData(params, 0.02);
+    }
+
+    for (const auto &point : data) {
+        list.append(QPointF(point.first, point.second));
+    }
+    return list;
+}
+
+QVariantMap AppController::getMVVCurveParams(int waveIndex)
+{
+    QVariantMap map;
+    const MVVCurveParams params = MVVCurveGenerator::getCurveParams(waveIndex + 1);
+    map["MVV"] = params.minuteVentilationLMin;
+    map["PEF"] = params.peakFlow;
+    map["BPM"] = params.breathsPerMinute;
+    map["VT"] = params.tidalVolumeLiters;
+    map["Speed"] = params.averageFlowLps;
+    map["Cycles"] = params.cycleCount;
+    map["totalTime"] = params.totalTime;
+    return map;
+}
+
+QVariantList AppController::getManualMVVPreviewData(double tidalVolumeLiters, double averageFlowLps, int cycleCount, int mode)
+{
+    QVariantList list;
+    const MVVCurveParams params = sanitizedManualMvvParams(tidalVolumeLiters, averageFlowLps, cycleCount);
+    std::vector<std::pair<double, double> > data;
+
+    if (mode == 0) {
+        data = MVVCurveGenerator::generateFlowTimeData(params, 0.02);
+    } else if (mode == 1) {
+        data = MVVCurveGenerator::generateFlowVolumeData(params, 0.02);
+    } else {
+        data = MVVCurveGenerator::generateVolumeTimeData(params, 0.02);
+    }
+
+    for (const auto &point : data) {
+        list.append(QPointF(point.first, point.second));
+    }
+    return list;
+}
+
+QVariantMap AppController::getManualMVVCurveParams(double tidalVolumeLiters, double averageFlowLps, int cycleCount)
+{
+    QVariantMap map;
+    const MVVCurveParams params = sanitizedManualMvvParams(tidalVolumeLiters, averageFlowLps, cycleCount);
+    map["MVV"] = params.minuteVentilationLMin;
+    map["PEF"] = params.peakFlow;
+    map["BPM"] = params.breathsPerMinute;
+    map["VT"] = params.tidalVolumeLiters;
+    map["Speed"] = params.averageFlowLps;
+    map["Cycles"] = params.cycleCount;
+    map["totalTime"] = params.totalTime;
     return map;
 }
 
@@ -4098,12 +4547,12 @@ int AppController::getVolumePositionSpeedRpm() const
 {
     bool ok = false;
     const int speed = getConfigItem("/config.ini", "Calibration", "volume_position_speed_rpm").toInt(&ok);
-    return qBound(20, (ok && speed > 0) ? speed : DEFAULT_VOLUME_POSITION_SPEED_RPM, 6000);
+    return qMin((ok && speed > 0) ? speed : DEFAULT_VOLUME_POSITION_SPEED_RPM, 6000);
 }
 
 void AppController::saveVolumePositionSpeedRpm(int speedRpm)
 {
-    const int boundedSpeed = qBound(20, speedRpm, 6000);
+    const int boundedSpeed = qMin(speedRpm > 0 ? speedRpm : DEFAULT_VOLUME_POSITION_SPEED_RPM, 6000);
     setConfigItem("/config.ini", "Calibration", "volume_position_speed_rpm", QString::number(boundedSpeed));
     qDebug() << "Volume position speed persisted:" << boundedSpeed << "rpm";
 }

@@ -12,7 +12,7 @@ Button {
     property string iconSourceActive: iconSource
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 110
+    Layout.preferredHeight: 80
     Layout.leftMargin: 0
     Layout.rightMargin: 0
     Layout.topMargin: 1
@@ -28,8 +28,8 @@ Button {
             spacing: 2
 
             Image {
-                width: 54
-                height: 54
+                width: 42
+                height: 42
                 anchors.horizontalCenter: parent.horizontalCenter
                 source: control.isActive
                         ? (control.iconSourceActive !== "" ? control.iconSourceActive : control.iconSource)

@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdint>
 
-static const double SAFE_VOLUME_START_LIMIT_MARGIN_MM = 0.0;
+static const double SAFE_VOLUME_START_LIMIT_MARGIN_MM = 5.0;
 
 inline int volumeExhaleDirectionFromLimits(int32_t positiveLimit,
                                            int32_t negativeLimit)

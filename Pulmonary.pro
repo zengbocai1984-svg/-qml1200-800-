@@ -14,6 +14,8 @@ HEADERS += \
     Common/ATS26CurveGenerator.h \
     Common/ATS26CurveSource.h \
     Common/C1C13CurveGenerator.h \
+    Common/MVVCurveGenerator.h \
+    Common/MVVDriftCompensation.h \
     Common/CurveSpeedCalibration.h \
     Common/CurveMotorCommand.h \
     Common/VolumeTimeIntegrator.h \
@@ -34,6 +36,7 @@ SOURCES += \
     Common/ATS24CurveGenerator.cpp \
     Common/ATS26CurveGenerator.cpp \
     Common/C1C13CurveGenerator.cpp \
+    Common/MVVCurveGenerator.cpp \
     Common/VolumeTimeIntegrator.cpp \
     Common/ATS26CurveCalibration.cpp \
     Common/ATS26HybridController.cpp \

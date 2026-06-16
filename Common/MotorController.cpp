@@ -7,6 +7,11 @@
 
 namespace
 {
+const int MONITOR_NORMAL_INTERVAL_MS = 1000;
+const int MONITOR_BACKOFF_INTERVAL_MS = 5000;
+const int MONITOR_READ_TIMEOUT_MS = 60;
+const int MONITOR_FAILURES_BEFORE_BACKOFF = 2;
+
 bool isMotorInt32Position (qint64 position)
 {
     return position >= std::numeric_limits<int32_t>::min ()
@@ -87,7 +92,10 @@ int32_t readMotorMiddlePosition ()
 }
 }
 
-MotorController::MotorController (QObject *parent) : QObject (parent), m_isRunning (false)
+MotorController::MotorController (QObject *parent) : QObject (parent),
+                                                     m_isRunning (false),
+                                                     m_monitorCommunicationFailureCount (0),
+                                                     m_monitorBackoffLogged (false)
 {
     m_serialPort   = std::unique_ptr<QSerialPort> (new QSerialPort ());
     m_timer        = std::unique_ptr<QTimer> (new QTimer (this));
@@ -106,7 +114,7 @@ MotorController::MotorController (QObject *parent) : QObject (parent), m_isRunni
     connect (m_timer.get (), &QTimer::timeout, this, &MotorController::readRegisterValue);
 
     // 连接监控定时器
-    m_monitorTimer->setInterval (1000); // 1秒间隔
+    m_monitorTimer->setInterval (MONITOR_NORMAL_INTERVAL_MS); // 1秒间隔
     connect (m_monitorTimer.get (), &QTimer::timeout, this, &MotorController::monitorMotorStatus);
 }
 
@@ -133,6 +141,9 @@ bool MotorController::connectPort (const QString &portName, QSerialPort::BaudRat
 
     if (m_serialPort->open (QIODevice::ReadWrite))
     {
+        m_monitorCommunicationFailureCount = 0;
+        m_monitorBackoffLogged             = false;
+        m_monitorTimer->setInterval (MONITOR_NORMAL_INTERVAL_MS);
         // 开启定时器，检测电机运动状态
         m_timer->start ();
         // 启动实时监控
@@ -528,6 +539,11 @@ QByteArray MotorController::readAbsolutePosition ()
     return readMotorStatus (0x0B, 0x07, 2); // 读取H0b.07寄存器，2字长（32位有符号值）
 }
 
+QByteArray MotorController::readAbsolutePositionFast (int timeoutMs)
+{
+    return readMotorStatus (0x0B, 0x07, 2, timeoutMs);
+}
+
 // 便捷函数：读取故障记录 (H0b.33, 地址0x0B33)
 QByteArray MotorController::readFaultRecord ()
 {
@@ -813,6 +829,25 @@ int32_t MotorController::getCurrentAbsolutePosition ()
     firstCall     = false;
 
     return currentPosition;
+}
+
+int32_t MotorController::getCurrentAbsolutePositionFast (int timeoutMs, bool *ok)
+{
+    QByteArray positionData = readAbsolutePositionFast (timeoutMs);
+    if (positionData.isEmpty ())
+    {
+        if (ok)
+        {
+            *ok = false;
+        }
+        return -1;
+    }
+
+    if (ok)
+    {
+        *ok = true;
+    }
+    return parsePositionToUnits (positionData);
 }
 
 // 获取优化后的位置值（使用高精度转速进行补偿）
@@ -2684,6 +2719,9 @@ void MotorController::startMotorMonitoring ()
 {
     if (m_serialPort->isOpen () && !m_monitorTimer->isActive ())
     {
+        m_monitorTimer->setInterval (m_monitorCommunicationFailureCount >= MONITOR_FAILURES_BEFORE_BACKOFF
+                                         ? MONITOR_BACKOFF_INTERVAL_MS
+                                         : MONITOR_NORMAL_INTERVAL_MS);
         m_monitorTimer->start ();
         cout << "已启动电机实时监控（1秒间隔）";
     }
@@ -2696,6 +2734,37 @@ void MotorController::stopMotorMonitoring ()
     {
         m_monitorTimer->stop ();
         cout << "已停止电机实时监控";
+    }
+}
+
+void MotorController::recordMonitorCommunicationFailure ()
+{
+    ++m_monitorCommunicationFailureCount;
+    if (m_monitorCommunicationFailureCount >= MONITOR_FAILURES_BEFORE_BACKOFF)
+    {
+        if (m_monitorTimer->interval () != MONITOR_BACKOFF_INTERVAL_MS)
+        {
+            m_monitorTimer->setInterval (MONITOR_BACKOFF_INTERVAL_MS);
+        }
+        if (!m_monitorBackoffLogged)
+        {
+            cout << "电机监控通信无响应，降低监控频率避免界面卡顿";
+            m_monitorBackoffLogged = true;
+        }
+    }
+}
+
+void MotorController::recordMonitorCommunicationSuccess ()
+{
+    if (m_monitorCommunicationFailureCount != 0 || m_monitorTimer->interval () != MONITOR_NORMAL_INTERVAL_MS)
+    {
+        cout << "电机监控通信恢复，恢复正常监控频率";
+    }
+    m_monitorCommunicationFailureCount = 0;
+    m_monitorBackoffLogged             = false;
+    if (m_monitorTimer->interval () != MONITOR_NORMAL_INTERVAL_MS)
+    {
+        m_monitorTimer->setInterval (MONITOR_NORMAL_INTERVAL_MS);
     }
 }
 
@@ -2718,12 +2787,24 @@ void MotorController::monitorMotorStatus ()
 
     // cout << "=== 电机实时监控 #" << monitorCount << " ===";
 
-    // 1. 读取实际转速
-    int16_t currentSpeed = getCurrentSpeedRpm ();
+    bool speedOk = false;
+    // 1. 读取实际转速。监控读必须短超时，否则驱动器未响应时会拖住UI线程。
+    int16_t currentSpeed = getCurrentSpeedRpmFast (MONITOR_READ_TIMEOUT_MS, &speedOk);
+    if (!speedOk)
+    {
+        recordMonitorCommunicationFailure ();
+        return;
+    }
     // cout << "当前转速: " << currentSpeed << " rpm";
 
     // 2. 读取绝对位置
-    int32_t currentPosition = getCurrentAbsolutePosition ();
+    bool    positionOk      = false;
+    int32_t currentPosition = getCurrentAbsolutePositionFast (MONITOR_READ_TIMEOUT_MS, &positionOk);
+    if (!positionOk)
+    {
+        recordMonitorCommunicationFailure ();
+        return;
+    }
     if (currentPosition != -1)
     {
         // qDebug() << QTime::currentTime().toString("HH:mm:ss") << "解析绝对位置: " << m_currentAbsPosition << " 指令单位";
@@ -2731,16 +2812,39 @@ void MotorController::monitorMotorStatus ()
     }
 
     // 3. 读取系统状态 H0B.05（包含超程信息）
-    uint16_t systemStatus = getCurrentSystemStatus ();
+    QByteArray systemStatusData = readMotorStatus (0x0B, 0x05, 1, MONITOR_READ_TIMEOUT_MS);
+    if (systemStatusData.isEmpty ())
+    {
+        recordMonitorCommunicationFailure ();
+        return;
+    }
+    uint16_t systemStatus = parseSystemStatus (systemStatusData);
 
     // 解析系统状态位
     bool posOverLimit = (systemStatus & 0x0001) != 0; // bit0: 正向超程
     bool negOverLimit = (systemStatus & 0x0002) != 0;
-    getCurrentEncoderTemperature ();
+    QByteArray encoderTemperatureData = readMotorStatus (0x0B, 0x42, 1, MONITOR_READ_TIMEOUT_MS);
+    if (encoderTemperatureData.isEmpty ())
+    {
+        recordMonitorCommunicationFailure ();
+        return;
+    }
 
     // 5. 读取DI状态（限位开关）
-    uint16_t diStatus  = getCurrentDIInputStatus ();
+    QByteArray diStatusData = readMotorStatus (0x0B, 0x03, 1, MONITOR_READ_TIMEOUT_MS);
+    if (diStatusData.isEmpty ())
+    {
+        recordMonitorCommunicationFailure ();
+        return;
+    }
+    uint16_t diStatus  = parseDIInputStatus (diStatusData);
     bool     di1Active = isDIActive (diStatus, 1);
     bool     di2Active = isDIActive (diStatus, 2);
+    Q_UNUSED (currentSpeed)
+    Q_UNUSED (posOverLimit)
+    Q_UNUSED (negOverLimit)
+    Q_UNUSED (di1Active)
+    Q_UNUSED (di2Active)
 
+    recordMonitorCommunicationSuccess ();
 }

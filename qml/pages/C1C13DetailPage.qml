@@ -19,7 +19,7 @@ Item {
     property double totalReductionRatio: 3.99
     property double positionPulsesPerMotorRev: 10000.0
     property double encoderUnitsPerMm: 653.8816
-    property var calibrationPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    property var calibrationPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
 
     property var curveData: []
     property var curveParams: ({
@@ -495,12 +495,18 @@ Item {
                     border.color: Theme.borderDark
                     
                     ColumnLayout {
-                        anchors.centerIn: parent
-                        spacing: 30
+                        anchors.fill: parent
+                        anchors.margins: 18
+                        spacing: 12
 
                         RowLayout {
+                            id: volumeParameterRow
                             spacing: 16
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredHeight: 52
+                            Layout.minimumHeight: 52
+                            Layout.topMargin: 4
+                            Layout.bottomMargin: 2
                             Text {
                                 text: "缸径 (mm):"
                                 color: Theme.textMain
@@ -519,6 +525,8 @@ Item {
                                     radius: 4
                                 }
                                 Layout.preferredWidth: 120
+                                Layout.preferredHeight: 42
+                                Layout.minimumHeight: 42
                                 horizontalAlignment: TextInput.AlignHCenter
                                 selectByMouse: true
                                 inputMethodHints: Qt.ImhFormattedNumbersOnly
@@ -556,6 +564,8 @@ Item {
                                     radius: 4
                                 }
                                 Layout.preferredWidth: 120
+                                Layout.preferredHeight: 42
+                                Layout.minimumHeight: 42
                                 horizontalAlignment: TextInput.AlignHCenter
                                 selectByMouse: true
                                 inputMethodHints: Qt.ImhDigitsOnly
@@ -576,11 +586,22 @@ Item {
                             }
                         }
 
-                        GridLayout {
-                            columns: 6
-                            rowSpacing: 0
-                            columnSpacing: 0
+                        ScrollView {
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: 690
+                            Layout.fillHeight: true
+                            Layout.minimumHeight: 280
+                            clip: true
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                            ScrollBar.vertical.policy: ScrollBar.AlwaysOn
+                            ScrollBar.vertical.interactive: true
+
+                            GridLayout {
+                                width: 672
+                                columns: 6
+                                rowSpacing: 0
+                                columnSpacing: 0
+                                Layout.alignment: Qt.AlignHCenter
 
                             Repeater {
                                 model: ["标称容积", "活塞行程", "丝杆圈数", "电机圈数", "编码器增量", "修正系数"]
@@ -676,6 +697,7 @@ Item {
                                         onClicked: detailPage.calibrationVolume = parent.volumeValue
                                     }
                                 }
+                            }
                             }
                         }
 
