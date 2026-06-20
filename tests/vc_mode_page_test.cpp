@@ -41,7 +41,7 @@ int main()
     ok &= requireContains("qml.qrc", qrc, "qml/pages/VCPage.qml");
     ok &= requireContains("VCPage.qml", vcPage, "VC 肺活量校准");
     ok &= requireContains("VCPage.qml", vcPage, "property double cylinderDiameter: 200.0");
-    ok &= requireContains("VCPage.qml", vcPage, "property var vcPoints: [1.0, 3.0, 6.0, 8.0]");
+    ok &= requireContains("VCPage.qml", vcPage, "property var vcPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]");
     ok &= requireContains("VCPage.qml", vcPage, "property int vcRepeatCount: 2");
     ok &= requireContains("VCPage.qml", vcPage, "property int currentRepeatIndex: 1");
     ok &= requireContains("VCPage.qml", vcPage, "property bool manualMode: false");
@@ -50,10 +50,14 @@ int main()
     ok &= requireContains("VCPage.qml", vcPage, "property bool pendingNextPointRun: false");
     ok &= requireContains("VCPage.qml", vcPage, "volumeCalibrationProgress");
     ok &= requireContains("VCPage.qml", vcPage, "id: volumeProgressBar");
-    ok &= requireContains("VCPage.qml", vcPage, "Layout.preferredHeight: 136");
+    ok &= requireContains("VCPage.qml", vcPage, "id: vcTablePanel");
+    ok &= requireContains("VCPage.qml", vcPage, "id: vcStatusPanel");
+    ok &= requireContains("VCPage.qml", vcPage, "Layout.preferredWidth: 510");
     ok &= requireContains("VCPage.qml", vcPage, "运行进度");
     ok &= requireContains("VCPage.qml", vcPage, "columns: 3");
     ok &= requireContains("VCPage.qml", vcPage, "model: page.vcPoints.length * 3");
+    ok &= requireContains("VCPage.qml", vcPage, "width: 162");
+    ok &= requireContains("VCPage.qml", vcPage, "height: 39");
     ok &= requireContains("VCPage.qml", vcPage, "function activeVolume()");
     ok &= requireContains("VCPage.qml", vcPage, "function activeSpeedRpm()");
     ok &= requireContains("VCPage.qml", vcPage, "function speedRpmFromFlowLMin(flowLMin)");
@@ -71,6 +75,7 @@ int main()
     ok &= requireContains("VCPage.qml", vcPage, "\"次数\"");
     ok &= requireContains("VCPage.qml", vcPage, "page.vcRepeatCount + \"次\"");
     ok &= requireContains("VCPage.qml", vcPage, "page.currentRepeatIndex + \"/\" + page.vcRepeatCount");
+    ok &= requireContains("VCPage.qml", vcPage, "\"下一点按当前次数设置，依次执行全部 VC 测量点。\"");
     ok &= requireContains("VCPage.qml", vcPage, "Math.max(volume * 0.03, 0.050)");
     ok &= requireContains("VCPage.qml", vcPage, "appCore.runCalibrationVolume(page.activeVolume(), page.cylinderDiameter, page.activeSpeedRpm())");
     ok &= requireContains("VCPage.qml", vcPage, "appCore.requestCalibration(page.activeSpeedRpm())");

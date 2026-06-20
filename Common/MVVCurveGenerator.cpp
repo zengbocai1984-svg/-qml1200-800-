@@ -31,9 +31,30 @@ double angularFrequency(const MVVCurveParams &params)
 {
     return 2.0 * M_PI * params.breathsPerMinute / 60.0;
 }
+
+MVVCurveParams buildModeParams(const MVVModeSpec &spec, int cycleCountOverride)
+{
+    MVVCurveParams params;
+    params.curveNumber = spec.mode;
+    params.minuteVentilationLMin = spec.minuteVentilationLMin;
+    params.tidalVolumeLiters = spec.tidalVolumeLiters;
+    params.breathsPerMinute = spec.breathsPerMinute;
+    params.averageFlowLps = params.minuteVentilationLMin / 30.0;
+    params.cycleCount = cycleCountOverride > 0 ? cycleCountOverride : DEFAULT_MVV_CYCLE_COUNT;
+    params.totalTime = cycleCountOverride > 0
+        ? (60.0 / params.breathsPerMinute) * static_cast<double>(params.cycleCount)
+        : DEFAULT_MVV_TOTAL_TIME_SECONDS;
+    params.peakFlow = params.minuteVentilationLMin * M_PI / 60.0;
+    return params;
+}
 }
 
 MVVCurveParams MVVCurveGenerator::getCurveParams(int curveNumber)
+{
+    return getCurveParams(curveNumber, 0);
+}
+
+MVVCurveParams MVVCurveGenerator::getCurveParams(int curveNumber, int cycleCountOverride)
 {
     const MVVModeSpec *spec = nullptr;
     for (const MVVModeSpec &candidate : MVV_MODE_SPECS) {
@@ -45,17 +66,7 @@ MVVCurveParams MVVCurveGenerator::getCurveParams(int curveNumber)
     if (!spec) {
         throw std::invalid_argument("unsupported MVV curve number");
     }
-
-    MVVCurveParams params;
-    params.curveNumber = spec->mode;
-    params.minuteVentilationLMin = spec->minuteVentilationLMin;
-    params.tidalVolumeLiters = spec->tidalVolumeLiters;
-    params.breathsPerMinute = spec->breathsPerMinute;
-    params.averageFlowLps = params.minuteVentilationLMin / 30.0;
-    params.cycleCount = DEFAULT_MVV_CYCLE_COUNT;
-    params.totalTime = DEFAULT_MVV_TOTAL_TIME_SECONDS;
-    params.peakFlow = params.minuteVentilationLMin * M_PI / 60.0;
-    return params;
+    return buildModeParams(*spec, cycleCountOverride > 0 ? cycleCountOverride : 0);
 }
 
 MVVCurveParams MVVCurveGenerator::createCustomParams(double tidalVolumeLiters, double averageFlowLps, int cycleCount)

@@ -12,7 +12,7 @@ Item {
     property double selectedVolume: 1.0
     property double cylinderDiameter: 200.0
     property int calibrationSpeedRpm: appCore ? appCore.getVolumePositionSpeedRpm() : 200
-    property var vcPoints: [1.0, 3.0, 6.0, 8.0]
+    property var vcPoints: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
     property int vcRepeatCount: 2
     property int currentRepeatIndex: 1
     property bool manualMode: false
@@ -168,7 +168,7 @@ Item {
             }
 
             Text {
-                text: (page.manualMode ? "手动 " + page.activeVolume().toFixed(2) + " L" : "0.5-8 L") + "    ±3% 或 ±0.050 L，取其大者"
+                text: (page.manualMode ? "手动 " + page.activeVolume().toFixed(2) + " L" : "1-10 L") + "    ±3% 或 ±0.050 L，取其大者"
                 color: Theme.primaryColor
                 font.pixelSize: 20
                 Layout.alignment: Qt.AlignVCenter
@@ -291,63 +291,74 @@ Item {
             color: Theme.panelColor
             border.color: Theme.borderDark
 
-            ColumnLayout {
+            RowLayout {
                 anchors.fill: parent
                 anchors.margins: 16
-                spacing: 10
+                spacing: 16
 
-                GridLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    columns: 3
-                    rowSpacing: 0
-                    columnSpacing: 0
+                Rectangle {
+                    id: vcTablePanel
+                    Layout.preferredWidth: 510
+                    Layout.fillHeight: true
+                    radius: 8
+                    color: Theme.backgroundColor
+                    border.color: Theme.borderDark
 
-                    Repeater {
-                        model: ["标称肺活量", "最大允许误差", "次数"]
-                        Rectangle {
-                            width: 280
-                            height: 44
-                            color: Theme.primaryColor
-                            border.color: Theme.borderDark
-                            Text {
-                                anchors.centerIn: parent
-                                text: modelData
-                                color: "white"
-                                font.pixelSize: 17
-                                font.bold: true
+                    GridLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        columns: 3
+                        rowSpacing: 0
+                        columnSpacing: 0
+                        Layout.alignment: Qt.AlignHCenter
+
+                        Repeater {
+                            model: ["标称肺活量", "最大允许误差", "次数"]
+                            Rectangle {
+                                width: 162
+                                height: 38
+                                color: Theme.primaryColor
+                                border.color: Theme.borderDark
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    color: "white"
+                                    font.pixelSize: 16
+                                    font.bold: true
+                                }
                             }
                         }
-                    }
 
-                    Repeater {
-                        model: page.vcPoints.length * 3
-                        Rectangle {
-                            property int rowIndex: Math.floor(index / 3)
-                            property int colIndex: index % 3
-                            property double volumeValue: page.vcPoints[rowIndex]
-                            width: 280
-                            height: 56
-                            color: page.selectedVolume === volumeValue ? "#D9F5FF" : "transparent"
-                            border.color: page.selectedVolume === volumeValue ? Theme.primaryColor : Theme.borderDark
+                        Repeater {
+                            model: page.vcPoints.length * 3
+                            Rectangle {
+                                property int rowIndex: Math.floor(index / 3)
+                                property int colIndex: index % 3
+                                property double volumeValue: page.vcPoints[rowIndex]
+                                width: 162
+                                height: 39
+                                color: page.selectedVolume === volumeValue ? "#D9F5FF" : "transparent"
+                                border.color: page.selectedVolume === volumeValue ? Theme.primaryColor : Theme.borderDark
 
-                            Text {
-                                anchors.centerIn: parent
-                                text: parent.colIndex === 0
-                                      ? parent.volumeValue.toFixed(2) + " L"
-                                      : parent.colIndex === 1
-                                        ? "±" + page.allowedError(parent.volumeValue).toFixed(3) + " L"
-                                        : page.vcRepeatCount + "次"
-                                color: Theme.textMain
-                                font.pixelSize: parent.colIndex === 2 ? 15 : 18
-                                font.bold: page.selectedVolume === parent.volumeValue
-                            }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: parent.colIndex === 0
+                                          ? parent.volumeValue.toFixed(2) + " L"
+                                          : parent.colIndex === 1
+                                            ? "±" + page.allowedError(parent.volumeValue).toFixed(3) + " L"
+                                            : page.vcRepeatCount + "次"
+                                    color: Theme.textMain
+                                    font.pixelSize: parent.colIndex === 2 ? 14 : 17
+                                    font.bold: page.selectedVolume === parent.volumeValue
+                                }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: {
-                                    page.manualMode = false
-                                    page.selectedVolume = parent.volumeValue
-                                    page.resetRepeatIndex()
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        page.manualMode = false
+                                        page.selectedVolume = parent.volumeValue
+                                        page.resetRepeatIndex()
+                                    }
                                 }
                             }
                         }
@@ -355,9 +366,9 @@ Item {
                 }
 
                 Rectangle {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 840
-                    Layout.preferredHeight: 136
+                    id: vcStatusPanel
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
                     radius: 8
                     color: Theme.backgroundColor
                     border.color: Theme.borderDark
@@ -365,40 +376,46 @@ Item {
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 16
-                        spacing: 12
+                        spacing: 16
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            spacing: 32
+                            columns: 2
+                            columnSpacing: 24
+                            rowSpacing: 14
 
                             ColumnLayout {
+                                Layout.fillWidth: true
                                 spacing: 6
                                 Text { text: "当前项目"; color: Theme.textMuted; font.pixelSize: 17; Layout.alignment: Qt.AlignHCenter }
                                 Text { text: page.activeVolume().toFixed(2) + " L"; color: Theme.textMain; font.pixelSize: 28; font.bold: true; Layout.alignment: Qt.AlignHCenter }
                             }
 
                             ColumnLayout {
+                                Layout.fillWidth: true
                                 spacing: 6
                                 Text { text: "判定限"; color: Theme.textMuted; font.pixelSize: 17; Layout.alignment: Qt.AlignHCenter }
                                 Text { text: "±" + page.allowedError(page.activeVolume()).toFixed(3) + " L"; color: Theme.primaryColor; font.pixelSize: 26; font.bold: true; Layout.alignment: Qt.AlignHCenter }
                             }
 
                             ColumnLayout {
+                                Layout.fillWidth: true
                                 spacing: 6
                                 Text { text: "当前次数"; color: Theme.textMuted; font.pixelSize: 17; Layout.alignment: Qt.AlignHCenter }
                                 Text { text: page.manualMode ? "-" : page.currentRepeatIndex + "/" + page.vcRepeatCount; color: Theme.primaryColor; font.pixelSize: 26; font.bold: true; Layout.alignment: Qt.AlignHCenter }
                             }
 
                             ColumnLayout {
+                                Layout.fillWidth: true
                                 spacing: 6
                                 Text { text: "运行状态"; color: Theme.textMuted; font.pixelSize: 17; Layout.alignment: Qt.AlignHCenter }
                                 Text { text: resetting ? "复位中" : (isRunning ? "运行中" : "待机"); color: isRunning ? Theme.accentGreen : Theme.textMain; font.pixelSize: 26; font.bold: true; Layout.alignment: Qt.AlignHCenter }
                             }
                         }
 
-                        RowLayout {
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 12
+                            spacing: 10
 
                             Text {
                                 text: "运行进度"
@@ -409,8 +426,8 @@ Item {
                             Rectangle {
                                 id: volumeProgressBar
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 18
-                                radius: 9
+                                Layout.preferredHeight: 20
+                                radius: 10
                                 color: "#E8EEF7"
                                 border.color: Theme.borderDark
                                 clip: true
@@ -426,16 +443,43 @@ Item {
                             Text {
                                 text: Math.round(Math.max(0.0, Math.min(1.0, page.volumeCalibrationProgress)) * 100) + "%"
                                 color: Theme.textMain
-                                font.pixelSize: 17
+                                font.pixelSize: 20
                                 font.bold: true
-                                Layout.preferredWidth: 48
-                                horizontalAlignment: Text.AlignRight
+                                Layout.alignment: Qt.AlignRight
                             }
                         }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 118
+                            radius: 8
+                            color: Theme.panelColor
+                            border.color: Theme.borderDark
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 10
+
+                                Text {
+                                    text: "下一点按当前次数设置，依次执行全部 VC 测量点。"
+                                    color: Theme.textMain
+                                    font.pixelSize: 16
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                Text {
+                                    text: "手动模式用于单独验证指定容量和速度，不参与标准点计次。"
+                                    color: Theme.textMuted
+                                    font.pixelSize: 15
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillHeight: true }
                     }
                 }
-
-                Item { Layout.fillHeight: true }
             }
         }
 

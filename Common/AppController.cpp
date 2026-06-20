@@ -464,6 +464,7 @@ AppController::AppController(QObject *parent)
       m_measuredFlowTargetAtPeak(0.0),
       m_measuredFlowMaxReadMs(0),
       m_mvvDriftCompensationActive(false),
+      m_standardMvvCycleCountOverride(0),
       m_mvvDriftOriginPosition(0),
       m_mvvDriftLastPosition(0),
       m_mvvDriftPositiveLimitDirection(1),
@@ -3858,6 +3859,9 @@ MVVCurveParams AppController::activeMvvParams(int param) const
     if (param == MVV_MANUAL_PARAM && m_manualMvvConfigured) {
         return m_manualMvvParams;
     }
+    if (m_standardMvvCycleCountOverride > 0) {
+        return MVVCurveGenerator::getCurveParams(param, m_standardMvvCycleCountOverride);
+    }
     return MVVCurveGenerator::getCurveParams(param);
 }
 
@@ -3865,6 +3869,11 @@ void AppController::setManualMvvParams(double tidalVolumeLiters, double averageF
 {
     m_manualMvvParams = sanitizedManualMvvParams(tidalVolumeLiters, averageFlowLps, cycleCount);
     m_manualMvvConfigured = true;
+}
+
+void AppController::setStandardMVVCycleCount(int cycleCount)
+{
+    m_standardMvvCycleCountOverride = qBound(1, cycleCount, 60);
 }
 
 void AppController::onMeasuredFlowSampleTimeout()
@@ -4091,7 +4100,7 @@ QVariantMap AppController::getC1C13CurveParams(int waveIndex)
 QVariantList AppController::getMVVPreviewData(int waveIndex, int mode)
 {
     QVariantList list;
-    const MVVCurveParams params = MVVCurveGenerator::getCurveParams(waveIndex + 1);
+    const MVVCurveParams params = activeMvvParams(waveIndex + 1);
     std::vector<std::pair<double, double> > data;
 
     if (mode == 0) {
@@ -4111,7 +4120,7 @@ QVariantList AppController::getMVVPreviewData(int waveIndex, int mode)
 QVariantMap AppController::getMVVCurveParams(int waveIndex)
 {
     QVariantMap map;
-    const MVVCurveParams params = MVVCurveGenerator::getCurveParams(waveIndex + 1);
+    const MVVCurveParams params = activeMvvParams(waveIndex + 1);
     map["MVV"] = params.minuteVentilationLMin;
     map["PEF"] = params.peakFlow;
     map["BPM"] = params.breathsPerMinute;

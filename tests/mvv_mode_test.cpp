@@ -94,6 +94,19 @@ int main()
         }
     }
 
+    const MVVCurveParams standardOverride = MVVCurveGenerator::getCurveParams(2, 6);
+    if (standardOverride.cycleCount != 6
+        || !nearly(standardOverride.breathsPerMinute, 50.0, 0.001)
+        || !nearly(standardOverride.totalTime, 7.2, 0.001)
+        || !nearly(standardOverride.minuteVentilationLMin, 50.0, 0.001)) {
+        std::cerr << "standard MVV override params mismatch"
+                  << ": count=" << standardOverride.cycleCount
+                  << " bpm=" << standardOverride.breathsPerMinute
+                  << " total=" << standardOverride.totalTime
+                  << " mvv=" << standardOverride.minuteVentilationLMin << std::endl;
+        ok = false;
+    }
+
     const MVVCurveParams manual = MVVCurveGenerator::createCustomParams(3.0, 1.0, 6);
     if (!nearly(manual.tidalVolumeLiters, 3.0, 0.001)
         || !nearly(manual.averageFlowLps, 1.0, 0.001)
@@ -142,10 +155,13 @@ int main()
     ok &= requireContains("Pulmonary.pro", proFile, "Common/MVVCurveGenerator.cpp");
     ok &= requireContains("AppController.h", appHeader, "getMVVPreviewData");
     ok &= requireContains("AppController.h", appHeader, "getMVVCurveParams");
+    ok &= requireContains("AppController.h", appHeader, "setStandardMVVCycleCount");
     ok &= requireContains("AppController.h", appHeader, "getManualMVVPreviewData");
     ok &= requireContains("AppController.h", appHeader, "startManualMVV");
     ok &= requireContains("AppController.cpp", appSource, "MVVCurveGenerator::calculateFlow");
     ok &= requireContains("AppController.cpp", appSource, "MVVCurveGenerator::createCustomParams");
+    ok &= requireContains("AppController.cpp", appSource, "MVVCurveGenerator::getCurveParams(param, m_standardMvvCycleCountOverride)");
+    ok &= requireContains("AppController.cpp", appSource, "const MVVCurveParams params = activeMvvParams(waveIndex + 1);");
     ok &= requireContains("AppController.cpp", appSource, "MVV_SIM_TYPE");
     ok &= requireContains("qml.qrc", qrc, "qml/pages/MVVPage.qml");
     ok &= requireContains("main.qml", mainQml, "text: \"MVV\"");
@@ -174,11 +190,15 @@ int main()
     ok &= requireContains("MVVPage.qml", mvvPage, "manualVolumeLiters");
     ok &= requireContains("MVVPage.qml", mvvPage, "manualSpeedLps");
     ok &= requireContains("MVVPage.qml", mvvPage, "manualCycleCount");
+    ok &= requireContains("MVVPage.qml", mvvPage, "appCore.setStandardMVVCycleCount(manualCycleCount)");
     ok &= requireContains("MVVPage.qml", mvvPage, "{ field: \"cycles\", label: \"周期\"");
     ok &= requireContains("MVVPage.qml", mvvPage, "{ field: \"measurements\", label: \"测量次数\"");
     ok &= requireContains("MVVPage.qml", mvvPage, "mvvRepeatCount");
     ok &= requireContains("MVVPage.qml", mvvPage, "displayValue: page.mvvRepeatCount + \"次\"");
     ok &= requireContains("MVVPage.qml", mvvPage, "visible: !!modelData.unit");
+    ok &= requireContains("MVVPage.qml", mvvPage, "spacing: modelData.field === \"measurements\" ? 2 : 4");
+    ok &= requireContains("MVVPage.qml", mvvPage, "Layout.preferredWidth: modelData.field === \"measurements\" ? 58 : 64");
+    ok &= requireContains("MVVPage.qml", mvvPage, "font.pixelSize: modelData.field === \"measurements\" ? 14 : 15");
     ok &= requireContains("MVVPage.qml", mvvPage, "已测");
     ok &= requireContains("MVVPage.qml", mvvPage, "page.measuredCountForMode(modelData.mode) + \"/\" + page.mvvRepeatCount");
     ok &= requireContains("MVVPage.qml", mvvPage, "font.pixelSize: 13");

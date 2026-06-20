@@ -20,6 +20,7 @@ class MVVCurveGenerator
 {
 public:
     static MVVCurveParams getCurveParams(int curveNumber);
+    static MVVCurveParams getCurveParams(int curveNumber, int cycleCountOverride);
     static MVVCurveParams createCustomParams(double tidalVolumeLiters, double averageFlowLps, int cycleCount);
     static double calculateFlow(double t, const MVVCurveParams &params);
     static double calculateVolume(double t, const MVVCurveParams &params);

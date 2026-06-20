@@ -149,7 +149,11 @@ Item {
     }
     onManualVolumeLitersChanged: updateCurveData()
     onManualSpeedLpsChanged: updateCurveData()
-    onManualCycleCountChanged: updateCurveData()
+    onManualCycleCountChanged: {
+        if (appCore)
+            appCore.setStandardMVVCycleCount(manualCycleCount)
+        updateCurveData()
+    }
     Component.onCompleted: updateCurveData()
 
     function openManualKeypad(fieldName, label, currentValue) {
@@ -436,45 +440,50 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                Repeater {
-                    model: [
-                        { field: "volume", label: "容量", value: page.manualVolumeLiters.toFixed(2), unit: "L" },
-                        { field: "speed", label: "速度", value: page.manualSpeedLps.toFixed(2), unit: "L/s" },
-                        { field: "cycles", label: "周期", value: page.manualCycleCount.toString(), unit: "周期" },
-                        { field: "measurements", label: "测量次数", value: page.mvvRepeatCount.toString(), displayValue: page.mvvRepeatCount + "次", unit: "" }
-                    ]
+                RowLayout {
+                    spacing: 8
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
 
-                    RowLayout {
-                        spacing: 6
-                        Text {
-                            text: modelData.label
-                            color: Theme.textMuted
-                            font.pixelSize: 16
-                        }
-                        Rectangle {
-                            Layout.preferredWidth: 84
-                            Layout.preferredHeight: 34
-                            radius: 6
-                            color: Theme.backgroundColor
-                            border.color: page.manualMode ? Theme.primaryColor : Theme.borderDark
+                    Repeater {
+                        model: [
+                            { field: "volume", label: "容量", value: page.manualVolumeLiters.toFixed(2), unit: "L" },
+                            { field: "speed", label: "速度", value: page.manualSpeedLps.toFixed(2), unit: "L/s" },
+                            { field: "cycles", label: "周期", value: page.manualCycleCount.toString(), unit: "周期" },
+                            { field: "measurements", label: "测量次数", value: page.mvvRepeatCount.toString(), displayValue: page.mvvRepeatCount + "次", unit: "" }
+                        ]
+
+                        RowLayout {
+                            spacing: modelData.field === "measurements" ? 2 : 4
                             Text {
-                                anchors.centerIn: parent
-                                text: modelData.displayValue ? modelData.displayValue : modelData.value
-                                color: Theme.textMain
-                                font.pixelSize: 18
-                                font.bold: true
+                                text: modelData.label
+                                color: Theme.textMuted
+                                font.pixelSize: modelData.field === "measurements" ? 14 : 15
                             }
-                            MouseArea {
-                                anchors.fill: parent
-                                enabled: !page.isRunning && !page.curveStartResetting
-                                onClicked: page.openManualKeypad(modelData.field, modelData.label, modelData.value)
+                            Rectangle {
+                                Layout.preferredWidth: modelData.field === "measurements" ? 58 : 64
+                                Layout.preferredHeight: 34
+                                radius: 6
+                                color: Theme.backgroundColor
+                                border.color: page.manualMode ? Theme.primaryColor : Theme.borderDark
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.displayValue ? modelData.displayValue : modelData.value
+                                    color: Theme.textMain
+                                    font.pixelSize: 17
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: !page.isRunning && !page.curveStartResetting
+                                    onClicked: page.openManualKeypad(modelData.field, modelData.label, modelData.value)
+                                }
                             }
-                        }
-                        Text {
-                            visible: !!modelData.unit
-                            text: modelData.unit
-                            color: Theme.textMuted
-                            font.pixelSize: 15
+                            Text {
+                                visible: !!modelData.unit
+                                text: modelData.unit
+                                color: Theme.textMuted
+                                font.pixelSize: 14
+                            }
                         }
                     }
                 }

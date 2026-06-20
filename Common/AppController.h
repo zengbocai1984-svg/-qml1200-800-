@@ -60,6 +60,7 @@ public:
     // MVV Preview Data
     Q_INVOKABLE QVariantList getMVVPreviewData(int waveIndex, int mode);
     Q_INVOKABLE QVariantMap getMVVCurveParams(int waveIndex);
+    Q_INVOKABLE void setStandardMVVCycleCount(int cycleCount);
     Q_INVOKABLE QVariantList getManualMVVPreviewData(double tidalVolumeLiters, double averageFlowLps, int cycleCount, int mode);
     Q_INVOKABLE QVariantMap getManualMVVCurveParams(double tidalVolumeLiters, double averageFlowLps, int cycleCount);
     Q_INVOKABLE bool startManualMVV(double tidalVolumeLiters, double averageFlowLps, int cycleCount);
@@ -210,6 +211,7 @@ private:
     double  m_measuredFlowTargetAtPeak;
     qint64  m_measuredFlowMaxReadMs;
     bool    m_mvvDriftCompensationActive;
+    int     m_standardMvvCycleCountOverride;
     int32_t m_mvvDriftOriginPosition;
     int32_t m_mvvDriftLastPosition;
     int     m_mvvDriftPositiveLimitDirection;
